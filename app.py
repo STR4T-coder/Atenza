@@ -121,7 +121,7 @@ def home():
                 border: none;
                 border-radius: 12px;
                 background: linear-gradient(135deg, #FFD700, #F5C800);
-                color: #ffb343;
+                color: #800020;
                 font-size: 18px;
                 font-weight: 700;
                 cursor: pointer;

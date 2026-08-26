@@ -6,18 +6,22 @@ import base64
 
 app = Flask(__name__)
 
+# ===== YOUR DIGITS LOGO (Imgur URL) =====
+# Replace the URL below with your actual Imgur image URL
+DIGITS_LOGO_URL = "https://i.imgur.com/GZvqBkn.png"
+
 # ===== HOME PAGE =====
 @app.route('/')
 def home():
-    return """
+    return f"""
     <!DOCTYPE html>
     <html>
     <head>
         <title>DIGITS QR Code Generator</title>
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <style>
-            * { margin: 0; padding: 0; box-sizing: border-box; }
-            body {
+            * {{ margin: 0; padding: 0; box-sizing: border-box; }}
+            body {{
                 font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
                 min-height: 100vh;
                 display: flex;
@@ -26,8 +30,8 @@ def home():
                 background: linear-gradient(135deg, #800020 0%, #6B1D2F 40%, #4A0012 100%);
                 padding: 20px;
                 margin: 0;
-            }
-            .container {
+            }}
+            .container {{
                 background: rgba(255, 255, 255, 0.08);
                 backdrop-filter: blur(20px);
                 padding: 40px 35px;
@@ -38,9 +42,9 @@ def home():
                 box-shadow: 0 25px 60px rgba(0, 0, 0, 0.6);
                 position: relative;
                 overflow: hidden;
-            }
+            }}
             /* Decorative accent line */
-            .container::before {
+            .container::before {{
                 content: '';
                 position: absolute;
                 top: 0;
@@ -48,18 +52,23 @@ def home():
                 right: 0;
                 height: 4px;
                 background: linear-gradient(90deg, #FFD700, #F5C800, #FFD700);
-            }
-            .logo-container {
+            }}
+            .logo-container {{
                 text-align: center;
                 margin-bottom: 10px;
-            }
-            .logo-container img {
+                min-height: 80px;
+                display: flex;
+                justify-content: center;
+                align-items: center;
+            }}
+            .logo-container img {{
                 max-width: 120px;
+                max-height: 80px;
                 height: auto;
                 display: inline-block;
                 filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.3));
-            }
-            h1 {
+            }}
+            h1 {{
                 color: #FFD700;
                 text-align: center;
                 font-size: 28px;
@@ -67,27 +76,27 @@ def home():
                 margin-bottom: 4px;
                 letter-spacing: 1px;
                 text-shadow: 0 2px 10px rgba(255, 215, 0, 0.15);
-            }
-            .subtitle {
+            }}
+            .subtitle {{
                 color: rgba(255, 215, 0, 0.7);
                 text-align: center;
                 font-size: 14px;
                 margin-bottom: 30px;
                 font-weight: 300;
                 letter-spacing: 0.5px;
-            }
-            .form-group {
+            }}
+            .form-group {{
                 margin-bottom: 20px;
-            }
-            label {
+            }}
+            label {{
                 color: rgba(255, 215, 0, 0.9);
                 display: block;
                 margin-bottom: 8px;
                 font-size: 14px;
                 font-weight: 500;
                 letter-spacing: 0.3px;
-            }
-            input {
+            }}
+            input {{
                 width: 100%;
                 padding: 15px 18px;
                 border: 2px solid rgba(255, 215, 0, 0.15);
@@ -96,17 +105,17 @@ def home():
                 color: #fff;
                 font-size: 16px;
                 transition: all 0.3s ease;
-            }
-            input:focus {
+            }}
+            input:focus {{
                 outline: none;
                 border-color: #FFD700;
                 background: rgba(255, 255, 255, 0.1);
                 box-shadow: 0 0 25px rgba(255, 215, 0, 0.08);
-            }
-            input::placeholder {
+            }}
+            input::placeholder {{
                 color: rgba(255, 255, 255, 0.3);
-            }
-            button {
+            }}
+            button {{
                 width: 100%;
                 padding: 16px;
                 border: none;
@@ -119,65 +128,65 @@ def home():
                 transition: all 0.3s ease;
                 letter-spacing: 0.5px;
                 box-shadow: 0 4px 20px rgba(255, 215, 0, 0.2);
-            }
-            button:hover {
+            }}
+            button:hover {{
                 transform: translateY(-2px);
                 box-shadow: 0 8px 35px rgba(255, 215, 0, 0.35);
-            }
-            button:active {
+            }}
+            button:active {{
                 transform: scale(0.98);
-            }
-            button:disabled {
+            }}
+            button:disabled {{
                 opacity: 0.6;
                 cursor: not-allowed;
                 transform: none;
-            }
-            .qr-result {
+            }}
+            .qr-result {{
                 margin-top: 30px;
                 text-align: center;
                 display: none;
                 animation: fadeIn 0.5s ease;
-            }
-            .qr-result.show {
+            }}
+            .qr-result.show {{
                 display: block;
-            }
-            .qr-box {
+            }}
+            .qr-box {{
                 background: white;
                 padding: 20px;
                 border-radius: 20px;
                 display: inline-block;
                 box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
                 border: 3px solid #FFD700;
-            }
-            .qr-box img {
+            }}
+            .qr-box img {{
                 max-width: 250px;
                 width: 100%;
                 height: auto;
                 display: block;
-            }
-            .student-info {
+            }}
+            .student-info {{
                 color: rgba(255, 255, 255, 0.8);
                 margin-top: 15px;
                 font-size: 14px;
                 line-height: 1.8;
-            }
-            .student-info strong {
+            }}
+            .student-info strong {{
                 color: #FFD700;
                 font-size: 20px;
                 font-weight: 700;
-            }
-            .student-info .section-label {
+            }}
+            .student-info .section-label {{
                 color: #FFD700;
                 font-weight: 500;
-            }
-            .actions {
+            }}
+            .actions {{
                 margin-top: 20px;
                 display: flex;
                 gap: 10px;
                 flex-wrap: wrap;
                 justify-content: center;
-            }
-            .btn-download {
+            }}
+            .btn-download {{
                 display: inline-block;
                 padding: 12px 30px;
                 background: linear-gradient(135deg, #FFD700, #F5C800);
@@ -188,12 +197,12 @@ def home():
                 font-size: 14px;
                 transition: all 0.3s ease;
                 box-shadow: 0 4px 15px rgba(255, 215, 0, 0.2);
-            }
-            .btn-download:hover {
+            }}
+            .btn-download:hover {{
                 transform: translateY(-2px);
                 box-shadow: 0 8px 25px rgba(255, 215, 0, 0.35);
-            }
-            .btn-new {
+            }}
+            .btn-new {{
                 padding: 12px 30px;
                 background: rgba(255, 255, 255, 0.1);
                 color: #FFD700;
@@ -203,12 +212,12 @@ def home():
                 font-size: 14px;
                 cursor: pointer;
                 transition: all 0.3s ease;
-            }
-            .btn-new:hover {
+            }}
+            .btn-new:hover {{
                 background: rgba(255, 215, 0, 0.1);
                 border-color: #FFD700;
-            }
-            .instruction {
+            }}
+            .instruction {{
                 background: rgba(255, 215, 0, 0.06);
                 border: 1px solid rgba(255, 215, 0, 0.12);
                 border-radius: 12px;
@@ -217,16 +226,16 @@ def home():
                 font-size: 13px;
                 color: rgba(255, 215, 0, 0.8);
                 text-align: left;
-            }
-            .instruction li {
+            }}
+            .instruction li {{
                 margin: 6px 0;
                 list-style: none;
-            }
-            .instruction li::before {
+            }}
+            .instruction li::before {{
                 content: "📌 ";
                 color: #FFD700;
-            }
-            .footer {
+            }}
+            .footer {{
                 text-align: center;
                 color: rgba(255, 215, 0, 0.4);
                 font-size: 12px;
@@ -234,11 +243,11 @@ def home():
                 padding-top: 18px;
                 border-top: 1px solid rgba(255, 215, 0, 0.08);
                 letter-spacing: 0.5px;
-            }
-            .footer strong {
+            }}
+            .footer strong {{
                 color: rgba(255, 215, 0, 0.6);
-            }
-            .loading {
+            }}
+            .loading {{
                 display: inline-block;
                 width: 20px;
                 height: 20px;
@@ -248,48 +257,50 @@ def home():
                 animation: spin 1s ease-in-out infinite;
                 vertical-align: middle;
                 margin-right: 10px;
-            }
-            @keyframes spin {
-                to { transform: rotate(360deg); }
-            }
-            @keyframes fadeIn {
-                from {
+            }}
+            @keyframes spin {{
+                to {{ transform: rotate(360deg); }}
+            }}
+            @keyframes fadeIn {{
+                from {{
                     opacity: 0;
                     transform: translateY(20px);
-                }
-                to {
+                }}
+                to {{
                     opacity: 1;
                     transform: translateY(0);
-                }
-            }
+                }}
+            }}
             /* Responsive */
-            @media (max-width: 480px) {
-                .container {
+            @media (max-width: 480px) {{
+                .container {{
                     padding: 25px 20px;
-                }
-                h1 {
+                }}
+                h1 {{
                     font-size: 22px;
-                }
-                .qr-box img {
+                }}
+                .qr-box img {{
                     max-width: 200px;
-                }
-                .logo-container img {
+                }}
+                .logo-container img {{
                     max-width: 80px;
-                }
-            }
+                    max-height: 60px;
+                }}
+            }}
         </style>
     </head>
     <body>
         <div class="container">
-            <!-- LOGO SECTION -->
+            <!-- LOGO SECTION - Using Imgur URL -->
             <div class="logo-container">
-                <img src="{{ url_for('static', filename='digits_logo.png') }}" 
-                     alt="DIGITS Logo" 
-                     onerror="this.style.display='none'">
+                <img src="{DIGITS_LOGO_URL}" 
+                     alt="DIGITS Logo"
+                     onerror="this.style.display='none'; document.getElementById('logoFallback').style.display='block'">
+                <div id="logoFallback" style="font-size: 48px; display: none;">🎓</div>
             </div>
             
-            <h1>QuickQR</h1>
-            <p class="subtitle">WARAY QR CODE WARAY ATTENDANCE!</p>
+            <h1>DIGITS QR Code</h1>
+            <p class="subtitle">Generate your personal attendance QR code</p>
             
             <form id="qrForm" onsubmit="generateQR(event)">
                 <div class="form-group">
@@ -298,7 +309,7 @@ def home():
                 </div>
                 <div class="form-group">
                     <label>📚 Section</label>
-                    <input type="text" id="section" placeholder="e.g., AI34" required>
+                    <input type="text" id="section" placeholder="e.g., BSIT-2A" required>
                 </div>
                 <button type="submit" id="generateBtn">🔲 Generate QR Code</button>
             </form>
@@ -329,34 +340,34 @@ def home():
         </div>
         
         <script>
-            async function generateQR(e) {
+            async function generateQR(e) {{
                 e.preventDefault();
                 const name = document.getElementById('name').value.trim();
                 const section = document.getElementById('section').value.trim();
                 const btn = document.getElementById('generateBtn');
                 
-                if (!name || !section) {
+                if (!name || !section) {{
                     alert('Please fill in all fields');
                     return;
-                }
+                }}
                 
                 btn.disabled = true;
                 btn.innerHTML = '<span class="loading"></span> Generating...';
                 
-                try {
-                    const response = await fetch('/generate_qr', {
+                try {{
+                    const response = await fetch('/generate_qr', {{
                         method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ name, section })
-                    });
+                        headers: {{ 'Content-Type': 'application/json' }},
+                        body: JSON.stringify({{ name, section }})
+                    }});
                     const data = await response.json();
                     
-                    if (data.error) {
+                    if (data.error) {{
                         alert(data.error);
                         btn.disabled = false;
                         btn.innerHTML = '🔲 Generate QR Code';
                         return;
-                    }
+                    }}
                     
                     document.getElementById('qrImage').src = data.qr_image;
                     document.getElementById('displayName').textContent = name;
@@ -364,30 +375,30 @@ def home():
                     
                     const downloadLink = document.getElementById('downloadLink');
                     downloadLink.href = data.qr_image;
-                    downloadLink.download = `DIGITS_${name.replace(/\s/g, '_')}_${section}.png`;
+                    downloadLink.download = `DIGITS_${{name.replace(/\\s/g, '_')}}_${{section}}.png`;
                     
                     const resultDiv = document.getElementById('qrResult');
                     resultDiv.className = 'qr-result show';
-                    resultDiv.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    resultDiv.scrollIntoView({{ behavior: 'smooth', block: 'center' }});
                     
-                } catch (error) {
+                }} catch (error) {{
                     alert('Error generating QR code. Please try again.');
-                } finally {
+                }} finally {{
                     btn.disabled = false;
                     btn.innerHTML = '🔲 Generate QR Code';
-                }
-            }
+                }}
+            }}
             
-            function resetForm() {
+            function resetForm() {{
                 document.getElementById('qrForm').reset();
                 document.getElementById('qrResult').className = 'qr-result';
                 document.getElementById('name').focus();
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-            }
+                window.scrollTo({{ top: 0, behavior: 'smooth' }});
+            }}
             
-            document.addEventListener('DOMContentLoaded', function() {
+            document.addEventListener('DOMContentLoaded', function() {{
                 document.getElementById('name').focus();
-            });
+            }});
         </script>
     </body>
     </html>

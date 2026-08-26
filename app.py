@@ -283,7 +283,7 @@ def home():
         <div class="container">
             <!-- LOGO SECTION -->
             <div class="logo-container">
-                <img src="{{ url_for('static', filename='digits_logo.png') }}" 
+                <img src="{{ url_for('static', filename='digits_logo.PNG') }}" 
                      alt="DIGITS Logo" 
                      onerror="this.style.display='none'">
             </div>

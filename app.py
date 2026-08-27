@@ -51,21 +51,25 @@ def home():
             }
             .logo-container {
                 text-align: center;
-                margin-bottom: 10px;
-                min-height: 80px;
+                margin-bottom: 15px;
+                min-height: 120px;
                 display: flex;
                 justify-content: center;
                 align-items: center;
             }
             .logo-container img {
-                max-width: 120px;
-                max-height: 80px;
+                max-width: 200px;
+                max-height: 150px;
                 height: auto;
                 display: inline-block;
                 filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.3));
+                transition: transform 0.3s ease;
+            }
+            .logo-container img:hover {
+                transform: scale(1.05);
             }
             .logo-fallback {
-                font-size: 48px;
+                font-size: 64px;
                 display: none;
             }
             h1 {
@@ -300,17 +304,17 @@ def home():
                 <div class="logo-fallback" id="logoFallback">🎓</div>
             </div>
             
-            <h1>DIGITS QR Code</h1>
-            <p class="subtitle">Generate your personal attendance QR code</p>
+            <h1>QRwerk Up</h1>
+            <p class="subtitle">WARAY QR WARAY ATTENDANCE!</p>
             
             <form id="qrForm" onsubmit="generateQR(event)">
                 <div class="form-group">
                     <label>👤 Full Name</label>
-                    <input type="text" id="name" placeholder="e.g., Juan Dela Cruz" required autofocus>
+                    <input type="text" id="name" placeholder="e.g., Marasigan, Russel A." required autofocus>
                 </div>
                 <div class="form-group">
                     <label>📚 Section</label>
-                    <input type="text" id="section" placeholder="e.g., BSIT-2A" required>
+                    <input type="text" id="section" placeholder="e.g., AI-34" required>
                 </div>
                 <button type="submit" id="generateBtn">🔲 Generate QR Code</button>
             </form>
@@ -330,7 +334,7 @@ def home():
             </div>
             
             <div class="instruction">
-                <li><strong>For Students:</strong> Generate and save your QR code</li>
+                <li>Generate and save your QR code</li>
                 <li>Show your QR code to the DIGITS officer at the event</li>
                 <li>Bring your physical ID for verification</li>
             </div>
@@ -455,7 +459,7 @@ def generate_qr():
         if not name or not section:
             return jsonify({'error': 'Name and section are required'}), 400
         
-        qr_data = f"{name}|{section}"
+        qr_data = f"Student: {name} | Section: {section}"
         
         qr = qrcode.QRCode(
             version=4,

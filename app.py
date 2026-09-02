@@ -1001,6 +1001,22 @@ def admin_panel():
                          active_events=active_events,
                          recent_users=recent_users)
 
+@app.route('/api/events', methods=['GET'])
+@login_required
+def list_events():
+    """List upcoming/active events — no date/time filter, so any newly created shows immediately on every dashboard (polling)."""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT * FROM events 
+        WHERE status IN ('upcoming','active')
+        ORDER BY event_date ASC, created_at DESC
+        LIMIT 20
+    """)
+    rows = [dict(r) for r in cursor.fetchall()]
+    conn.close()
+    return jsonify({'events': rows})
+
 @app.route('/api/events', methods=['POST'])
 @login_required
 def create_event():

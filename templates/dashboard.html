@@ -132,16 +132,20 @@
     </div>
   </section>
 
-  <!-- Upcoming Events -->
-  <section class="events-section" aria-label="Upcoming events">
+  <!-- Upcoming Events — any date/time shows immediately, polling for new -->
+  <section class="events-section" aria-label="Upcoming events" id="upcomingSection">
     <div class="section-header">
       <h2>📅 Upcoming Events</h2>
-      {% if upcoming_events %}<span class="badge badge-muted">{{ upcoming_events|length }} scheduled</span>{% endif %}
+      <div style="display:flex; gap:8px; align-items:center;">
+        {% if upcoming_events %}<span class="badge badge-muted" id="upcomingCount">{{ upcoming_events|length }} scheduled</span>{% endif %}
+        <span class="small muted" style="font-size:11px;">auto-refresh 15s</span>
+      </div>
     </div>
+    <div id="newEventBanner" style="display:none; margin-bottom:10px; padding:10px 12px; background:var(--gold-soft); border:1px solid var(--gold-border); border-radius:10px; font-size:13px; font-weight:600; color:var(--maroon);"></div>
     {% if upcoming_events %}
-    <div class="events-list">
+    <div class="events-list" id="eventsList">
       {% for event in upcoming_events %}
-      <div class="event-card">
+      <div class="event-card" data-event-id="{{ event.event_id }}">
         <div class="event-info">
           <h3 title="{{ event.event_name }}">{{ event.event_name }}</h3>
           <p>
@@ -311,6 +315,86 @@
         if(c.innerHTML.includes(eid)) c.style.borderColor='var(--gold)';
       });
     }
+  })();
+
+  // Poll for new events — any date/time shows immediately without refresh
+  (function(){
+    let lastIds = Array.from(document.querySelectorAll('#eventsList [data-event-id]')).map(el=>el.getAttribute('data-event-id'));
+    // also include popup ids if list empty
+    if(!lastIds.length){
+      try{
+        const mIds = Array.from(document.querySelectorAll('#eventsPopup [data-event-id]')).map(el=>el.getAttribute('data-event-id'));
+        lastIds = mIds;
+      }catch(e){}
+    }
+    async function poll(){
+      try{
+        const r = await fetch('/api/events', {credentials:'same-origin', headers:{'Accept':'application/json'}});
+        if(!r.ok) return;
+        const j = await r.json();
+        const events = j.events || [];
+        const newIds = events.map(e=>e.event_id);
+        const unseen = newIds.filter(id=> !lastIds.includes(id));
+        if(!unseen.length) return;
+        // Update count
+        const countEl = document.getElementById('upcomingCount');
+        if(countEl) countEl.textContent = events.length + ' scheduled';
+        // Show banner
+        const banner = document.getElementById('newEventBanner');
+        if(banner){
+          banner.style.display='block';
+          banner.innerHTML = `📣 ${unseen.length} new event(s) — <a href="#" onclick="location.reload(); return false;" style="color:var(--maroon); text-decoration:underline;">refresh to generate QR</a> • ${events.slice(0,2).map(e=>e.event_name).join(', ')}`;
+        }
+        // If user is still on page, also update the list inline for instant view
+        const list = document.getElementById('eventsList');
+        const section = document.getElementById('upcomingSection');
+        if(list && events.length){
+          // rebuild list to include all (no date filter)
+          list.innerHTML = events.map(ev=> `
+            <div class="event-card" data-event-id="${ev.event_id}">
+              <div class="event-info">
+                <h3 title="${ev.event_name}">${ev.event_name}</h3>
+                <p><span>📅 ${ev.event_date}</span><span style="opacity:.35">•</span><span>📍 ${ev.venue||'TBA'}</span></p>
+                <div class="event-meta"><span class="status-badge status-upcoming">${ev.status}</span>${ev.has_am_session?'<span class="session-pill am">🌅 AM</span>':''}${ev.has_pm_session?'<span class="session-pill pm">🌇 PM</span>':''}</div>
+              </div>
+              <div class="event-actions">
+                <a href="/generate-qr?event_id=${ev.event_id}" class="btn btn-sm btn-primary">🎫 Get QR</a>
+                <button class="btn btn-sm btn-ghost" onclick="openEventPopup('${ev.event_id}')">Details</button>
+              </div>
+            </div>
+          `).join('');
+        } else if(!list && section && events.length){
+          // was empty-state, replace whole section content after header
+          const empty = section.querySelector('.empty-state');
+          if(empty) empty.outerHTML = `<div class="events-list" id="eventsList">${events.map(ev=>`
+            <div class="event-card" data-event-id="${ev.event_id}">
+              <div class="event-info"><h3>${ev.event_name}</h3><p>📅 ${ev.event_date} • 📍 ${ev.venue||'TBA'}</p><div class="event-meta"><span class="status-badge status-upcoming">${ev.status}</span></div></div>
+              <div class="event-actions"><a href="/generate-qr?event_id=${ev.event_id}" class="btn btn-sm btn-primary">🎫 Get QR</a></div>
+            </div>`).join('')}</div>`;
+        }
+        // Trigger popup for unseen (create modal if missing)
+        let modal = document.getElementById('eventsPopup');
+        if(!modal && unseen.length){
+          // no modal existed (was 0 events initially) — just show banner and notification, don't force modal
+          if(window.Notification && Notification.permission==='granted'){
+            try{ new Notification('DIGITS: New Event', {body: unseen.length+' new event(s) — open dashboard to generate QR'}); }catch(e){}
+          }
+        } else if(modal && unseen.length){
+          const seen = getSeenEventIds();
+          const hasUnseenNow = unseen.some(id=> !seen.includes(id));
+          if(hasUnseenNow){
+            modal.classList.add('open'); modal.style.display='grid'; modal.setAttribute('aria-hidden','false'); document.body.style.overflow='hidden';
+            if(window.Notification && Notification.permission==='granted'){
+              try{ new Notification('DIGITS: New Events', {body: unseen.length+' new event(s) — generate your QR now.'}); }catch(e){}
+            }
+          }
+        }
+        lastIds = newIds;
+      }catch(e){}
+    }
+    // poll every 15s, and also when tab becomes visible
+    setInterval(poll, 15000);
+    document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) poll(); });
   })();
 </script>
 {% endblock %}

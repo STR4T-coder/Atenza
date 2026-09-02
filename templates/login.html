@@ -1,0 +1,59 @@
+{% extends "base.html" %} {% block title %}Login - DIGITS Attendance{% endblock
+%} {% block content %}
+<div class="auth-container">
+  <div class="auth-card">
+    <div class="auth-header">
+      <h1>🔐 Login</h1>
+      <p>Welcome back to DIGITS Attendance</p>
+    </div>
+
+    <form method="POST" class="auth-form" id="loginForm">
+      <div class="form-group">
+        <label for="student_id">Student ID</label>
+        <input
+          type="text"
+          id="student_id"
+          name="student_id"
+          placeholder="e.g., 2402417"
+          required
+          autocomplete="username"
+        />
+      </div>
+
+      <div class="form-group">
+        <label for="password">Password</label>
+        <input
+          type="password"
+          id="password"
+          name="password"
+          placeholder="Enter your password"
+          required
+          autocomplete="current-password"
+        />
+        <small>Default password is your last name (lowercase)</small>
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary btn-block">Login</button>
+        <a href="{{ url_for('register') }}" class="btn btn-link"
+          >Don't have an account? Register</a
+        >
+      </div>
+    </form>
+
+    <!-- Reset Password — intentionally outside the login <form> as requested -->
+    <div class="auth-aux" style="margin-top:16px; padding-top:16px; border-top:1px solid var(--border); display:flex; flex-direction:column; gap:10px;">
+      <a href="{{ url_for('reset_password') }}" class="btn btn-ghost btn-block" style="border-style:dashed;">
+        🔑 Forgot password? Reset it
+      </a>
+      <p class="small muted" style="text-align:center; margin:0;">Reset works offline — verifies via Student ID + email/DOB on file.</p>
+    </div>
+
+    <div class="auth-footer">
+      <p>
+        Default Admin: <strong>ADMIN001</strong> / <strong>admin123</strong>
+      </p>
+    </div>
+  </div>
+</div>
+{% endblock %}

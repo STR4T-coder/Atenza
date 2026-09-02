@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Offline — DIGITS{% endblock %}
+{% block content %}
+<div style="max-width:640px; margin:40px auto; background:white; border:1px solid var(--border); border-radius:16px; padding:28px; box-shadow:var(--shadow-sm); text-align:center;">
+  <div style="font-size:44px; margin-bottom:10px;">📴</div>
+  <h1 style="color:var(--maroon); font-size:22px; font-weight:800;">You're offline</h1>
+  <p class="small muted" style="margin:10px 0 18px;">The app shell is cached. You can still scan QR codes — they'll queue locally and export to Excel.</p>
+  <div style="display:grid; gap:10px; text-align:left; background:var(--surface-2); border:1px solid var(--border); border-radius:12px; padding:14px;">
+    <div>📷 <strong>Scan QR</strong> still works — uses the local SQLite-indexed queue</div>
+    <div>💾 <strong>Export Excel</strong> arranges by surname A-Z with Date, Timestamp, Name, Section</div>
+    <div>🔄 <strong>Sync</strong> when back online pushes queued scans to the server</div>
+  </div>
+  <div style="margin-top:18px; display:flex; gap:10px; justify-content:center;">
+    <a href="{{ url_for('scan_qr_page') }}" class="btn btn-primary">Go to Scanner</a>
+    <a href="{{ url_for('dashboard') }}" class="btn btn-ghost">Dashboard</a>
+  </div>
+</div>
+{% endblock %}

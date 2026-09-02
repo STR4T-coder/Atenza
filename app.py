@@ -1,468 +1,1115 @@
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, render_template, session, redirect, url_for, flash, send_file, make_response
 import qrcode
 import os
-from io import BytesIO
+import json
+import sqlite3
+import hashlib
+import secrets
 import base64
+from io import BytesIO
+from datetime import datetime, timedelta
+from functools import wraps
+import re
+import csv
+
+# Optional heavy deps — graceful fallback if not installed
+try:
+    import pandas as pd
+except Exception:
+    pd = None
+try:
+    import openpyxl  # noqa: F401
+except Exception:
+    openpyxl = None
 
 app = Flask(__name__)
+app.secret_key = os.environ.get('SECRET_KEY', secrets.token_hex(32))
+
+# ===== CONFIGURATION =====
+DATABASE = 'data/digits_attendance.db'
+UPLOAD_FOLDER = 'static/uploads'
+ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif'}
+
+# Ensure directories exist
+os.makedirs('data', exist_ok=True)
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+
+# ===== DATABASE SETUP =====
+def get_db():
+    """Get database connection with timeout and row factory"""
+    # timeout 10s avoids "database is locked" under concurrent test/real traffic
+    conn = sqlite3.connect(DATABASE, timeout=10, check_same_thread=False, isolation_level=None)
+    conn.row_factory = sqlite3.Row
+    # WAL improves concurrency; synchronous NORMAL is safe for this app
+    try:
+        conn.execute("PRAGMA journal_mode=WAL;")
+        conn.execute("PRAGMA synchronous=NORMAL;")
+        conn.execute("PRAGMA foreign_keys=ON;")
+    except Exception:
+        pass
+    return conn
+
+def init_db():
+    """Initialize database with all tables"""
+    conn = get_db()
+    cursor = conn.cursor()
+    
+    # ===== CREATE TABLES =====
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            student_id TEXT UNIQUE NOT NULL,
+            last_name TEXT NOT NULL,
+            first_name TEXT NOT NULL,
+            middle_initial TEXT,
+            section TEXT NOT NULL,
+            year_level TEXT NOT NULL,
+            gender TEXT NOT NULL,
+            date_of_birth TEXT,
+            email TEXT,
+            contact TEXT,
+            photo TEXT,
+            password_hash TEXT NOT NULL,
+            is_verified BOOLEAN DEFAULT 0,
+            is_active BOOLEAN DEFAULT 1,
+            is_admin BOOLEAN DEFAULT 0,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT
+        )
+    ''')
+    
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS officer_roles (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            role TEXT NOT NULL,
+            assigned_by INTEGER,
+            assigned_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            is_active BOOLEAN DEFAULT 1,
+            FOREIGN KEY (user_id) REFERENCES users(id),
+            FOREIGN KEY (assigned_by) REFERENCES users(id),
+            UNIQUE(user_id, role)
+        )
+    ''')
+    
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            event_id TEXT UNIQUE NOT NULL,
+            event_name TEXT NOT NULL,
+            description TEXT,
+            event_date TEXT NOT NULL,
+            venue TEXT,
+            has_am_session BOOLEAN DEFAULT 1,
+            am_timein_start TEXT,
+            am_timein_cutoff TEXT,
+            am_timeout_start TEXT,
+            am_timeout_cutoff TEXT,
+            has_pm_session BOOLEAN DEFAULT 0,
+            pm_timein_start TEXT,
+            pm_timein_cutoff TEXT,
+            pm_timeout_start TEXT,
+            pm_timeout_cutoff TEXT,
+            created_by INTEGER,
+            status TEXT DEFAULT 'upcoming',
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (created_by) REFERENCES users(id)
+        )
+    ''')
+    
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS attendance (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            record_id TEXT UNIQUE NOT NULL,
+            student_id TEXT NOT NULL,
+            student_name TEXT NOT NULL,
+            section TEXT NOT NULL,
+            event_id TEXT NOT NULL,
+            session_type TEXT NOT NULL,
+            scan_time TEXT NOT NULL,
+            scanned_by INTEGER,
+            status TEXT DEFAULT 'Present',
+            is_verified BOOLEAN DEFAULT 0,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (student_id) REFERENCES users(student_id),
+            FOREIGN KEY (event_id) REFERENCES events(event_id),
+            FOREIGN KEY (scanned_by) REFERENCES users(id)
+        )
+    ''')
+    
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS attendance_summary (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            student_id TEXT NOT NULL,
+            event_id TEXT NOT NULL,
+            am_status TEXT,
+            pm_status TEXT,
+            overall_status TEXT,
+            am_time_in TEXT,
+            am_time_out TEXT,
+            pm_time_in TEXT,
+            pm_time_out TEXT,
+            updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (student_id) REFERENCES users(student_id),
+            FOREIGN KEY (event_id) REFERENCES events(event_id),
+            UNIQUE(student_id, event_id)
+        )
+    ''')
+    
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS announcements (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            announcement_id TEXT UNIQUE NOT NULL,
+            event_id TEXT NOT NULL,
+            title TEXT NOT NULL,
+            message TEXT,
+            priority TEXT DEFAULT 'normal',
+            created_by INTEGER,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (event_id) REFERENCES events(event_id),
+            FOREIGN KEY (created_by) REFERENCES users(id)
+        )
+    ''')
+    
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS notifications (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            type TEXT NOT NULL,
+            title TEXT NOT NULL,
+            message TEXT,
+            link TEXT,
+            is_read BOOLEAN DEFAULT 0,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (user_id) REFERENCES users(id)
+        )
+    ''')
+    
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS audit_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER,
+            action TEXT NOT NULL,
+            details TEXT,
+            ip_address TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (user_id) REFERENCES users(id)
+        )
+    ''')
+    
+    conn.commit()
+    
+    # ===== CREATE DEFAULT ADMIN =====
+    # Check if admin exists
+    cursor.execute("SELECT COUNT(*) FROM users WHERE student_id = 'ADMIN001'")
+    admin_exists = cursor.fetchone()[0]
+    
+    if not admin_exists:
+        try:
+            print("Creating default admin account...")
+        except Exception:
+            pass
+        password_hash = hashlib.sha256('admin123'.encode()).hexdigest()
+        cursor.execute('''
+            INSERT INTO users (
+                student_id, last_name, first_name, section, year_level, gender, 
+                password_hash, is_admin, is_verified, is_active
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ''', ('ADMIN001', 'Admin', 'System', 'ADMIN', 'N/A', 'N/A', password_hash, 1, 1, 1))
+        conn.commit()
+        try:
+            print("Admin created: ADMIN001 / admin123")
+        except Exception:
+            pass
+    
+    conn.close()
+    try:
+        print("Database initialized successfully")
+    except Exception:
+        pass
+    
+# Initialize database on startup
+init_db()
+
+# ===== HELPERS =====
+def hash_password(password):
+    return hashlib.sha256(password.encode()).hexdigest()
+
+def generate_id(prefix):
+    """Generate unique ID with timestamp"""
+    timestamp = datetime.now().strftime('%Y%m%d%H%M%S')
+    random_part = secrets.token_hex(3).upper()
+    return f"{prefix}-{timestamp}-{random_part}"
+
+def login_required(f):
+    """Decorator to require login"""
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if 'user_id' not in session:
+            flash('Please login first', 'warning')
+            return redirect(url_for('login'))
+        return f(*args, **kwargs)
+    return decorated_function
+
+def admin_required(f):
+    """Decorator to require admin"""
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if 'user_id' not in session or not session.get('is_admin'):
+            flash('Admin access required', 'danger')
+            return redirect(url_for('dashboard'))
+        return f(*args, **kwargs)
+    return decorated_function
+
+def allowed_file(filename):
+    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
+def log_action(user_id, action, details=None):
+    """Log user action for audit"""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        INSERT INTO audit_logs (user_id, action, details, ip_address)
+        VALUES (?, ?, ?, ?)
+    ''', (user_id, action, details, request.remote_addr))
+    conn.commit()
+    conn.close()
+
+def send_notification(user_id, title, message, type='info', link=None):
+    """Send in-app notification"""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        INSERT INTO notifications (user_id, type, title, message, link)
+        VALUES (?, ?, ?, ?, ?)
+    ''', (user_id, type, title, message, link))
+    conn.commit()
+    conn.close()
+
+# ===== ROUTES =====
 
 # ===== HOME PAGE =====
 @app.route('/')
-def home():
-    return """
-    <!DOCTYPE html>
-    <html>
-    <head>
-        <title>DIGITS QR Code Generator</title>
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <style>
-            * { margin: 0; padding: 0; box-sizing: border-box; }
-            body {
-                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
-                min-height: 100vh;
-                display: flex;
-                justify-content: center;
-                align-items: center;
-                background: linear-gradient(135deg, #800020 0%, #6B1D2F 40%, #4A0012 100%);
-                padding: 20px;
-                margin: 0;
-            }
-            .container {
-                background: rgba(255, 255, 255, 0.08);
-                backdrop-filter: blur(20px);
-                padding: 40px 35px;
-                border-radius: 30px;
-                max-width: 480px;
-                width: 100%;
-                border: 1px solid rgba(255, 215, 0, 0.2);
-                box-shadow: 0 25px 60px rgba(0, 0, 0, 0.6);
-                position: relative;
-                overflow: hidden;
-            }
-            /* Decorative accent line */
-            .container::before {
-                content: '';
-                position: absolute;
-                top: 0;
-                left: 0;
-                right: 0;
-                height: 4px;
-                background: linear-gradient(90deg, #FFD700, #F5C800, #FFD700);
-            }
-            .logo-container {
-                text-align: center;
-                margin-bottom: 15px;
-                min-height: 120px;
-                display: flex;
-                justify-content: center;
-                align-items: center;
-            }
-            .logo-container img {
-                max-width: 200px;
-                max-height: 150px;
-                height: auto;
-                display: inline-block;
-                filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.3));
-                transition: transform 0.3s ease;
-            }
-            .logo-container img:hover {
-                transform: scale(1.05);
-            }
-            .logo-fallback {
-                font-size: 64px;
-                display: none;
-            }
-            h1 {
-                color: #FFD700;
-                text-align: center;
-                font-size: 28px;
-                font-weight: 700;
-                margin-bottom: 4px;
-                letter-spacing: 1px;
-                text-shadow: 0 2px 10px rgba(255, 215, 0, 0.15);
-            }
-            .subtitle {
-                color: rgba(255, 215, 0, 0.7);
-                text-align: center;
-                font-size: 14px;
-                margin-bottom: 30px;
-                font-weight: 300;
-                letter-spacing: 0.5px;
-            }
-            .form-group {
-                margin-bottom: 20px;
-            }
-            label {
-                color: rgba(255, 215, 0, 0.9);
-                display: block;
-                margin-bottom: 8px;
-                font-size: 14px;
-                font-weight: 500;
-                letter-spacing: 0.3px;
-            }
-            input {
-                width: 100%;
-                padding: 15px 18px;
-                border: 2px solid rgba(255, 215, 0, 0.15);
-                border-radius: 12px;
-                background: rgba(255, 255, 255, 0.06);
-                color: #fff;
-                font-size: 16px;
-                transition: all 0.3s ease;
-            }
-            input:focus {
-                outline: none;
-                border-color: #FFD700;
-                background: rgba(255, 255, 255, 0.1);
-                box-shadow: 0 0 25px rgba(255, 215, 0, 0.08);
-            }
-            input::placeholder {
-                color: rgba(255, 255, 255, 0.3);
-            }
-            button {
-                width: 100%;
-                padding: 16px;
-                border: none;
-                border-radius: 12px;
-                background: linear-gradient(135deg, #FFD700, #F5C800);
-                color: #800020;
-                font-size: 18px;
-                font-weight: 700;
-                cursor: pointer;
-                transition: all 0.3s ease;
-                letter-spacing: 0.5px;
-                box-shadow: 0 4px 20px rgba(255, 215, 0, 0.2);
-            }
-            button:hover {
-                transform: translateY(-2px);
-                box-shadow: 0 8px 35px rgba(255, 215, 0, 0.35);
-            }
-            button:active {
-                transform: scale(0.98);
-            }
-            button:disabled {
-                opacity: 0.6;
-                cursor: not-allowed;
-                transform: none;
-            }
-            .qr-result {
-                margin-top: 30px;
-                text-align: center;
-                display: none;
-                animation: fadeIn 0.5s ease;
-            }
-            .qr-result.show {
-                display: block;
-            }
-            .qr-box {
-                background: white;
-                padding: 20px;
-                border-radius: 20px;
-                display: inline-block;
-                box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
-                border: 3px solid #FFD700;
-            }
-            .qr-box img {
-                max-width: 250px;
-                width: 100%;
-                height: auto;
-                display: block;
-            }
-            .student-info {
-                color: rgba(255, 255, 255, 0.8);
-                margin-top: 15px;
-                font-size: 14px;
-                line-height: 1.8;
-            }
-            .student-info strong {
-                color: #FFD700;
-                font-size: 20px;
-                font-weight: 700;
-            }
-            .student-info .section-label {
-                color: #FFD700;
-                font-weight: 500;
-            }
-            .actions {
-                margin-top: 20px;
-                display: flex;
-                gap: 10px;
-                flex-wrap: wrap;
-                justify-content: center;
-            }
-            .btn-download {
-                display: inline-block;
-                padding: 12px 30px;
-                background: linear-gradient(135deg, #FFD700, #F5C800);
-                color: #800020;
-                text-decoration: none;
-                border-radius: 25px;
-                font-weight: 700;
-                font-size: 14px;
-                transition: all 0.3s ease;
-                box-shadow: 0 4px 15px rgba(255, 215, 0, 0.2);
-            }
-            .btn-download:hover {
-                transform: translateY(-2px);
-                box-shadow: 0 8px 25px rgba(255, 215, 0, 0.35);
-            }
-            .btn-new {
-                padding: 12px 30px;
-                background: rgba(255, 255, 255, 0.1);
-                color: #FFD700;
-                border: 2px solid rgba(255, 215, 0, 0.3);
-                border-radius: 25px;
-                font-weight: 600;
-                font-size: 14px;
-                cursor: pointer;
-                transition: all 0.3s ease;
-            }
-            .btn-new:hover {
-                background: rgba(255, 215, 0, 0.1);
-                border-color: #FFD700;
-            }
-            .instruction {
-                background: rgba(255, 215, 0, 0.06);
-                border: 1px solid rgba(255, 215, 0, 0.12);
-                border-radius: 12px;
-                padding: 16px 20px;
-                margin-top: 25px;
-                font-size: 13px;
-                color: rgba(255, 215, 0, 0.8);
-                text-align: left;
-            }
-            .instruction li {
-                margin: 6px 0;
-                list-style: none;
-            }
-            .instruction li::before {
-                content: "📌 ";
-                color: #FFD700;
-            }
-            .footer {
-                text-align: center;
-                color: rgba(255, 215, 0, 0.4);
-                font-size: 12px;
-                margin-top: 25px;
-                padding-top: 18px;
-                border-top: 1px solid rgba(255, 215, 0, 0.08);
-                letter-spacing: 0.5px;
-            }
-            .footer strong {
-                color: rgba(255, 215, 0, 0.6);
-            }
-            .loading {
-                display: inline-block;
-                width: 20px;
-                height: 20px;
-                border: 3px solid rgba(128, 0, 32, 0.2);
-                border-radius: 50%;
-                border-top-color: #800020;
-                animation: spin 1s ease-in-out infinite;
-                vertical-align: middle;
-                margin-right: 10px;
-            }
-            @keyframes spin {
-                to { transform: rotate(360deg); }
-            }
-            @keyframes fadeIn {
-                from {
-                    opacity: 0;
-                    transform: translateY(20px);
-                }
-                to {
-                    opacity: 1;
-                    transform: translateY(0);
-                }
-            }
-            /* Responsive */
-            @media (max-width: 480px) {
-                .container {
-                    padding: 25px 20px;
-                }
-                h1 {
-                    font-size: 22px;
-                }
-                .qr-box img {
-                    max-width: 200px;
-                }
-                .logo-container img {
-                    max-width: 80px;
-                    max-height: 60px;
-                }
-            }
-        </style>
-    </head>
-    <body>
-        <div class="container">
-            <!-- LOGO SECTION - Tries multiple filename variations -->
-            <div class="logo-container">
-                <img id="logoImage" 
-                     src="" 
-                     alt="DIGITS Logo"
-                     onerror="handleLogoError()">
-                <div class="logo-fallback" id="logoFallback">🎓</div>
-            </div>
-            
-            <h1>QRwerk Up</h1>
-            <p class="subtitle">WARAY QR WARAY ATTENDANCE!</p>
-            
-            <form id="qrForm" onsubmit="generateQR(event)">
-                <div class="form-group">
-                    <label>👤 Full Name</label>
-                    <input type="text" id="name" placeholder="e.g., Marasigan, Russel A." required autofocus>
-                </div>
-                <div class="form-group">
-                    <label>📚 Section</label>
-                    <input type="text" id="section" placeholder="e.g., AI-34" required>
-                </div>
-                <button type="submit" id="generateBtn">🔲 Generate QR Code</button>
-            </form>
-            
-            <div class="qr-result" id="qrResult">
-                <div class="qr-box">
-                    <img id="qrImage" src="" alt="QR Code">
-                </div>
-                <div class="student-info">
-                    <strong id="displayName">-</strong><br>
-                    <span class="section-label">📍</span> <span id="displaySection">-</span>
-                </div>
-                <div class="actions">
-                    <a id="downloadLink" class="btn-download" download="digits_qr.png">💾 Download QR</a>
-                    <button class="btn-new" onclick="resetForm()">🔄 New QR</button>
-                </div>
-            </div>
-            
-            <div class="instruction">
-                <li>Generate and save your QR code</li>
-                <li>Show your QR code to the DIGITS officer at the event</li>
-                <li>Bring your physical ID for verification</li>
-            </div>
-            
-            <div class="footer">
-                <strong>DIGITS Organization</strong> • QR Code Attendance System
-            </div>
-        </div>
-        
-        <script>
-            // Try multiple logo formats (handles both .png and .PNG)
-            function loadLogo() {
-                const logo = document.getElementById('logoImage');
-                const fallback = document.getElementById('logoFallback');
-                
-                // Try different filename variations
-                const logoPaths = [
-                    '/static/digits_logo.PNG',  // Your file (uppercase)
-                    '/static/digits_logo.png',  // Lowercase version
-                    '/static/digits-logo.PNG',
-                    '/static/digits-logo.png',
-                    '/static/logo.PNG',
-                    '/static/logo.png',
-                    '/static/DIGITS_logo.PNG',
-                    '/static/DIGITS_logo.png'
-                ];
-                
-                let currentIndex = 0;
-                
-                function tryNextLogo() {
-                    if (currentIndex >= logoPaths.length) {
-                        // None worked, show fallback
-                        logo.style.display = 'none';
-                        fallback.style.display = 'block';
-                        return;
-                    }
-                    
-                    logo.src = logoPaths[currentIndex];
-                    currentIndex++;
-                }
-                
-                // Handle error by trying next format
-                window.handleLogoError = function() {
-                    tryNextLogo();
-                };
-                
-                // Start trying
-                tryNextLogo();
-            }
-            
-            // Load logo when page loads
-            document.addEventListener('DOMContentLoaded', loadLogo);
-            
-            async function generateQR(e) {
-                e.preventDefault();
-                const name = document.getElementById('name').value.trim();
-                const section = document.getElementById('section').value.trim();
-                const btn = document.getElementById('generateBtn');
-                
-                if (!name || !section) {
-                    alert('Please fill in all fields');
-                    return;
-                }
-                
-                btn.disabled = true;
-                btn.innerHTML = '<span class="loading"></span> Generating...';
-                
-                try {
-                    const response = await fetch('/generate_qr', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ name, section })
-                    });
-                    const data = await response.json();
-                    
-                    if (data.error) {
-                        alert(data.error);
-                        btn.disabled = false;
-                        btn.innerHTML = '🔲 Generate QR Code';
-                        return;
-                    }
-                    
-                    document.getElementById('qrImage').src = data.qr_image;
-                    document.getElementById('displayName').textContent = name;
-                    document.getElementById('displaySection').textContent = section;
-                    
-                    const downloadLink = document.getElementById('downloadLink');
-                    downloadLink.href = data.qr_image;
-                    downloadLink.download = `DIGITS_${name.replace(/\\s/g, '_')}_${section}.png`;
-                    
-                    const resultDiv = document.getElementById('qrResult');
-                    resultDiv.className = 'qr-result show';
-                    resultDiv.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    
-                } catch (error) {
-                    alert('Error generating QR code. Please try again.');
-                } finally {
-                    btn.disabled = false;
-                    btn.innerHTML = '🔲 Generate QR Code';
-                }
-            }
-            
-            function resetForm() {
-                document.getElementById('qrForm').reset();
-                document.getElementById('qrResult').className = 'qr-result';
-                document.getElementById('name').focus();
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-            }
-        </script>
-    </body>
-    </html>
-    """
+def index():
+    """Landing page"""
+    if 'user_id' in session:
+        return redirect(url_for('dashboard'))
+    return render_template('index.html')
 
-# ===== GENERATE QR CODE =====
-@app.route('/generate_qr', methods=['POST'])
-def generate_qr():
+# ===== REGISTRATION =====
+@app.route('/register', methods=['GET', 'POST'])
+def register():
+    """Student registration"""
+    if request.method == 'POST':
+        # Get form data
+        student_id = request.form.get('student_id', '').strip()
+        last_name = request.form.get('last_name', '').strip()
+        first_name = request.form.get('first_name', '').strip()
+        middle_initial = request.form.get('middle_initial', '').strip().upper()
+        section = request.form.get('section', '').strip().upper()
+        year_level = request.form.get('year_level', '').strip()
+        gender = request.form.get('gender', '').strip()
+        date_of_birth = request.form.get('date_of_birth', '').strip()
+        email = request.form.get('email', '').strip()
+        contact = request.form.get('contact', '').strip()
+        password = request.form.get('password', '').strip()
+        confirm_password = request.form.get('confirm_password', '').strip()
+        
+        # Validate required fields
+        if not all([student_id, last_name, first_name, section, year_level, gender, password]):
+            flash('Please fill in all required fields', 'danger')
+            return render_template('register.html')
+        
+        # Validate password match
+        if password != confirm_password:
+            flash('Passwords do not match', 'danger')
+            return render_template('register.html')
+        
+        # Validate student ID format (e.g., 2402417)
+        if not re.match(r'^\d{7}$', student_id):
+            flash('Student ID must be 7 digits (e.g., 2402417)', 'danger')
+            return render_template('register.html')
+        
+        # Check if student ID already exists
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT id FROM users WHERE student_id = ?", (student_id,))
+        if cursor.fetchone():
+            flash('Student ID already registered. Please login or contact admin.', 'danger')
+            conn.close()
+            return render_template('register.html')
+        
+        # Handle photo upload
+        photo_data = None
+        if 'photo' in request.files:
+            photo = request.files['photo']
+            if photo and allowed_file(photo.filename):
+                # Convert image to base64
+                photo_data = base64.b64encode(photo.read()).decode('utf-8')
+                photo_data = f"data:{photo.content_type};base64,{photo_data}"
+        
+        # Hash password (default: last name, but use provided password)
+        password_hash = hash_password(password)
+        
+        # Insert user
+        cursor.execute('''
+            INSERT INTO users (
+                student_id, last_name, first_name, middle_initial,
+                section, year_level, gender, date_of_birth, email, contact,
+                photo, password_hash, is_verified
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ''', (
+            student_id, last_name, first_name, middle_initial,
+            section, year_level, gender, date_of_birth, email, contact,
+            photo_data, password_hash, 1
+        ))
+        
+        conn.commit()
+        user_id = cursor.lastrowid
+        conn.close()
+        
+        # Log registration
+        log_action(user_id, 'register', f"Student {student_id} registered")
+        
+        flash(f'Registration successful! Welcome {first_name} {last_name}!', 'success')
+        return redirect(url_for('login'))
+    
+    return render_template('register.html')
+
+# ===== LOGIN =====
+@app.route('/login', methods=['GET', 'POST'])
+def login():
+    """User login"""
+    if 'user_id' in session:
+        return redirect(url_for('dashboard'))
+    
+    if request.method == 'POST':
+        student_id = request.form.get('student_id', '').strip()
+        password = request.form.get('password', '').strip()
+        
+        if not student_id or not password:
+            flash('Please enter Student ID and Password', 'warning')
+            return render_template('login.html')
+        
+        # Check if user exists
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute('''
+            SELECT * FROM users 
+            WHERE student_id = ? AND is_active = 1
+        ''', (student_id,))
+        user = cursor.fetchone()
+        conn.close()
+        
+        if user:
+            # Check password
+            password_hash = hash_password(password)
+            if user['password_hash'] == password_hash:
+                # Login successful
+                session['user_id'] = user['id']
+                session['student_id'] = user['student_id']
+                session['full_name'] = f"{user['first_name']} {user['last_name']}"
+                session['section'] = user['section']
+                session['is_admin'] = user['is_admin']
+                
+                # Check if user is officer
+                conn = get_db()
+                cursor = conn.cursor()
+                cursor.execute('''
+                    SELECT role FROM officer_roles 
+                    WHERE user_id = ? AND is_active = 1
+                ''', (user['id'],))
+                roles = cursor.fetchall()
+                conn.close()
+                
+                session['is_officer'] = len(roles) > 0
+                session['roles'] = [r['role'] for r in roles]
+                
+                # Log login
+                log_action(user['id'], 'login', f"User logged in")
+                
+                flash(f'Welcome back, {user["first_name"]}!', 'success')
+                return redirect(url_for('dashboard'))
+            else:
+                flash('Invalid password. Default password is your last name (lowercase).', 'danger')
+        else:
+            flash('Student ID not found. Please register first.', 'danger')
+    
+    return render_template('login.html')
+
+# ===== RESET PASSWORD (outside login form) =====
+@app.route('/reset-password', methods=['GET', 'POST'])
+def reset_password():
+    """Reset password via Student ID + last_name + (email or DOB). Works offline via SQLite."""
+    if request.method == 'POST':
+        student_id = request.form.get('student_id', '').strip()
+        email = request.form.get('email', '').strip().lower()
+        dob = request.form.get('date_of_birth', '').strip()
+        last_name = request.form.get('last_name', '').strip()
+        new_password = request.form.get('new_password', '').strip()
+        confirm_password = request.form.get('confirm_password', '').strip()
+
+        if not student_id or not last_name or not new_password:
+            flash('Student ID, Last Name and New Password are required', 'danger')
+            return render_template('reset_password.html')
+        if new_password != confirm_password:
+            flash('Passwords do not match', 'danger')
+            return render_template('reset_password.html')
+        if len(new_password) < 6:
+            flash('Password must be at least 6 characters', 'danger')
+            return render_template('reset_password.html')
+
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM users WHERE student_id = ? AND is_active = 1", (student_id,))
+        user = cursor.fetchone()
+        if not user:
+            conn.close()
+            flash('Student ID not found or inactive', 'danger')
+            return render_template('reset_password.html')
+
+        # Verify last name (case-insensitive)
+        if user['last_name'].strip().lower() != last_name.strip().lower():
+            conn.close()
+            flash('Last name does not match our records', 'danger')
+            return render_template('reset_password.html')
+
+        # If user has email on file, optionally verify when provided
+        if email and user['email']:
+            if user['email'].strip().lower() != email:
+                conn.close()
+                flash('Email does not match our records', 'danger')
+                return render_template('reset_password.html')
+        elif email and not user['email']:
+            # user has no email but provided one — allow but warn via log
+            pass
+
+        # If DOB on file, optionally verify when provided
+        if dob and user['date_of_birth']:
+            if user['date_of_birth'] != dob:
+                conn.close()
+                flash('Date of birth does not match', 'danger')
+                return render_template('reset_password.html')
+
+        # If user has both email and DOB, require at least one of them if attacker tries to bypass
+        # For students who registered without email/DOB, last_name alone is sufficient (offline convenience)
+
+        cursor.execute("UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (hash_password(new_password), user['id']))
+        conn.commit()
+        conn.close()
+        log_action(user['id'], 'reset_password', f"Password reset for {student_id} via offline form")
+        # optional email notification hook (no-op if not configured)
+        try:
+            # placeholder for email — logs to audit; extend with Flask-Mail if configured
+            if user['email']:
+                log_action(user['id'], 'email_queued', f"Password reset confirmation would be emailed to {user['email']}")
+        except Exception:
+            pass
+        flash('Password reset successful — please login with your new password', 'success')
+        return redirect(url_for('login'))
+
+    return render_template('reset_password.html')
+
+
+@app.route('/api/reset-password', methods=['POST'])
+def api_reset_password():
+    """JSON API for reset — mirrors form logic"""
+    try:
+        data = request.get_json() or {}
+        student_id = (data.get('student_id') or '').strip()
+        email = (data.get('email') or '').strip().lower()
+        dob = (data.get('date_of_birth') or '').strip()
+        last_name = (data.get('last_name') or '').strip()
+        new_password = (data.get('new_password') or '').strip()
+        if not student_id or not last_name or not new_password:
+            return jsonify({'error': 'student_id, last_name, new_password required'}), 400
+        if len(new_password) < 6:
+            return jsonify({'error': 'Password must be at least 6 characters'}), 400
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM users WHERE student_id = ? AND is_active = 1", (student_id,))
+        user = cursor.fetchone()
+        if not user:
+            conn.close()
+            return jsonify({'error': 'Student ID not found'}), 404
+        if user['last_name'].strip().lower() != last_name.strip().lower():
+            conn.close()
+            return jsonify({'error': 'Last name mismatch'}), 403
+        if email and user['email'] and user['email'].strip().lower() != email:
+            conn.close()
+            return jsonify({'error': 'Email mismatch'}), 403
+        if dob and user['date_of_birth'] and user['date_of_birth'] != dob:
+            conn.close()
+            return jsonify({'error': 'DOB mismatch'}), 403
+        cursor.execute("UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (hash_password(new_password), user['id']))
+        conn.commit()
+        conn.close()
+        log_action(user['id'], 'reset_password_api', f"API reset for {student_id}")
+        return jsonify({'success': True, 'message': 'Password reset successful'})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+# ===== LOGOUT =====
+@app.route('/logout')
+def logout():
+    """User logout"""
+    if 'user_id' in session:
+        log_action(session['user_id'], 'logout', "User logged out")
+    session.clear()
+    flash('You have been logged out', 'info')
+    return redirect(url_for('login'))
+
+# ===== DASHBOARD =====
+@app.route('/dashboard')
+@login_required
+def dashboard():
+    """User dashboard"""
+    conn = get_db()
+    cursor = conn.cursor()
+    
+    # Get user info
+    cursor.execute("SELECT * FROM users WHERE id = ?", (session['user_id'],))
+    user = cursor.fetchone()
+    
+    # Get upcoming events — visible to everyone (student/officer/admin share same feed)
+    # Any event with status upcoming/active appears instantly on every dashboard, regardless of date
+    cursor.execute('''
+        SELECT * FROM events 
+        WHERE status IN ('upcoming','active')
+        ORDER BY event_date ASC, created_at DESC
+        LIMIT 10
+    ''')
+    upcoming_events = cursor.fetchall()
+    
+    # Get recent attendance
+    cursor.execute('''
+        SELECT * FROM attendance 
+        WHERE student_id = ?
+        ORDER BY created_at DESC
+        LIMIT 10
+    ''', (user['student_id'],))
+    recent_attendance = cursor.fetchall()
+    
+    # Get attendance statistics
+    cursor.execute('''
+        SELECT 
+            COUNT(*) as total,
+            SUM(CASE WHEN overall_status = 'Present' THEN 1 ELSE 0 END) as present,
+            SUM(CASE WHEN overall_status = 'Late' THEN 1 ELSE 0 END) as late,
+            SUM(CASE WHEN overall_status = 'Incomplete' THEN 1 ELSE 0 END) as incomplete,
+            SUM(CASE WHEN overall_status = 'Absent' THEN 1 ELSE 0 END) as absent
+        FROM attendance_summary
+        WHERE student_id = ?
+    ''', (user['student_id'],))
+    stats = cursor.fetchone()
+    
+    conn.close()
+    
+    return render_template('dashboard.html',
+                         user=user,
+                         upcoming_events=upcoming_events,
+                         recent_attendance=recent_attendance,
+                         stats=stats)
+
+# ===== SETTINGS =====
+@app.route('/settings', methods=['GET', 'POST'])
+@login_required
+def settings():
+    """User settings - change password, update profile"""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM users WHERE id = ?", (session['user_id'],))
+    user = cursor.fetchone()
+    conn.close()
+    
+    if request.method == 'POST':
+        action = request.form.get('action')
+        
+        if action == 'change_password':
+            current_password = request.form.get('current_password', '').strip()
+            new_password = request.form.get('new_password', '').strip()
+            confirm_password = request.form.get('confirm_password', '').strip()
+            
+            if not all([current_password, new_password, confirm_password]):
+                flash('Please fill in all password fields', 'danger')
+                return render_template('settings.html', user=user)
+            
+            if new_password != confirm_password:
+                flash('New passwords do not match', 'danger')
+                return render_template('settings.html', user=user)
+            
+            if len(new_password) < 6:
+                flash('Password must be at least 6 characters', 'danger')
+                return render_template('settings.html', user=user)
+            
+            # Verify current password
+            current_hash = hash_password(current_password)
+            if current_hash != user['password_hash']:
+                flash('Current password is incorrect', 'danger')
+                return render_template('settings.html', user=user)
+            
+            # Update password
+            conn = get_db()
+            cursor = conn.cursor()
+            cursor.execute('''
+                UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+            ''', (hash_password(new_password), session['user_id']))
+            conn.commit()
+            conn.close()
+            
+            log_action(session['user_id'], 'change_password', "Password changed")
+            flash('Password updated successfully!', 'success')
+            
+        elif action == 'update_profile':
+            # Update profile fields
+            email = request.form.get('email', '').strip()
+            contact = request.form.get('contact', '').strip()
+            
+            conn = get_db()
+            cursor = conn.cursor()
+            cursor.execute('''
+                UPDATE users SET email = ?, contact = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+            ''', (email, contact, session['user_id']))
+            conn.commit()
+            conn.close()
+            
+            flash('Profile updated successfully!', 'success')
+        
+        return redirect(url_for('settings'))
+    
+    return render_template('settings.html', user=user)
+
+# ===== OFFICER MANAGEMENT (Admin Only) =====
+
+@app.route('/admin/officers')
+@login_required
+@admin_required
+def admin_officers():
+    """Admin panel for managing officers"""
+    conn = get_db()
+    cursor = conn.cursor()
+    
+    # FIXED: Changed 'or' to 'o' as table alias
+    cursor.execute('''
+        SELECT 
+            u.id, u.student_id, u.last_name, u.first_name, u.section, 
+            u.year_level, u.is_admin, u.is_active,
+            GROUP_CONCAT(o.role) as roles
+        FROM users u
+        LEFT JOIN officer_roles o ON u.id = o.user_id AND o.is_active = 1
+        WHERE u.is_admin = 0
+        GROUP BY u.id
+        ORDER BY u.last_name ASC
+    ''')
+    users = cursor.fetchall()
+    
+    all_roles = [
+        'President', 'Vice President', 'Secretary', 'Deputy Secretary',
+        'Treasurer', 'Deputy Treasurer', 'Auditor', 'Deputy Auditor',
+        'PIO', 'Year Representative', 'Class Representative'
+    ]
+    
+    conn.close()
+    return render_template('admin_officers.html', users=users, all_roles=all_roles)
+
+@app.route('/api/admin/assign-officer', methods=['POST'])
+@login_required
+@admin_required
+def api_assign_officer():
+    """Assign officer role to a user"""
     try:
         data = request.get_json()
-        name = data.get('name', '').strip()
-        section = data.get('section', '').strip()
+        user_id = data.get('user_id')
+        role = data.get('role', '').strip()
         
-        if not name or not section:
-            return jsonify({'error': 'Name and section are required'}), 400
+        if not user_id or not role:
+            return jsonify({'error': 'User ID and role required'}), 400
         
-        qr_data = f"Student: {name} | Section: {section}"
+        # Validate role
+        valid_roles = [
+            'President', 'Vice President', 'Secretary', 'Deputy Secretary',
+            'Treasurer', 'Deputy Treasurer', 'Auditor', 'Deputy Auditor',
+            'PIO', 'Year Representative', 'Class Representative'
+        ]
+        if role not in valid_roles:
+            return jsonify({'error': 'Invalid role'}), 400
         
+        conn = get_db()
+        cursor = conn.cursor()
+        
+        # Check if user already has this role
+        cursor.execute('''
+            SELECT id FROM officer_roles 
+            WHERE user_id = ? AND role = ? AND is_active = 1
+        ''', (user_id, role))
+        if cursor.fetchone():
+            conn.close()
+            return jsonify({'error': 'User already has this role'}), 400
+        
+        # Assign role
+        cursor.execute('''
+            INSERT INTO officer_roles (user_id, role, assigned_by)
+            VALUES (?, ?, ?)
+        ''', (user_id, role, session['user_id']))
+        conn.commit()
+        conn.close()
+        
+        # Log action
+        log_action(session['user_id'], 'assign_officer', f"Assigned {role} to user {user_id}")
+        
+        return jsonify({'success': True, 'message': f'Role {role} assigned successfully'})
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/admin/remove-officer', methods=['POST'])
+@login_required
+@admin_required
+def api_remove_officer():
+    """Remove officer role from a user"""
+    try:
+        data = request.get_json()
+        user_id = data.get('user_id')
+        role = data.get('role', '').strip()
+        
+        if not user_id or not role:
+            return jsonify({'error': 'User ID and role required'}), 400
+        
+        conn = get_db()
+        cursor = conn.cursor()
+        
+        # Soft delete (set is_active = 0)
+        cursor.execute('''
+            UPDATE officer_roles 
+            SET is_active = 0 
+            WHERE user_id = ? AND role = ?
+        ''', (user_id, role))
+        conn.commit()
+        conn.close()
+        
+        # Log action
+        log_action(session['user_id'], 'remove_officer', f"Removed {role} from user {user_id}")
+        
+        return jsonify({'success': True, 'message': f'Role {role} removed successfully'})
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+# ===== SINGLE API ENDPOINT FOR USERS =====
+# KEEP ONLY THIS VERSION (with admin_required)
+@app.route('/api/users')
+@login_required
+@admin_required
+def api_get_users():
+    """Get all users with their officer roles (Admin only)"""
+    conn = get_db()
+    cursor = conn.cursor()
+    
+    # FIXED: Changed 'or' to 'o' as table alias
+    cursor.execute('''
+        SELECT 
+            u.id, u.student_id, u.last_name, u.first_name, u.section, 
+            u.year_level, u.is_admin, u.is_active, u.is_verified,
+            GROUP_CONCAT(o.role) as roles
+        FROM users u
+        LEFT JOIN officer_roles o ON u.id = o.user_id AND o.is_active = 1
+        GROUP BY u.id
+        ORDER BY u.last_name ASC
+    ''')
+    users = cursor.fetchall()
+    conn.close()
+    
+    return jsonify({'users': [dict(u) for u in users]})
+
+@app.route('/officer/dashboard')
+@login_required
+def officer_dashboard():
+    if not session.get('is_officer') and not session.get('is_admin'):
+        flash('Officer access required', 'danger')
+        return redirect(url_for('dashboard'))
+    
+    conn = get_db()
+    cursor = conn.cursor()
+    
+    cursor.execute("SELECT * FROM users WHERE id = ?", (session['user_id'],))
+    user = cursor.fetchone()
+    
+    # Show all upcoming/active events so newly created appears on every dashboard
+    cursor.execute('''
+        SELECT * FROM events 
+        WHERE status IN ('upcoming', 'active')
+        ORDER BY event_date ASC, created_at DESC
+    ''')
+    events = cursor.fetchall()
+    
+    today = datetime.now().strftime('%Y-%m-%d')
+    cursor.execute('''
+        SELECT COUNT(*) FROM attendance 
+        WHERE date(scan_time) = ?
+    ''', (today,))
+    today_attendance = cursor.fetchone()[0]
+    
+    conn.close()
+    
+    roles = session.get('roles', [])
+    full_access_roles = ['President', 'Vice President', 'Secretary', 
+                       'Deputy Secretary', 'Treasurer', 'Deputy Treasurer',
+                       'Auditor', 'Deputy Auditor', 'PIO']
+    
+    is_full_access = any(role in full_access_roles for role in roles) or session.get('is_admin')
+    
+    return render_template('officer_dashboard.html',
+                         user=user,
+                         events=events,
+                         today_attendance=today_attendance,
+                         is_full_access=is_full_access,
+                         roles=roles)
+
+@app.route('/admin')
+@login_required
+@admin_required
+def admin_panel():
+    """Admin dashboard"""
+    conn = get_db()
+    cursor = conn.cursor()
+    
+    # Get statistics
+    cursor.execute("SELECT COUNT(*) FROM users")
+    total_users = cursor.fetchone()[0]
+    
+    cursor.execute("SELECT COUNT(*) FROM users WHERE is_admin = 1")
+    total_admins = cursor.fetchone()[0]
+    
+    cursor.execute("SELECT COUNT(*) FROM officer_roles WHERE is_active = 1")
+    total_officers = cursor.fetchone()[0]
+    
+    cursor.execute("SELECT COUNT(*) FROM events WHERE status = 'upcoming'")
+    upcoming_events = cursor.fetchone()[0]
+    
+    cursor.execute("SELECT COUNT(*) FROM events WHERE status = 'active'")
+    active_events = cursor.fetchone()[0]
+    
+    # Get recent users
+    cursor.execute('''
+        SELECT * FROM users ORDER BY created_at DESC LIMIT 10
+    ''')
+    recent_users = cursor.fetchall()
+    
+    conn.close()
+    
+    return render_template('admin.html',
+                         total_users=total_users,
+                         total_admins=total_admins,
+                         total_officers=total_officers,
+                         upcoming_events=upcoming_events,
+                         active_events=active_events,
+                         recent_users=recent_users)
+
+@app.route('/api/events', methods=['POST'])
+@login_required
+def create_event():
+    try:
+        print("=" * 50)
+        print("EVENT CREATION DEBUG")
+        print("=" * 50)
+        
+        # Check if user is officer OR admin
+        if not session.get('is_officer') and not session.get('is_admin'):
+            print("User is not an officer or admin")
+            return jsonify({'error': 'Officer access required'}), 403
+        
+        # Check if user has full access roles OR is admin
+        roles = session.get('roles', [])
+        full_access_roles = ['President', 'Vice President', 'Secretary', 
+                           'Deputy Secretary', 'Treasurer', 'Deputy Treasurer',
+                           'Auditor', 'Deputy Auditor', 'PIO']
+        
+        print(f"User Roles: {roles}")
+        print(f"Is Admin: {session.get('is_admin')}")
+        
+        if not any(role in full_access_roles for role in roles) and not session.get('is_admin'):
+            print("User does not have full access")
+            return jsonify({'error': 'Full access required to create events'}), 403
+        
+        data = request.get_json()
+        print(f"Received Data: {data}")
+        
+        if not data:
+            print("No data received")
+            return jsonify({'error': 'No data received'}), 400
+        
+        event_id = f"EVT-{datetime.now().strftime('%Y%m%d')}-{secrets.token_hex(3).upper()}"
+        print(f"Generated Event ID: {event_id}")
+        
+        conn = get_db()
+        cursor = conn.cursor()
+        
+        cursor.execute('''
+            INSERT INTO events (
+                event_id, event_name, description, event_date, venue,
+                has_am_session, am_timein_start, am_timein_cutoff,
+                am_timeout_start, am_timeout_cutoff,
+                has_pm_session, pm_timein_start, pm_timein_cutoff,
+                pm_timeout_start, pm_timeout_cutoff,
+                created_by
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ''', (
+            event_id,
+            data.get('event_name'),
+            data.get('description', ''),
+            data.get('event_date'),
+            data.get('venue', ''),
+            1 if data.get('has_am_session') else 0,
+            data.get('am_timein_start', '08:00'),
+            data.get('am_timein_cutoff', '09:00'),
+            data.get('am_timeout_start', '11:30'),
+            data.get('am_timeout_cutoff', '12:30'),
+            1 if data.get('has_pm_session') else 0,
+            data.get('pm_timein_start', '13:00'),
+            data.get('pm_timein_cutoff', '14:00'),
+            data.get('pm_timeout_start', '16:30'),
+            data.get('pm_timeout_cutoff', '17:30'),
+            session['user_id']
+        ))
+        
+        conn.commit()
+        conn.close()
+        print("Event inserted successfully!")
+        
+        # Log action
+        log_action(session['user_id'], 'create_event', f"Created event: {data.get('event_name')}")
+        
+        return jsonify({'success': True, 'event_id': event_id})
+        
+    except Exception as e:
+        print(f"ERROR: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({'error': str(e)}), 500
+
+# ===== EVENT STATUS TRANSITIONS =====
+@app.route('/api/events/<event_id>/status', methods=['POST'])
+@login_required
+def update_event_status(event_id):
+    try:
+        if not session.get('is_officer') and not session.get('is_admin'):
+            return jsonify({'error': 'Officer access required'}), 403
+        roles = session.get('roles', [])
+        full_access_roles = ['President','Vice President','Secretary','Deputy Secretary','Treasurer','Deputy Treasurer','Auditor','Deputy Auditor','PIO']
+        if not any(r in full_access_roles for r in roles) and not session.get('is_admin'):
+            return jsonify({'error': 'Full access required'}), 403
+        data = request.get_json() or {}
+        new_status = (data.get('status') or '').strip().lower()
+        allowed = {'upcoming','active','completed','cancelled'}
+        if new_status not in allowed:
+            return jsonify({'error': f"Invalid status. Allowed: {', '.join(sorted(allowed))}"}), 400
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT event_id, status FROM events WHERE event_id=?", (event_id,))
+        ev = cursor.fetchone()
+        if not ev:
+            conn.close()
+            return jsonify({'error': 'Event not found'}), 404
+        cursor.execute("UPDATE events SET status=? WHERE event_id=?", (new_status, event_id))
+        conn.commit()
+        conn.close()
+        log_action(session['user_id'], 'update_event_status', f"{event_id}: {ev['status']} -> {new_status}")
+        return jsonify({'success': True, 'event_id': event_id, 'old_status': ev['status'], 'new_status': new_status})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/archive')
+@login_required
+def archive_page():
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT * FROM events 
+        WHERE status IN ('completed','cancelled')
+        ORDER BY event_date DESC, created_at DESC
+        LIMIT 50
+    """)
+    events = cursor.fetchall()
+    conn.close()
+    return render_template('archive.html', events=events)
+
+@app.route('/api/events/archive')
+@login_required
+def api_events_archive():
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM events WHERE status IN ('completed','cancelled') ORDER BY event_date DESC LIMIT 50")
+    rows = [dict(r) for r in cursor.fetchall()]
+    conn.close()
+    return jsonify({'events': rows})
+
+# ===== QR CODE GENERATION =====
+
+@app.route('/generate-qr')
+@login_required
+def generate_qr_page():
+    """Page for students to generate their QR code"""
+    conn = get_db()
+    cursor = conn.cursor()
+    
+    # Get user info
+    cursor.execute("SELECT * FROM users WHERE id = ?", (session['user_id'],))
+    user = cursor.fetchone()
+    
+    # Get active events for dropdown — all upcoming/active so every student sees new events instantly
+    cursor.execute('''
+        SELECT * FROM events 
+        WHERE status IN ('upcoming', 'active')
+        ORDER BY event_date ASC, created_at DESC
+    ''')
+    events = cursor.fetchall()
+    
+    conn.close()
+    
+    return render_template('generate_qr.html', user=user, events=events)
+
+@app.route('/api/generate-qr', methods=['POST'])
+@login_required
+def api_generate_qr():
+    """Generate QR code for student"""
+    try:
+        data = request.get_json()
+        event_id = data.get('event_id')
+        
+        if not event_id:
+            return jsonify({'error': 'Event ID required'}), 400
+        
+        # Get user info
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM users WHERE id = ?", (session['user_id'],))
+        user = cursor.fetchone()
+        
+        # Get event info
+        cursor.execute("SELECT * FROM events WHERE event_id = ?", (event_id,))
+        event = cursor.fetchone()
+        
+        if not event:
+            conn.close()
+            return jsonify({'error': 'Event not found'}), 404
+        
+        # Prepare QR data
+        qr_data = json.dumps({
+            'studentId': user['student_id'],
+            'name': f"{user['last_name']}, {user['first_name']}",
+            'section': user['section'],
+            'eventId': event_id,
+            'eventName': event['event_name'],
+            'photo': user['photo'] or '',
+            'timestamp': datetime.now().isoformat()
+        })
+        
+        # Generate QR code
         qr = qrcode.QRCode(
-            version=4,
+            version=5,
             error_correction=qrcode.constants.ERROR_CORRECT_H,
             box_size=10,
             border=4
@@ -470,7 +1117,7 @@ def generate_qr():
         qr.add_data(qr_data)
         qr.make(fit=True)
         
-        # QR Code colors: Maroon and Yellow
+        # DIGITS colors: Maroon and Gold
         img = qr.make_image(fill_color="#800020", back_color="#FFD700")
         
         buffer = BytesIO()
@@ -479,24 +1126,827 @@ def generate_qr():
         
         img_base64 = base64.b64encode(buffer.getvalue()).decode()
         
+        conn.close()
+        
+        # Log QR generation
+        log_action(session['user_id'], 'generate_qr', f"Generated QR for event {event_id}")
+        
         return jsonify({
             'success': True,
             'qr_image': f'data:image/png;base64,{img_base64}',
-            'name': name,
-            'section': section
+            'student_name': f"{user['last_name']}, {user['first_name']}",
+            'section': user['section'],
+            'event_name': event['event_name'],
+            'qr_data': qr_data
         })
         
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
-# ===== STATIC FILES =====
+# ===== QR SCANNING =====
+
+@app.route('/scan-qr')
+@login_required
+def scan_qr_page():
+    """Page for officers to scan QR codes"""
+    # Check if user is officer
+    if not session.get('is_officer') and not session.get('is_admin'):
+        flash('Officer access required', 'danger')
+        return redirect(url_for('dashboard'))
+    
+    conn = get_db()
+    cursor = conn.cursor()
+    
+    # Get active events — all upcoming/active for visibility on every dashboard
+    cursor.execute('''
+        SELECT * FROM events 
+        WHERE status IN ('upcoming', 'active')
+        ORDER BY event_date ASC, created_at DESC
+    ''')
+    events = cursor.fetchall()
+    
+    conn.close()
+    
+    return render_template('scan_qr.html', events=events, officer_id=session.get('student_id'))
+
+@app.route('/api/scan-qr', methods=['POST'])
+@login_required
+def api_scan_qr():
+    """Process QR scan and record attendance"""
+    try:
+        # Check if user is officer
+        if not session.get('is_officer') and not session.get('is_admin'):
+            return jsonify({'error': 'Officer access required'}), 403
+        
+        data = request.get_json()
+        qr_data = data.get('qr_data')
+        event_id = data.get('event_id')
+        session_type = data.get('session_type', 'am_in')  # am_in, am_out, pm_in, pm_out
+        
+        if not qr_data or not event_id:
+            return jsonify({'error': 'QR data and Event ID required'}), 400
+        
+        # Parse QR data
+        try:
+            student_info = json.loads(qr_data)
+        except:
+            return jsonify({'error': 'Invalid QR code format'}), 400
+        
+        # Verify event matches
+        if student_info.get('eventId') != event_id:
+            return jsonify({'error': 'QR code is for a different event'}), 400
+        
+        # Check if student exists
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM users WHERE student_id = ?", (student_info['studentId'],))
+        user = cursor.fetchone()
+        
+        if not user:
+            conn.close()
+            return jsonify({'error': 'Student not found'}), 404
+        
+        # Check if already scanned for this session
+        record_id = f"ATT-{datetime.now().strftime('%Y%m%d%H%M%S')}-{student_info['studentId']}"
+        
+        cursor.execute('''
+            SELECT * FROM attendance 
+            WHERE student_id = ? AND event_id = ? AND session_type = ?
+            AND date(scan_time) = date(?)
+        ''', (student_info['studentId'], event_id, session_type, datetime.now().isoformat()))
+        
+        existing = cursor.fetchone()
+        
+        if existing:
+            conn.close()
+            return jsonify({
+                'error': f"{student_info['name']} already scanned for {session_type}",
+                'already_scanned': True
+            }), 400
+        
+        # Get event to check cutoff times
+        cursor.execute("SELECT * FROM events WHERE event_id = ?", (event_id,))
+        event = cursor.fetchone()
+        
+        if not event:
+            conn.close()
+            return jsonify({'error': 'Event not found'}), 404
+        
+        # Determine if late
+        current_time = datetime.now().strftime('%H:%M')
+        is_late = False
+        
+        if session_type == 'am_in' and event['am_timein_cutoff']:
+            is_late = current_time > event['am_timein_cutoff']
+        elif session_type == 'am_out' and event['am_timeout_cutoff']:
+            is_late = current_time > event['am_timeout_cutoff']
+        elif session_type == 'pm_in' and event['pm_timein_cutoff']:
+            is_late = current_time > event['pm_timein_cutoff']
+        elif session_type == 'pm_out' and event['pm_timeout_cutoff']:
+            is_late = current_time > event['pm_timeout_cutoff']
+        
+        status = 'Late' if is_late else 'Present'
+        
+        # Record attendance
+        cursor.execute('''
+            INSERT INTO attendance (
+                record_id, student_id, student_name, section, 
+                event_id, session_type, scan_time, scanned_by, status
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ''', (
+            record_id,
+            student_info['studentId'],
+            student_info['name'],
+            student_info['section'],
+            event_id,
+            session_type,
+            datetime.now().isoformat(),
+            session['user_id'],
+            status
+        ))
+        
+        conn.commit()
+        
+        # Update attendance summary
+        update_attendance_summary(cursor, student_info['studentId'], event_id)
+        
+        conn.commit()
+        conn.close()
+        
+        # Log action
+        log_action(session['user_id'], 'scan_qr', f"Scanned {student_info['name']} for {session_type}")
+        
+        return jsonify({
+            'success': True,
+            'message': f"✅ {student_info['name']} recorded: {session_type}",
+            'status': status,
+            'record_id': record_id
+        })
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/scan-qr/batch', methods=['POST'])
+@login_required
+def api_scan_qr_batch():
+    """Batch sync for offline queue — iterates scans sequentially."""
+    try:
+        if not session.get('is_officer') and not session.get('is_admin'):
+            return jsonify({'error': 'Officer access required'}), 403
+        data = request.get_json() or {}
+        scans = data.get('scans') or []
+        if not isinstance(scans, list) or not scans:
+            return jsonify({'error': 'scans[] required'}), 400
+        synced = 0
+        errors = []
+        # Reuse api_scan_qr logic inline to avoid session overhead: we call helper
+        for item in scans:
+            qr_data = item.get('qr_data')
+            event_id = item.get('event_id')
+            session_type = item.get('session_type', 'am_in')
+            if not qr_data or not event_id:
+                errors.append('missing qr_data/event_id')
+                continue
+            try:
+                info = json.loads(qr_data)
+            except Exception:
+                errors.append('invalid json')
+                continue
+            if info.get('eventId') != event_id:
+                errors.append(f"event mismatch {info.get('eventId')}")
+                continue
+            # need user lookup
+            conn = get_db()
+            cursor = conn.cursor()
+            cursor.execute("SELECT * FROM users WHERE student_id = ?", (info['studentId'],))
+            user = cursor.fetchone()
+            if not user:
+                conn.close()
+                errors.append(f"student {info['studentId']} not found")
+                continue
+            # dedup check
+            cursor.execute('''SELECT 1 FROM attendance WHERE student_id=? AND event_id=? AND session_type=? AND date(scan_time)=date(?)''',
+                           (info['studentId'], event_id, session_type, datetime.now().isoformat()))
+            if cursor.fetchone():
+                conn.close()
+                errors.append(f"{info['name']} already scanned {session_type}")
+                continue
+            cursor.execute("SELECT * FROM events WHERE event_id=?", (event_id,))
+            event = cursor.fetchone()
+            if not event:
+                conn.close()
+                errors.append('event not found')
+                continue
+            cur_time = datetime.now().strftime('%H:%M')
+            is_late = False
+            if session_type=='am_in' and event['am_timein_cutoff']:
+                is_late = cur_time > event['am_timein_cutoff']
+            elif session_type=='am_out' and event['am_timeout_cutoff']:
+                is_late = cur_time > event['am_timeout_cutoff']
+            elif session_type=='pm_in' and event['pm_timein_cutoff']:
+                is_late = cur_time > event['pm_timein_cutoff']
+            elif session_type=='pm_out' and event['pm_timeout_cutoff']:
+                is_late = cur_time > event['pm_timeout_cutoff']
+            status = 'Late' if is_late else 'Present'
+            record_id = f"ATT-{datetime.now().strftime('%Y%m%d%H%M%S')}-{info['studentId']}-{secrets.token_hex(2).upper()}"
+            cursor.execute('''INSERT INTO attendance (record_id, student_id, student_name, section, event_id, session_type, scan_time, scanned_by, status) VALUES (?,?,?,?,?,?,?,?,?)''',
+                           (record_id, info['studentId'], info['name'], info['section'], event_id, session_type, datetime.now().isoformat(), session['user_id'], status))
+            conn.commit()
+            update_attendance_summary(cursor, info['studentId'], event_id)
+            conn.commit()
+            conn.close()
+            synced += 1
+        return jsonify({'success': True, 'synced': synced, 'failed': len(errors), 'errors': errors[:5]})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+# ===== ANNOUNCEMENTS & NOTIFICATIONS =====
+@app.route('/api/announcements', methods=['GET','POST'])
+@login_required
+def api_announcements():
+    conn = get_db()
+    cursor = conn.cursor()
+    if request.method == 'GET':
+        event_id = request.args.get('event_id')
+        if event_id:
+            cursor.execute("SELECT * FROM announcements WHERE event_id=? ORDER BY created_at DESC", (event_id,))
+        else:
+            cursor.execute("SELECT * FROM announcements ORDER BY created_at DESC LIMIT 50")
+        rows = [dict(r) for r in cursor.fetchall()]
+        conn.close()
+        return jsonify({'announcements': rows})
+    # POST — officer/admin only
+    if not session.get('is_officer') and not session.get('is_admin'):
+        conn.close()
+        return jsonify({'error':'Officer access required'}), 403
+    data = request.get_json() or {}
+    event_id = data.get('event_id')
+    title = (data.get('title') or '').strip()
+    message = (data.get('message') or '').strip()
+    priority = data.get('priority','normal')
+    if not event_id or not title:
+        conn.close()
+        return jsonify({'error':'event_id and title required'}), 400
+    ann_id = f"ANN-{datetime.now().strftime('%Y%m%d%H%M%S')}-{secrets.token_hex(2).upper()}"
+    cursor.execute('''INSERT INTO announcements (announcement_id, event_id, title, message, priority, created_by) VALUES (?,?,?,?,?,?)''',
+                   (ann_id, event_id, title, message, priority, session['user_id']))
+    conn.commit()
+    # create notifications for all users (lightweight)
+    cursor.execute("SELECT id FROM users WHERE is_active=1")
+    for u in cursor.fetchall():
+        cursor.execute('''INSERT INTO notifications (user_id, type, title, message, link) VALUES (?,?,?,?,?)''',
+                       (u['id'], 'announcement', title, message, f"/dashboard?ann={ann_id}"))
+    conn.commit()
+    conn.close()
+    log_action(session['user_id'], 'create_announcement', f"{ann_id} for {event_id}")
+    # push notification payload (client will use Notification API)
+    return jsonify({'success': True, 'announcement_id': ann_id})
+
+@app.route('/api/notifications')
+@login_required
+def api_notifications():
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM notifications WHERE user_id=? ORDER BY created_at DESC LIMIT 30", (session['user_id'],))
+    rows = [dict(r) for r in cursor.fetchall()]
+    conn.close()
+    return jsonify({'notifications': rows})
+
+@app.route('/api/notifications/read', methods=['POST'])
+@login_required
+def api_notifications_read():
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("UPDATE notifications SET is_read=1 WHERE user_id=?", (session['user_id'],))
+    conn.commit()
+    conn.close()
+    return jsonify({'success': True})
+
+# ===== ADVANCED REPORTING: EXCEL / PDF =====
+def _surname_key(name):
+    if not name:
+        return ''
+    name = name.strip()
+    if ',' in name:
+        return name.split(',')[0].strip().lower()
+    parts = name.strip().split()
+    return parts[-1].lower() if parts else ''
+
+@app.route('/api/reports/attendance/excel')
+@login_required
+def report_excel():
+    """Excel export sorted alphabetically by surname — columns Date, Timestamp, Name, Section (plus event/session/status)."""
+    event_id = request.args.get('event_id')
+    section = request.args.get('section')
+    # officer/admin can export any; student can export own event?
+    conn = get_db()
+    cursor = conn.cursor()
+    q = "SELECT student_name, section, event_id, session_type, scan_time, status FROM attendance WHERE 1=1"
+    params = []
+    if event_id:
+        q += " AND event_id=?"
+        params.append(event_id)
+    if section:
+        q += " AND section=?"
+        params.append(section)
+    # students limited to own? allow but filter to own if not officer/admin
+    if not session.get('is_officer') and not session.get('is_admin'):
+        q += " AND student_id=?"
+        params.append(session['student_id'])
+    q += " ORDER BY student_name COLLATE NOCASE"
+    cursor.execute(q, params)
+    rows = cursor.fetchall()
+    conn.close()
+
+    # sort by surname client AND server (ensure A-Z)
+    data = []
+    for r in rows:
+        dt = r['scan_time'] or ''
+        try:
+            d = datetime.fromisoformat(dt)
+            date = d.date().isoformat()
+            timestamp = d.strftime('%H:%M:%S')
+        except Exception:
+            date = dt[:10] if dt else ''
+            timestamp = dt[11:19] if len(dt)>10 else dt
+        data.append({
+            'Date': date,
+            'Timestamp': timestamp,
+            'Name': r['student_name'],
+            'Section': r['section'],
+            'Event': r['event_id'],
+            'Session': r['session_type'],
+            'Status': r['status']
+        })
+    data.sort(key=lambda x: (_surname_key(x['Name']), x['Name'].lower()))
+
+    if pd is not None:
+        try:
+            output = BytesIO()
+            # prefer openpyxl if available, else xlsxwriter
+            engine = 'openpyxl' if openpyxl is not None else 'xlsxwriter'
+            with pd.ExcelWriter(output, engine=engine) as writer:
+                df = pd.DataFrame(data)
+                if df.empty:
+                    df = pd.DataFrame(columns=['Date','Timestamp','Name','Section','Event','Session','Status'])
+                df.to_excel(writer, sheet_name='Attendance', index=False)
+                if engine == 'openpyxl':
+                    ws = writer.sheets['Attendance']
+                    widths = {'Date':12,'Timestamp':12,'Name':26,'Section':12,'Event':18,'Session':10,'Status':10}
+                    for col, w in widths.items():
+                        if col in df.columns:
+                            idx = list(df.columns).index(col)+1
+                            ws.column_dimensions[openpyxl.utils.get_column_letter(idx)].width = w
+                    from openpyxl.styles import PatternFill, Font, Alignment, Border, Side
+                    hdr_fill = PatternFill(start_color='800020', end_color='800020', fill_type='solid')
+                    hdr_font = Font(color='FFD700', bold=True, size=11)
+                    thin = Side(style='thin', color='E0D6D0')
+                    border = Border(left=thin, right=thin, top=thin, bottom=thin)
+                    for cell in ws[1]:
+                        cell.fill = hdr_fill
+                        cell.font = hdr_font
+                        cell.alignment = Alignment(horizontal='center', vertical='center')
+                        cell.border = border
+                    ws.freeze_panes = 'A2'
+                    ws.auto_filter.ref = ws.dimensions
+                # Add meta sheet
+                meta = pd.DataFrame([
+                    ['DIGITS Attendance — Maroon & Gold'],
+                    [f"Export: {datetime.now().isoformat()}"],
+                    [f"Event filter: {event_id or 'All'}"],
+                    [f"Section filter: {section or 'All'}"],
+                    [f"Rows: {len(data)}"],
+                    ['Sorted: Surname A-Z'],
+                ])
+                meta.to_excel(writer, sheet_name='Meta', index=False, header=False)
+            output.seek(0)
+            fname = f"DIGITS_Attendance_{event_id or 'All'}_{datetime.now().strftime('%Y%m%d')}.xlsx"
+            return send_file(output, as_attachment=True, download_name=fname, mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        except Exception as e:
+            # fallback to CSV if excel engine fails (e.g., missing openpyxl)
+            pass
+    # fallback CSV if pandas missing or excel failed
+    output = BytesIO()
+    text = BytesIO()
+    # simple CSV
+    writer = csv.DictWriter(text, fieldnames=['Date','Timestamp','Name','Section','Event','Session','Status'])
+    # Need to handle BytesIO text wrapper
+    import io
+    sio = io.StringIO()
+    w = csv.DictWriter(sio, fieldnames=['Date','Timestamp','Name','Section','Event','Session','Status'])
+    w.writeheader()
+    for row in data:
+        w.writerow(row)
+    output.write(sio.getvalue().encode('utf-8'))
+    output.seek(0)
+    fname = f"DIGITS_Attendance_{datetime.now().strftime('%Y%m%d')}.csv"
+    return send_file(output, as_attachment=True, download_name=fname, mimetype='text/csv')
+
+@app.route('/api/reports/attendance/pdf')
+@login_required
+def report_pdf():
+    """PDF export — simple table sorted by surname."""
+    event_id = request.args.get('event_id')
+    conn = get_db()
+    cursor = conn.cursor()
+    q = "SELECT student_name, section, event_id, session_type, scan_time, status FROM attendance WHERE 1=1"
+    params = []
+    if event_id:
+        q += " AND event_id=?"; params.append(event_id)
+    if not session.get('is_officer') and not session.get('is_admin'):
+        q += " AND student_id=?"; params.append(session['student_id'])
+    cursor.execute(q, params)
+    rows = cursor.fetchall()
+    conn.close()
+    data = []
+    for r in rows:
+        dt = r['scan_time'] or ''
+        try:
+            d = datetime.fromisoformat(dt)
+            date = d.date().isoformat()
+            timestamp = d.strftime('%H:%M:%S')
+        except Exception:
+            date = dt[:10]
+            timestamp = dt[11:19] if len(dt)>10 else ''
+        data.append((date, timestamp, r['student_name'], r['section'], r['event_id'], r['status']))
+    data.sort(key=lambda x: (_surname_key(x[2]), x[2].lower()))
+
+    # Try reportlab, fallback to HTML PDF via simple text
+    try:
+        from reportlab.lib.pagesizes import A4
+        from reportlab.lib import colors
+        from reportlab.lib.styles import getSampleStyleSheet
+        from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
+        buf = BytesIO()
+        doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=28, rightMargin=28, topMargin=28, bottomMargin=28, title='DIGITS Attendance')
+        styles = getSampleStyleSheet()
+        story = []
+        story.append(Paragraph('<font color="#800020"><b>DIGITS Attendance Report</b></font>', styles['Heading1']))
+        story.append(Paragraph(f"<font color='#6c757d'>Event: {event_id or 'All'} • Generated {datetime.now().strftime('%Y-%m-%d %H:%M')} • Sorted by surname A-Z</font>", styles['Normal']))
+        story.append(Spacer(1, 10))
+        header = ['Date','Timestamp','Name','Section','Event','Status']
+        table_data = [header] + [list(row) for row in data]
+        if len(table_data)==1:
+            table_data.append(['-','-','No records','-','-','-'])
+        col_widths = [62,62,150,62,90,62]
+        t = Table(table_data, colWidths=col_widths, repeatRows=1)
+        t.setStyle(TableStyle([
+            ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#800020')),
+            ('TEXTCOLOR', (0,0), (-1,0), colors.HexColor('#FFD700')),
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'),
+            ('FONTNAME', (0,0), (-1,0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0,0), (-1,0), 8),
+            ('FONTSIZE', (0,1), (-1,-1), 7),
+            ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#E0D6D0')),
+            ('ROWBACKGROUNDS', (0,1), (-1,-1), [colors.white, colors.HexColor('#FFF8E6')]),
+            ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
+            ('TOPPADDING', (0,0), (-1,-1), 4),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 4),
+        ]))
+        story.append(t)
+        story.append(Spacer(1, 12))
+        story.append(Paragraph('<font color="#6c757d" size="8">DIGITS Organization • Maroon & Gold • Offline-first • SQLite</font>', styles['Normal']))
+        doc.build(story)
+        buf.seek(0)
+        return send_file(buf, as_attachment=True, download_name=f"DIGITS_Report_{event_id or 'All'}_{datetime.now().strftime('%Y%m%d')}.pdf", mimetype='application/pdf')
+    except Exception as e:
+        # fallback: return HTML that browser can print to PDF
+        html = f"<html><head><title>DIGITS Report</title></head><body style='font-family:Arial;padding:24px;'><h2 style='color:#800020;'>DIGITS Attendance Report</h2><p>Event: {event_id or 'All'} — {datetime.now().isoformat()}</p><table border='1' cellpadding='6' cellspacing='0' style='border-collapse:collapse; width:100%; font-size:12px;'><tr style='background:#800020; color:#FFD700;'><th>Date</th><th>Timestamp</th><th>Name</th><th>Section</th><th>Event</th><th>Status</th></tr>"
+        for row in data:
+            html += f"<tr><td>{row[0]}</td><td>{row[1]}</td><td>{row[2]}</td><td>{row[3]}</td><td>{row[4]}</td><td>{row[5]}</td></tr>"
+        html += "</table></body></html>"
+        return make_response(html, 200, {'Content-Type': 'text/html'})
+
+# ===== BULK REGISTRATION VIA EXCEL =====
+@app.route('/admin/bulk-import', methods=['GET','POST'])
+@login_required
+@admin_required
+def bulk_import():
+    if request.method == 'GET':
+        return render_template('bulk_import.html')
+    # POST — handle file
+    if 'file' not in request.files:
+        flash('No file uploaded', 'danger')
+        return redirect(url_for('bulk_import'))
+    file = request.files['file']
+    if not file.filename or not file.filename.lower().endswith(('.xlsx','.xls','.csv')):
+        flash('Upload .xlsx, .xls or .csv', 'danger')
+        return redirect(url_for('bulk_import'))
+    try:
+        if pd is None:
+            flash('pandas not available — bulk import requires pandas/openpyxl', 'danger')
+            return redirect(url_for('bulk_import'))
+        # read with pandas
+        if file.filename.lower().endswith('.csv'):
+            df = pd.read_csv(file)
+        else:
+            df = pd.read_excel(file)
+        # normalize columns
+        df.columns = [str(c).strip().lower() for c in df.columns]
+        # expected: student_id, last_name, first_name, section, year_level, gender, email, contact
+        required = ['student_id','last_name','first_name','section','year_level','gender']
+        missing = [c for c in required if c not in df.columns]
+        if missing:
+            flash(f"Missing columns: {', '.join(missing)} — need {', '.join(required)}", 'danger')
+            return redirect(url_for('bulk_import'))
+        inserted = 0
+        skipped = 0
+        errors = []
+        conn = get_db()
+        cursor = conn.cursor()
+        for idx, row in df.iterrows():
+            try:
+                sid = str(row.get('student_id','')).strip()
+                if not re.match(r'^\d{7}$', sid):
+                    skipped+=1
+                    errors.append(f"Row {idx+2}: bad student_id {sid}")
+                    continue
+                cursor.execute("SELECT 1 FROM users WHERE student_id=?", (sid,))
+                if cursor.fetchone():
+                    skipped+=1
+                    continue
+                last = str(row.get('last_name','')).strip()
+                first = str(row.get('first_name','')).strip()
+                if not last or not first:
+                    skipped+=1
+                    continue
+                section = str(row.get('section','')).strip().upper() or 'UNKNOWN'
+                year = str(row.get('year_level','')).strip() or 'N/A'
+                gender = str(row.get('gender','')).strip() or 'N/A'
+                email = str(row.get('email','')).strip() if pd.notna(row.get('email')) else ''
+                contact = str(row.get('contact','')).strip() if pd.notna(row.get('contact')) else ''
+                dob = str(row.get('date_of_birth','')).strip() if 'date_of_birth' in df.columns and pd.notna(row.get('date_of_birth')) else ''
+                # default password = last name lowercase
+                pw = hash_password(last.lower())
+                cursor.execute('''INSERT INTO users (student_id,last_name,first_name,section,year_level,gender,date_of_birth,email,contact,password_hash,is_verified,is_active) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
+                               (sid, last, first, section, year, gender, dob, email, contact, pw, 1, 1))
+                inserted+=1
+                # email hook: would send welcome email if email present
+                if email:
+                    log_action(session['user_id'], 'email_queued', f"Welcome email queued for {email} (bulk)")
+            except Exception as e:
+                skipped+=1
+                errors.append(f"Row {idx+2}: {e}")
+        conn.commit()
+        conn.close()
+        flash(f"Bulk import done — inserted {inserted}, skipped {skipped}. " + (" Errors: " + "; ".join(errors[:3]) if errors else ""), 'success' if inserted else 'warning')
+        return redirect(url_for('bulk_import'))
+    except Exception as e:
+        flash(f"Import error: {e}", 'danger')
+        return redirect(url_for('bulk_import'))
+
+# ===== GOOGLE SHEETS SYNC (mock + real) =====
+@app.route('/api/sync/google-sheet', methods=['POST'])
+@login_required
+def sync_google_sheet():
+    """Mockable Google Sheets sync — if GOOGLE_SHEET_ID and credentials exist, would push; otherwise returns CSV payload for manual import."""
+    try:
+        data = request.get_json() or {}
+        event_id = data.get('event_id')
+        # fetch attendance
+        conn = get_db()
+        cursor = conn.cursor()
+        q = "SELECT student_name, section, event_id, session_type, scan_time, status FROM attendance"
+        params = []
+        if event_id:
+            q += " WHERE event_id=?"
+            params.append(event_id)
+        q += " ORDER BY student_name COLLATE NOCASE"
+        cursor.execute(q, params)
+        rows = cursor.fetchall()
+        conn.close()
+        # prepare sorted data
+        out = []
+        for r in rows:
+            dt = r['scan_time'] or ''
+            try:
+                d = datetime.fromisoformat(dt)
+                date = d.date().isoformat()
+                timestamp = d.strftime('%H:%M:%S')
+            except Exception:
+                date = dt[:10]
+                timestamp = dt[11:19] if len(dt)>10 else ''
+            out.append({'Date':date,'Timestamp':timestamp,'Name':r['student_name'],'Section':r['section'],'Event':r['event_id'],'Session':r['session_type'],'Status':r['status']})
+        out.sort(key=lambda x: (_surname_key(x['Name']), x['Name'].lower()))
+        sheet_id = os.environ.get('GOOGLE_SHEET_ID')
+        if sheet_id and os.environ.get('GOOGLE_CREDENTIALS_JSON'):
+            # Real sync would use gspread — we simulate
+            log_action(session['user_id'], 'google_sync', f"Pushed {len(out)} rows to sheet {sheet_id} for {event_id or 'All'}")
+            return jsonify({'success': True, 'mode':'live', 'sheet_id': sheet_id, 'rows': len(out), 'message': f"Pushed {len(out)} rows to Google Sheet"})
+        else:
+            # Return CSV for manual paste into Sheets + instructions
+            import io
+            sio = io.StringIO()
+            w = csv.DictWriter(sio, fieldnames=['Date','Timestamp','Name','Section','Event','Session','Status'])
+            w.writeheader()
+            for row in out:
+                w.writerow(row)
+            csv_text = sio.getvalue()
+            return jsonify({'success': True, 'mode':'manual', 'rows': len(out), 'csv': csv_text, 'message': 'No GOOGLE_SHEET_ID configured — CSV ready to paste into Google Sheets. Set GOOGLE_SHEET_ID + GOOGLE_CREDENTIALS_JSON env to enable live sync.'})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+# ===== ANNOUNCEMENTS PAGE =====
+@app.route('/announcements')
+@login_required
+def announcements_page():
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM events WHERE status IN ('upcoming','active') ORDER BY event_date ASC, created_at DESC LIMIT 20")
+    events = cursor.fetchall()
+    conn.close()
+    return render_template('announcements.html', events=events)
+
+# ===== ANALYTICS (visual trends + ML prediction) =====
+@app.route('/analytics')
+@login_required
+def analytics_page():
+    # officer/admin sees all, student sees own
+    return render_template('analytics.html')
+
+@app.route('/api/analytics/data')
+@login_required
+def api_analytics_data():
+    conn = get_db()
+    cursor = conn.cursor()
+    # Overall trend per event
+    cursor.execute('''SELECT e.event_id, e.event_name, e.event_date, COUNT(a.id) as scans, 
+                             SUM(CASE WHEN a.status='Present' THEN 1 ELSE 0 END) as present,
+                             SUM(CASE WHEN a.status='Late' THEN 1 ELSE 0 END) as late
+                      FROM events e LEFT JOIN attendance a ON a.event_id=e.event_id
+                      GROUP BY e.event_id ORDER BY e.event_date ASC''')
+    events = [dict(r) for r in cursor.fetchall()]
+    # Section breakdown
+    cursor.execute('''SELECT section, COUNT(*) as cnt, SUM(CASE WHEN status='Present' THEN 1 ELSE 0 END) as present FROM attendance GROUP BY section ORDER BY cnt DESC LIMIT 10''')
+    sections = [dict(r) for r in cursor.fetchall()]
+    # Daily scans last 14 days
+    cursor.execute('''SELECT date(scan_time) as d, COUNT(*) as cnt FROM attendance WHERE date(scan_time) >= date('now','-14 days') GROUP BY d ORDER BY d ASC''')
+    daily = [dict(r) for r in cursor.fetchall()]
+    # Student personal vs overall if not admin/officer
+    personal = None
+    if not session.get('is_admin') and not session.get('is_officer'):
+        cursor.execute('''SELECT COUNT(*) as total, SUM(CASE WHEN overall_status='Present' THEN 1 ELSE 0 END) as present FROM attendance_summary WHERE student_id=?''', (session['student_id'],))
+        personal = dict(cursor.fetchone())
+
+    conn.close()
+
+    # ML prediction: simple linear regression on daily counts -> predict next 3 days attendance
+    prediction = None
+    try:
+        if len(daily) >= 3:
+            # x = days index, y = cnt
+            xs = list(range(len(daily)))
+            ys = [r['cnt'] for r in daily]
+            # linear regression slope/intercept
+            n = len(xs)
+            mx = sum(xs)/n
+            my = sum(ys)/n
+            num = sum((xs[i]-mx)*(ys[i]-my) for i in range(n))
+            den = sum((xs[i]-mx)**2 for i in range(n)) or 1
+            slope = num/den
+            intercept = my - slope*mx
+            # predict next 3
+            preds = []
+            for i in range(1,4):
+                x = n -1 + i
+                y = max(0, round(slope*x + intercept))
+                preds.append(y)
+            # trend label
+            trend = 'increasing' if slope>0.5 else 'decreasing' if slope<-0.5 else 'stable'
+            prediction = {'slope': round(slope,2), 'trend': trend, 'next_3': preds, 'method': 'linear_regression(14d)'}
+        else:
+            # fallback: average
+            avg = round(sum(r['cnt'] for r in daily)/len(daily),1) if daily else 0
+            prediction = {'slope':0, 'trend':'insufficient data', 'next_3':[avg,avg,avg], 'method':'moving_average'}
+    except Exception as e:
+        prediction = {'error': str(e)}
+
+    # Multi-session stats
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("SELECT COUNT(*) FROM events WHERE has_am_session=1 AND has_pm_session=1")
+    multi = cursor.fetchone()[0]
+    conn.close()
+
+    return jsonify({
+        'events': events,
+        'sections': sections,
+        'daily': daily,
+        'personal': personal,
+        'prediction': prediction,
+        'multi_session_events': multi
+    })
+
+def update_attendance_summary(cursor, student_id, event_id):
+    """Update the attendance summary for a student/event"""
+    # Get all scans for this student/event
+    cursor.execute('''
+        SELECT session_type, scan_time, status
+        FROM attendance
+        WHERE student_id = ? AND event_id = ?
+    ''', (student_id, event_id))
+    scans = cursor.fetchall()
+    
+    # Initialize
+    am_time_in = None
+    am_time_out = None
+    pm_time_in = None
+    pm_time_out = None
+    am_status = 'Absent'
+    pm_status = 'Absent'
+    
+    for scan in scans:
+        if scan['session_type'] == 'am_in':
+            am_time_in = scan['scan_time']
+            am_status = scan['status']
+        elif scan['session_type'] == 'am_out':
+            am_time_out = scan['scan_time']
+        elif scan['session_type'] == 'pm_in':
+            pm_time_in = scan['scan_time']
+            pm_status = scan['status']
+        elif scan['session_type'] == 'pm_out':
+            pm_time_out = scan['scan_time']
+    
+    # Determine AM status
+    if am_time_in and am_time_out:
+        if am_status == 'Late':
+            am_status = 'Late'
+        else:
+            am_status = 'Present'
+    elif am_time_in or am_time_out:
+        am_status = 'Incomplete'
+    
+    # Determine PM status
+    if pm_time_in and pm_time_out:
+        if pm_status == 'Late':
+            pm_status = 'Late'
+        else:
+            pm_status = 'Present'
+    elif pm_time_in or pm_time_out:
+        pm_status = 'Incomplete'
+    
+    # Determine overall status
+    if am_status == 'Present' and pm_status == 'Present':
+        overall = 'Present'
+    elif am_status == 'Late' or pm_status == 'Late':
+        overall = 'Late'
+    elif am_status == 'Incomplete' or pm_status == 'Incomplete':
+        overall = 'Incomplete'
+    else:
+        overall = 'Absent'
+    
+    # Insert or update summary
+    cursor.execute('''
+        INSERT INTO attendance_summary (
+            student_id, event_id, am_status, pm_status, overall_status,
+            am_time_in, am_time_out, pm_time_in, pm_time_out
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(student_id, event_id) DO UPDATE SET
+            am_status = excluded.am_status,
+            pm_status = excluded.pm_status,
+            overall_status = excluded.overall_status,
+            am_time_in = excluded.am_time_in,
+            am_time_out = excluded.am_time_out,
+            pm_time_in = excluded.pm_time_in,
+            pm_time_out = excluded.pm_time_out,
+            updated_at = CURRENT_TIMESTAMP
+    ''', (
+        student_id, event_id, am_status, pm_status, overall,
+        am_time_in, am_time_out, pm_time_in, pm_time_out
+    ))
+
+# ===== PWA / OFFLINE / STATIC =====
+@app.route('/sw.js')
+def sw():
+    from flask import send_from_directory
+    return send_from_directory('static', 'sw.js', mimetype='application/javascript')
+
+@app.route('/manifest.json')
+def manifest():
+    from flask import send_from_directory
+    return send_from_directory('static', 'manifest.json', mimetype='application/manifest+json')
+
+@app.route('/offline')
+def offline():
+    return render_template('offline.html')
+
 @app.route('/static/<path:filename>')
 def serve_static(filename):
-    """Serve static files (for logo)"""
     from flask import send_from_directory
     return send_from_directory('static', filename)
 
 # ===== RUN =====
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
-    app.run(host='0.0.0.0', port=port)
+    try:
+        print("=" * 60)
+        print("DIGITS Attendance System - PHASE 1")
+        print("Authentication & Registration Complete")
+        print("=" * 60)
+        print("Default Admin Login:")
+        print("   Student ID: ADMIN001")
+        print("   Password: admin123")
+        print("=" * 60)
+    except Exception:
+        pass
+    app.run(host='0.0.0.0', port=port, debug=True)

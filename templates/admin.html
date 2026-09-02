@@ -1,0 +1,383 @@
+{% extends "base.html" %}
+{% block title %}Admin Panel - DIGITS Attendance{% endblock %}
+{% block content %}
+<div class="admin-container">
+  <!-- Header -->
+  <section class="admin-header">
+    <div style="flex:1; min-width: 240px;">
+      <div class="kicker">Administration</div>
+      <h1>🛡️ Admin Panel</h1>
+      <p class="welcome-sub">System overview & controls</p>
+    </div>
+    <div class="header-actions">
+      <a href="{{ url_for('archive_page') }}" class="btn btn-ghost">🗄️ Archive</a>
+      <a href="{{ url_for('admin_officers') }}" class="btn btn-ghost">👔 Manage Officers</a>
+      <button type="button" class="btn btn-primary" onclick="openCreateEvent()">＋ Create Event</button>
+    </div>
+  </section>
+
+  <!-- Stats -->
+  <section aria-label="Admin statistics">
+    <div class="admin-stats">
+      <div class="admin-stat-card">
+        <div style="display:flex; align-items:center; gap:12px; width:100%;">
+          <div class="stat-icon" style="background:#eaf2ff; border-color:#d0dcff;">👥</div>
+          <div>
+            <div class="admin-stat-number">{{ total_users }}</div>
+            <div class="admin-stat-label">Total Users</div>
+          </div>
+        </div>
+      </div>
+      <div class="admin-stat-card">
+        <div style="display:flex; align-items:center; gap:12px; width:100%;">
+          <div class="stat-icon" style="background:rgba(128,0,32,.08); border-color:rgba(128,0,32,.14);">🎖️</div>
+          <div>
+            <div class="admin-stat-number">{{ total_officers }}</div>
+            <div class="admin-stat-label">Officers</div>
+          </div>
+        </div>
+      </div>
+      <div class="admin-stat-card">
+        <div style="display:flex; align-items:center; gap:12px; width:100%;">
+          <div class="stat-icon" style="background:#fff8d6; border-color:#ffe69c;">🛡️</div>
+          <div>
+            <div class="admin-stat-number">{{ total_admins }}</div>
+            <div class="admin-stat-label">Admins</div>
+          </div>
+        </div>
+      </div>
+      <div class="admin-stat-card">
+        <div style="display:flex; align-items:center; gap:12px; width:100%;">
+          <div class="stat-icon" style="background:#e6f4ea; border-color:#c3e6cb;">📅</div>
+          <div>
+            <div class="admin-stat-number">{{ upcoming_events }}</div>
+            <div class="admin-stat-label">Upcoming Events</div>
+          </div>
+        </div>
+      </div>
+      <div class="admin-stat-card">
+        <div style="display:flex; align-items:center; gap:12px; width:100%;">
+          <div class="stat-icon" style="background:#e6f4ea; border-color:#c3e6cb;">🟢</div>
+          <div>
+            <div class="admin-stat-number">{{ active_events }}</div>
+            <div class="admin-stat-label">Active Events</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Quick Links -->
+  <section class="admin-quick-links" aria-label="Admin tools">
+    <div class="section-header">
+      <h2 class="section-title">🔧 Admin Tools</h2>
+      <span class="small muted">Quick access</span>
+    </div>
+    <div class="quick-link-grid">
+      <a href="{{ url_for('admin_officers') }}" class="quick-link">
+        <span class="quick-icon">👔</span>
+        <span>Manage Officers</span>
+        <span class="small muted">Assign & remove roles</span>
+      </a>
+      <a href="#" class="quick-link" onclick="openCreateEvent(); return false;">
+        <span class="quick-icon">📅</span>
+        <span>Create Event</span>
+        <span class="small muted">AM / PM sessions</span>
+      </a>
+      <a href="{{ url_for('bulk_import') }}" class="quick-link">
+        <span class="quick-icon">📥</span>
+        <span>Bulk Import</span>
+        <span class="small muted">Excel roster upload</span>
+      </a>
+      <a href="{{ url_for('announcements_page') }}" class="quick-link">
+        <span class="quick-icon">📢</span>
+        <span>Announcements</span>
+        <span class="small muted">Push & email</span>
+      </a>
+      <a href="{{ url_for('analytics_page') }}" class="quick-link">
+        <span class="quick-icon">📊</span>
+        <span>Analytics</span>
+        <span class="small muted">Trends & ML</span>
+      </a>
+      <a href="#" class="quick-link" onclick="openCreateEvent(); return false;">
+        <span class="quick-icon">🔄</span>
+        <span>Google Sync</span>
+        <span class="small muted">Sheets integration</span>
+      </a>
+    </div>
+  </section>
+
+  <!-- Recent Users -->
+  <section class="admin-section" aria-label="Recent users">
+    <div class="section-header">
+      <h2>📋 Recent Users</h2>
+      <span class="badge badge-muted">{{ recent_users|length }} shown</span>
+    </div>
+    {% if recent_users %}
+    <div class="table-responsive">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Student ID</th>
+            <th>Name</th>
+            <th>Section</th>
+            <th>Year Level</th>
+            <th>Role</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for user in recent_users %}
+          <tr>
+            <td><strong style="color:var(--maroon-900);">{{ user.student_id }}</strong></td>
+            <td>
+              <div style="display:flex; align-items:center; gap:10px;">
+                <span style="width:30px; height:30px; border-radius:50%; background:var(--maroon-soft); color:var(--maroon); display:grid; place-items:center; font-weight:800; font-size:11px; border:1px solid rgba(128,0,32,.12); flex-shrink:0;">{{ user.first_name[0] }}{{ user.last_name[0] }}</span>
+                <span>{{ user.last_name }}, {{ user.first_name }}</span>
+              </div>
+            </td>
+            <td><span class="session-pill">{{ user.section }}</span></td>
+            <td class="small muted">{{ user.year_level }}</td>
+            <td>
+              {% if user.is_admin %}
+                <span class="badge badge-admin">Admin</span>
+              {% else %}
+                <span class="badge badge-student">Student</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if user.is_active %}
+                <span class="status-badge status-active">Active</span>
+              {% else %}
+                <span class="status-badge status-inactive">Inactive</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <div class="empty-state-icon">👥</div>
+      <p><strong>No users yet</strong><br/>Recent registrations will appear here.</p>
+    </div>
+    {% endif %}
+  </section>
+</div>
+
+<!-- Create Event Modal -->
+<div id="createEventModal" class="modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="createEventTitleAdmin">
+  <div class="modal-content modal-large">
+    <div class="modal-head">
+      <h2 id="createEventTitleAdmin">📅 Create New Event</h2>
+      <button class="close" type="button" aria-label="Close" onclick="closeCreateEvent()">×</button>
+    </div>
+    <div class="modal-body">
+      <form id="createEventForm" onsubmit="createEvent(event)">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="eventName">Event Name *</label>
+            <input type="text" id="eventName" placeholder="e.g., General Assembly" required />
+          </div>
+          <div class="form-group">
+            <label for="eventDate">Event Date *</label>
+            <input type="date" id="eventDate" required />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="eventVenue">Venue</label>
+          <input type="text" id="eventVenue" placeholder="e.g., Room 301" />
+        </div>
+
+        <div class="form-group">
+          <label for="eventDescription">Description</label>
+          <textarea id="eventDescription" rows="2" placeholder="Event details..."></textarea>
+        </div>
+
+        <hr class="divider" />
+
+        <h3>🌅 AM Session</h3>
+        <div class="form-group" style="margin-bottom:10px;">
+          <label class="check-label"><input type="checkbox" id="hasAM" checked onchange="toggleAM()" /> Enable AM Session</label>
+        </div>
+        <div id="amFields">
+          <div class="form-row">
+            <div class="form-group">
+              <label>Time-In Start</label>
+              <input type="time" id="amTimeInStart" value="08:00" />
+            </div>
+            <div class="form-group">
+              <label>Time-In Cutoff</label>
+              <input type="time" id="amTimeInCutoff" value="09:00" />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Time-Out Start</label>
+              <input type="time" id="amTimeOutStart" value="11:30" />
+            </div>
+            <div class="form-group">
+              <label>Time-Out Cutoff</label>
+              <input type="time" id="amTimeOutCutoff" value="12:30" />
+            </div>
+          </div>
+        </div>
+
+        <hr class="divider" />
+
+        <h3>🌇 PM Session</h3>
+        <div class="form-group" style="margin-bottom:10px;">
+          <label class="check-label"><input type="checkbox" id="hasPM" onchange="togglePM()" /> Enable PM Session</label>
+        </div>
+        <div id="pmFields" style="display:none">
+          <div class="form-row">
+            <div class="form-group">
+              <label>Time-In Start</label>
+              <input type="time" id="pmTimeInStart" value="13:00" />
+            </div>
+            <div class="form-group">
+              <label>Time-In Cutoff</label>
+              <input type="time" id="pmTimeInCutoff" value="14:00" />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Time-Out Start</label>
+              <input type="time" id="pmTimeOutStart" value="16:30" />
+            </div>
+            <div class="form-group">
+              <label>Time-Out Cutoff</label>
+              <input type="time" id="pmTimeOutCutoff" value="17:30" />
+            </div>
+          </div>
+        </div>
+
+        <div id="createEventError" class="small" style="display:none; margin-top:10px; padding:10px 12px; border-radius:10px; background:#fde8ea; color:#7a1a1a; border:1px solid #f5c6cb; white-space:pre-wrap;"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" onclick="closeCreateEvent()">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="createEventSubmitBtn">Create Event</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  function toggleAM() {
+    const el = document.getElementById("amFields");
+    el.style.display = document.getElementById("hasAM").checked ? "block" : "none";
+  }
+  function togglePM() {
+    const el = document.getElementById("pmFields");
+    el.style.display = document.getElementById("hasPM").checked ? "block" : "none";
+  }
+  function openCreateEvent() {
+    const m = document.getElementById("createEventModal");
+    if(!m){ console.error('[DIGITS] createEventModal not found'); alert('Modal not found — refresh page'); return; }
+    console.log('[DIGITS] openCreateEvent');
+    m.classList.add("open");
+    m.style.display = "grid";
+    m.setAttribute("aria-hidden", "false");
+    const d = document.getElementById("eventDate");
+    if(d) d.value = new Date().toISOString().split("T")[0];
+    document.body.style.overflow = "hidden";
+    setTimeout(() => document.getElementById("eventName")?.focus(), 60);
+  }
+  window.openCreateEvent = openCreateEvent;
+  function closeCreateEvent() {
+    const m = document.getElementById("createEventModal");
+    if(!m) return;
+    m.classList.remove("open");
+    m.style.display = "none";
+    m.setAttribute("aria-hidden", "true");
+    document.body.style.overflow = "";
+    document.getElementById("createEventForm")?.reset();
+    toggleAM(); togglePM();
+  }
+  window.closeCreateEvent = closeCreateEvent;
+  function showCreateError(msg){
+    const el=document.getElementById('createEventError');
+    if(!el) return alert(msg);
+    el.textContent=msg; el.style.display='block';
+  }
+  function clearCreateError(){
+    const el=document.getElementById('createEventError');
+    if(el){ el.style.display='none'; el.textContent=''; }
+  }
+  async function createEvent(e) {
+    e.preventDefault();
+    clearCreateError();
+    const data = {
+      event_name: document.getElementById("eventName").value.trim(),
+      event_date: document.getElementById("eventDate").value,
+      venue: document.getElementById("eventVenue").value.trim(),
+      description: document.getElementById("eventDescription").value.trim(),
+      has_am_session: document.getElementById("hasAM").checked,
+      am_timein_start: document.getElementById("amTimeInStart").value,
+      am_timein_cutoff: document.getElementById("amTimeInCutoff").value,
+      am_timeout_start: document.getElementById("amTimeOutStart").value,
+      am_timeout_cutoff: document.getElementById("amTimeOutCutoff").value,
+      has_pm_session: document.getElementById("hasPM").checked,
+      pm_timein_start: document.getElementById("pmTimeInStart").value,
+      pm_timein_cutoff: document.getElementById("pmTimeInCutoff").value,
+      pm_timeout_start: document.getElementById("pmTimeOutStart").value,
+      pm_timeout_cutoff: document.getElementById("pmTimeOutCutoff").value,
+    };
+    if (!data.event_name || !data.event_date) {
+      showCreateError("Please fill in all required fields (Event Name and Date).");
+      return;
+    }
+    const btn = e.submitter || document.getElementById('createEventSubmitBtn');
+    const prev = btn ? btn.textContent : "";
+    if (btn) { btn.disabled = true; btn.textContent = "Creating…"; }
+    try {
+      console.log('[DIGITS] Creating event', data);
+      const response = await fetch("/api/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify(data),
+      });
+      const ct = response.headers.get('content-type') || '';
+      let result;
+      if (ct.includes('application/json')) {
+        result = await response.json();
+      } else {
+        const text = await response.text();
+        console.error('[DIGITS] Non-JSON', response.status, text.slice(0,600));
+        if (response.status===403) showCreateError("Permission denied — need Officer (President/Vice/Secretary/Treasurer/Auditor/PIO) or Admin.");
+        else if (response.redirected || text.includes('login')) showCreateError("Session expired — please refresh and login again.");
+        else showCreateError("Server error ("+response.status+"): "+text.slice(0,200));
+        return;
+      }
+      console.log('[DIGITS] Create result', result);
+      if (response.ok && result.success) {
+        showCreateError("✅ Created "+result.event_id+" — reloading...");
+        const errEl=document.getElementById('createEventError'); if(errEl){ errEl.style.background="#e6f4ea"; errEl.style.color="#155724"; errEl.style.borderColor="#c3e6cb"; }
+        setTimeout(()=>{ closeCreateEvent(); location.reload(); }, 600);
+      } else {
+        showCreateError("❌ " + (result.error || "Unknown error (status "+response.status+")"));
+      }
+    } catch (error) {
+      console.error('[DIGITS] Create error', error);
+      showCreateError("❌ Network error: " + error.message + " — check Flask is running and you are online.");
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = prev || "Create Event"; }
+    }
+  }
+  window.addEventListener("click", function (event) {
+    const modal = document.getElementById("createEventModal");
+    if (event.target === modal) closeCreateEvent();
+  });
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      const m = document.getElementById("createEventModal");
+      if (m.classList.contains("open")) closeCreateEvent();
+    }
+  });
+</script>
+{% endblock %}

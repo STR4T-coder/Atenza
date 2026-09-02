@@ -1,0 +1,443 @@
+{% extends "base.html" %} {% block title %}Manage Officers - Admin Panel{%
+endblock %} {% block content %}
+<div class="admin-container">
+  <div class="admin-header">
+    <h1>👔 Manage Officers</h1>
+    <a href="{{ url_for('admin_panel') }}" class="btn btn-secondary"
+      >← Back to Admin Panel</a
+    >
+  </div>
+
+  <div class="admin-section">
+    <div class="section-header">
+      <h2>All Users</h2>
+      <div class="section-actions">
+        <input
+          type="text"
+          id="searchUsers"
+          placeholder="🔍 Search users..."
+          onkeyup="filterUsers()"
+        />
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table class="admin-table" id="usersTable">
+        <thead>
+          <tr>
+            <th>Student ID</th>
+            <th>Name</th>
+            <th>Section</th>
+            <th>Year</th>
+            <th>Current Roles</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for user in users %}
+          <tr
+            data-search="{{ user.last_name }} {{ user.first_name }} {{ user.student_id }}"
+          >
+            <td><strong>{{ user.student_id }}</strong></td>
+            <td>{{ user.last_name }}, {{ user.first_name }}</td>
+            <td>{{ user.section }}</td>
+            <td>{{ user.year_level }}</td>
+            <td>
+              {% if user.roles %} {% for role in user.roles.split(',') %}
+              <span class="role-badge">{{ role }}</span>
+              {% endfor %} {% else %}
+              <span class="text-muted">No roles</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if user.is_active %}
+              <span class="status-badge status-active">Active</span>
+              {% else %}
+              <span class="status-badge status-inactive">Inactive</span>
+              {% endif %}
+            </td>
+            <td>
+              <div class="action-buttons">
+                <button
+                  class="btn btn-sm btn-primary"
+                  onclick="openAssignModal('{{ user.id }}', '{{ user.student_id }}', '{{ user.last_name }}, {{ user.first_name }}')"
+                >
+                  Assign Role
+                </button>
+                {% if user.roles %}
+                <button
+                  class="btn btn-sm btn-danger"
+                  onclick="removeRole('{{ user.id }}', '{{ user.roles.split(',')[0] }}')"
+                >
+                  Remove
+                </button>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Assign Role Modal -->
+<div id="assignModal" class="modal">
+  <div class="modal-content">
+    <span class="close" onclick="closeAssignModal()">&times;</span>
+    <h2>Assign Officer Role</h2>
+    <div class="modal-body">
+      <p><strong>User:</strong> <span id="modalUserName"></span></p>
+      <p><strong>Student ID:</strong> <span id="modalStudentId"></span></p>
+
+      <div class="form-group">
+        <label for="roleSelect">Select Role</label>
+        <select id="roleSelect" class="form-control">
+          <option value="">-- Select Role --</option>
+          {% for role in all_roles %}
+          <option value="{{ role }}">{{ role }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn btn-primary" onclick="assignRole()">
+          Assign Role
+        </button>
+        <button class="btn btn-secondary" onclick="closeAssignModal()">
+          Cancel
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %} {% block extra_css %}
+<style>
+  .admin-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 25px;
+    flex-wrap: wrap;
+    gap: 15px;
+  }
+
+  .admin-header h1 {
+    color: #2d1b2b;
+    margin: 0;
+  }
+
+  .btn-secondary {
+    background: #6c757d;
+    color: white;
+    padding: 8px 16px;
+    border-radius: 8px;
+    text-decoration: none;
+    font-weight: 600;
+  }
+
+  .btn-secondary:hover {
+    background: #5a6268;
+  }
+
+  .section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 15px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .section-header input {
+    padding: 8px 14px;
+    border: 2px solid #e0d6d0;
+    border-radius: 8px;
+    font-size: 14px;
+    min-width: 200px;
+  }
+
+  .section-header input:focus {
+    outline: none;
+    border-color: #ffd700;
+  }
+
+  .table-responsive {
+    overflow-x: auto;
+  }
+
+  .admin-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+  }
+
+  .admin-table th,
+  .admin-table td {
+    padding: 10px 12px;
+    text-align: left;
+    border-bottom: 1px solid #f0ebe8;
+  }
+
+  .admin-table th {
+    background: #faf8f7;
+    font-weight: 600;
+    color: #2d1b2b;
+    position: sticky;
+    top: 0;
+  }
+
+  .admin-table tr:hover {
+    background: #faf8f7;
+  }
+
+  .role-badge {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 600;
+    background: rgba(128, 0, 32, 0.1);
+    color: #800020;
+    margin: 2px;
+  }
+
+  .text-muted {
+    color: #adb5bd;
+    font-size: 13px;
+  }
+
+  .action-buttons {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+
+  .btn-danger {
+    background: #dc3545;
+    color: white;
+    border: none;
+    padding: 4px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    transition: all 0.3s;
+  }
+
+  .btn-danger:hover {
+    background: #c82333;
+  }
+
+  .status-inactive {
+    background: #f8d7da;
+    color: #721c24;
+  }
+
+  /* Modal */
+  .modal {
+    display: none;
+    position: fixed;
+    z-index: 1000;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(4px);
+  }
+
+  .modal-content {
+    background: white;
+    margin: 10% auto;
+    padding: 30px;
+    width: 90%;
+    max-width: 500px;
+    border-radius: 16px;
+    position: relative;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+  }
+
+  .close {
+    position: absolute;
+    right: 20px;
+    top: 15px;
+    font-size: 28px;
+    cursor: pointer;
+    color: #adb5bd;
+    transition: color 0.3s;
+  }
+
+  .close:hover {
+    color: #2d1b2b;
+  }
+
+  .modal-body p {
+    margin: 8px 0;
+  }
+
+  .modal-body .form-group {
+    margin: 15px 0;
+  }
+
+  .modal-body select {
+    width: 100%;
+    padding: 10px 14px;
+    border: 2px solid #e0d6d0;
+    border-radius: 8px;
+    font-size: 14px;
+    background: white;
+  }
+
+  .modal-body select:focus {
+    outline: none;
+    border-color: #ffd700;
+  }
+
+  .modal-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 20px;
+  }
+
+  .modal-actions .btn {
+    flex: 1;
+  }
+
+  @media (max-width: 768px) {
+    .admin-header {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .section-header {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .section-header input {
+      width: 100%;
+    }
+
+    .admin-table {
+      font-size: 13px;
+    }
+
+    .admin-table th,
+    .admin-table td {
+      padding: 8px 10px;
+    }
+  }
+</style>
+{% endblock %} {% block extra_js %}
+<script>
+  let selectedUserId = null;
+  let selectedUserName = "";
+  let selectedStudentId = "";
+
+  function filterUsers() {
+    const search = document.getElementById("searchUsers").value.toLowerCase();
+    const rows = document.querySelectorAll("#usersTable tbody tr");
+    rows.forEach((row) => {
+      const searchData = row.dataset.search.toLowerCase();
+      row.style.display = searchData.includes(search) ? "" : "none";
+    });
+  }
+
+  function openAssignModal(userId, studentId, userName) {
+    selectedUserId = userId;
+    selectedStudentId = studentId;
+    selectedUserName = userName;
+
+    document.getElementById("modalUserName").textContent = userName;
+    document.getElementById("modalStudentId").textContent = studentId;
+    document.getElementById("roleSelect").value = "";
+
+    document.getElementById("assignModal").style.display = "block";
+  }
+
+  function closeAssignModal() {
+    document.getElementById("assignModal").style.display = "none";
+    selectedUserId = null;
+  }
+
+  function assignRole() {
+    const role = document.getElementById("roleSelect").value;
+
+    if (!role) {
+      alert("Please select a role");
+      return;
+    }
+
+    if (!selectedUserId) {
+      alert("Error: No user selected");
+      return;
+    }
+
+    fetch("/api/admin/assign-officer", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      credentials: "same-origin",
+      body: JSON.stringify({
+        user_id: selectedUserId,
+        role: role,
+      }),
+    })
+      .then((response) => response.json())
+      .then((data) => {
+        if (data.success) {
+          alert(data.message);
+          location.reload();
+        } else {
+          alert("Error: " + data.error);
+        }
+      })
+      .catch((error) => {
+        alert("Error: " + error.message);
+      });
+  }
+
+  function removeRole(userId, role) {
+    if (!confirm(`Are you sure you want to remove "${role}" from this user?`)) {
+      return;
+    }
+
+    fetch("/api/admin/remove-officer", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      credentials: "same-origin",
+      body: JSON.stringify({
+        user_id: userId,
+        role: role,
+      }),
+    })
+      .then((response) => response.json())
+      .then((data) => {
+        if (data.success) {
+          alert(data.message);
+          location.reload();
+        } else {
+          alert("Error: " + data.error);
+        }
+      })
+      .catch((error) => {
+        alert("Error: " + error.message);
+      });
+  }
+
+  // Close modal on click outside
+  window.onclick = function (event) {
+    const modal = document.getElementById("assignModal");
+    if (event.target === modal) {
+      closeAssignModal();
+    }
+  };
+</script>
+{% endblock %}

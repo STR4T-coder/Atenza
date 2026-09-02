@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Bulk Import — DIGITS{% endblock %}
+{% block content %}
+<div style="max-width:760px; margin:0 auto; display:flex; flex-direction:column; gap:16px;">
+  <section class="welcome-section">
+    <div>
+      <div class="kicker">Admin Tool</div>
+      <h1>📥 Bulk Student Registration</h1>
+      <p class="welcome-sub">Upload Excel (.xlsx) or CSV — sorted imports, offline SQLite, email hook</p>
+    </div>
+    <a href="{{ url_for('admin_panel') }}" class="btn btn-ghost">← Admin</a>
+  </section>
+
+  <section class="events-section">
+    <h3 style="color:var(--maroon); font-size:14px; font-weight:800; margin-bottom:10px;">Template & Rules</h3>
+    <p class="small muted" style="margin-bottom:10px;">Columns required: <code>student_id</code> (7 digits), <code>last_name</code>, <code>first_name</code>, <code>section</code>, <code>year_level</code>, <code>gender</code>. Optional: <code>middle_initial</code>, <code>date_of_birth</code>, <code>email</code>, <code>contact</code>. Password auto-set to last name lowercase.</p>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+      <a href="#" onclick="downloadTemplate(); return false;" class="btn btn-sm btn-primary">⬇ Download Template (.xlsx)</a>
+      <a href="/api/reports/attendance/excel" class="btn btn-sm btn-ghost">Check Current Roster via Report</a>
+    </div>
+    <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:10px; padding:10px 12px; overflow:auto;">
+      <table class="admin-table" style="min-width:520px; font-size:12px;"><thead><tr><th>student_id</th><th>last_name</th><th>first_name</th><th>section</th><th>year_level</th><th>gender</th><th>email</th></tr></thead><tbody><tr><td>2402417</td><td>Marasigan</td><td>Juan</td><td>AI34</td><td>3rd Year</td><td>Male</td><td>juan@example.com</td></tr><tr><td>2402418</td><td>Doe</td><td>Jane</td><td>AI34</td><td>3rd Year</td><td>Female</td><td>jane@example.com</td></tr></tbody></table>
+    </div>
+  </section>
+
+  <section class="events-section">
+    <div class="section-header"><h2>Upload File</h2><span class="badge badge-muted">pandas + openpyxl</span></div>
+    <form method="POST" enctype="multipart/form-data" style="display:flex; flex-direction:column; gap:12px;">
+      <div class="form-group">
+        <label>Excel / CSV File *</label>
+        <input type="file" name="file" accept=".xlsx,.xls,.csv" required style="padding:10px; border:1.5px dashed var(--border-2); border-radius:10px; background:var(--surface-2); width:100%;" />
+        <small>Max ~2k rows per upload. Existing Student IDs are skipped.</small>
+      </div>
+      <button type="submit" class="btn btn-primary">📤 Import Students</button>
+      <p class="small muted">Cloud sync: after import you can push new roster to Google Sheets via the Sync button on Reports.</p>
+    </form>
+  </section>
+
+  <section class="events-section">
+    <h3 style="font-size:14px; font-weight:800; color:var(--maroon);">Email Notifications</h3>
+    <p class="small muted">If a student row has an email, the system queues a welcome email (logged to <code>audit_logs</code> as <code>email_queued</code>). Configure SMTP via env <code>SMTP_HOST</code> / <code>SMTP_USER</code> to send for real — otherwise it logs for offline audit.</p>
+  </section>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>
+  function downloadTemplate(){
+    const rows = [
+      {student_id:'2402417', last_name:'Marasigan', first_name:'Juan', middle_initial:'M', section:'AI34', year_level:'3rd Year', gender:'Male', date_of_birth:'2004-01-15', email:'juan@example.com', contact:'09123456789'},
+      {student_id:'2402418', last_name:'Doe', first_name:'Jane', middle_initial:'A', section:'AI34', year_level:'3rd Year', gender:'Female', date_of_birth:'2004-03-22', email:'jane@example.com', contact:'09987654321'},
+    ];
+    const ws = XLSX.utils.json_to_sheet(rows);
+    ws['!cols'] = [{wch:12},{wch:14},{wch:14},{wch:6},{wch:10},{wch:12},{wch:10},{wch:14},{wch:22},{wch:14}];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Students');
+    XLSX.writeFile(wb, 'DIGITS_Bulk_Template.xlsx');
+  }
+</script>
+{% endblock %}

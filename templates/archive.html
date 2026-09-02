@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}Archive — DIGITS{% endblock %}
+{% block content %}
+<div style="display:flex; flex-direction:column; gap:16px;">
+  <section class="welcome-section">
+    <div>
+      <div class="kicker">History</div>
+      <h1>🗄️ Archive</h1>
+      <p class="welcome-sub">Completed & cancelled events — kept out of main dashboards, still exportable</p>
+    </div>
+    <div class="header-actions">
+      <a href="{{ url_for('dashboard') }}" class="btn btn-ghost">← Dashboard</a>
+      <a href="{{ url_for('officer_dashboard') }}" class="btn btn-ghost">Officer Hub</a>
+    </div>
+  </section>
+
+  <section class="events-section">
+    <div class="section-header">
+      <h2>Completed / Cancelled</h2>
+      <span class="badge badge-muted">{{ events|length }} total</span>
+    </div>
+    {% if events %}
+    <div class="table-responsive">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Event</th>
+            <th>Date</th>
+            <th>Venue</th>
+            <th>Status</th>
+            <th>AM / PM</th>
+            <th style="min-width:160px;">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for e in events %}
+          <tr>
+            <td>
+              <strong style="color:var(--maroon);">{{ e.event_name }}</strong><br>
+              <span class="small muted" style="font-family:monospace;">{{ e.event_id }}</span>
+            </td>
+            <td class="small">{{ e.event_date }}</td>
+            <td class="small muted">{{ e.venue or 'TBA' }}</td>
+            <td><span class="status-badge status-{{ e.status }}">{{ e.status }}</span></td>
+            <td>
+              {% if e.has_am_session %}<span class="session-pill am">AM</span>{% endif %}
+              {% if e.has_pm_session %}<span class="session-pill pm">PM</span>{% endif %}
+              {% if not e.has_am_session and not e.has_pm_session %}<span class="small muted">—</span>{% endif %}
+            </td>
+            <td>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <a href="/api/reports/attendance/excel?event_id={{ e.event_id }}" class="btn btn-sm btn-ghost">Excel</a>
+                <a href="/api/reports/attendance/pdf?event_id={{ e.event_id }}" class="btn btn-sm btn-ghost">PDF</a>
+                {% if session.is_admin or session.is_officer %}
+                <button type="button" class="btn btn-sm btn-primary" onclick="reactivateEvent('{{ e.event_id }}')">↩ Reactivate</button>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <div class="empty-state-icon">🗄️</div>
+      <p><strong>No archived events</strong><br>When you mark an event <code>completed</code> or <code>cancelled</code> it moves here — still exportable via Excel/PDF/Sheets.</p>
+      <a href="{{ url_for('officer_dashboard') }}" class="btn btn-sm btn-primary">Create / Manage Events</a>
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="events-section" style="background:var(--gold-soft); border-color:var(--gold-border);">
+    <h3 style="color:var(--maroon); font-size:14px; font-weight:800; margin-bottom:6px;">How status works</h3>
+    <p class="small muted" style="margin:0; line-height:1.6;">
+      Dashboards (<code>student</code> / <code>officer</code> / <code>generate-qr</code> / <code>scan-qr</code>) show only <span class="status-badge status-upcoming">upcoming</span> + <span class="status-badge status-active">active</span> sorted by <code>event_date</code> — so newly created events appear instantly for everyone. Mark <code>completed</code>/<code>cancelled</code> to archive (hides from dashboards). Analytics & reports keep date windows for trends/ML.
+    </p>
+  </section>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+async function reactivateEvent(eventId){
+  if(!confirm('Reactivate '+eventId+' to upcoming?')) return;
+  try{
+    const r=await fetch('/api/events/'+encodeURIComponent(eventId)+'/status',{method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin', body: JSON.stringify({status:'upcoming'})});
+    const j=await r.json();
+    if(j.success){ alert('✅ Reactivated'); location.reload(); } else alert('❌ '+(j.error||'failed'));
+  }catch(e){ alert('❌ '+e.message); }
+}
+</script>
+{% endblock %}

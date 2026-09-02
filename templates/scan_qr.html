@@ -1,0 +1,403 @@
+{% extends "base.html" %} {% block title %}Scan QR - DIGITS Attendance{% endblock %} {% block content %}
+<div class="scan-container">
+  <div style="display:flex; justify-content:space-between; align-items:end; flex-wrap:wrap; gap:12px; margin-bottom:10px;">
+    <h1 style="margin:0;">📷 QR Scanner</h1>
+    <span id="connDot" class="badge badge-muted" style="font-size:11px;">● Checking…</span>
+  </div>
+
+  <!-- Offline toolbar — maroon & yellow -->
+  <div id="offlineToolbar" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:10px 12px; margin-bottom:12px; box-shadow:var(--shadow-sm);">
+    <span style="font-weight:700; color:var(--maroon); font-size:13px;">📴 Offline Queue</span>
+    <span id="queueCount" class="badge badge-muted">0 queued</span>
+    <span id="queueEventLabel" class="small muted" style="margin-left:4px;"></span>
+    <div style="flex:1;"></div>
+    <button class="btn btn-sm btn-ghost" onclick="exportOfflineExcel()" title="Export queued scans to Excel (Date, Timestamp, Name, Section sorted A-Z by surname)">📊 Export Excel</button>
+    <button class="btn btn-sm btn-primary" onclick="syncOfflineQueue()" title="Push queued scans to server when back online">🔄 Sync Now</button>
+    <button class="btn btn-sm btn-ghost" onclick="syncToSheets()" title="Sync to Google Sheets (needs GOOGLE_SHEET_ID env)">☁️ Sheets Sync</button>
+    <button class="btn btn-sm btn-ghost" onclick="clearOfflineQueue()" title="Clear local queue">🗑 Clear</button>
+  </div>
+
+  <div class="scan-card">
+    <div class="scan-controls">
+      <div class="form-group">
+        <label for="eventSelect">Select Event</label>
+        <select id="eventSelect" class="form-control">
+          <option value="">-- Select Event --</option>
+          {% for event in events %}
+          <option value="{{ event.event_id }}">{{ event.event_name }} - {{ event.event_date }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="sessionType">Session Type</label>
+        <select id="sessionType" class="form-control">
+          <option value="am_in">🌅 AM Time-In</option>
+          <option value="am_out">🌅 AM Time-Out</option>
+          <option value="pm_in">🌇 PM Time-In</option>
+          <option value="pm_out">🌇 PM Time-Out</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="scanner-container">
+      <div id="qr-reader"></div>
+      <div id="scanResult" class="scan-result"></div>
+    </div>
+
+    <div class="scan-actions">
+      <button class="btn btn-primary" onclick="startScanner()">▶ Start Scanning</button>
+      <button class="btn btn-secondary" onclick="stopScanner()">⏹ Stop</button>
+    </div>
+
+    <div class="manual-entry">
+      <h3>✏️ Manual Entry</h3>
+      <form id="manualForm" onsubmit="manualScan(event)">
+        <div class="form-row">
+          <div class="form-group">
+            <input type="text" id="manualStudentId" placeholder="Student ID (7 digits)" required pattern="\d{7}" />
+          </div>
+          <div class="form-group">
+            <button type="submit" class="btn btn-primary">Record</button>
+          </div>
+        </div>
+        <p class="small muted" style="margin-top:6px;">Manual entry also queues offline and syncs later.</p>
+      </form>
+    </div>
+  </div>
+
+  <!-- Offline queued list -->
+  <div id="offlineQueuedSection" style="margin-top:16px; background:white; border:1px solid var(--border); border-radius:16px; padding:16px; box-shadow:var(--shadow-sm); display:none;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+      <h3 style="margin:0; color:var(--maroon); font-size:14px; font-weight:800;">📦 Queued (offline) — sorted by surname on export</h3>
+      <span class="small muted">Date • Timestamp • Name • Section</span>
+    </div>
+    <div id="offlineQueueList" style="margin-top:10px; max-height:220px; overflow:auto; border:1px solid var(--border); border-radius:10px;"></div>
+  </div>
+
+  <!-- Recent Scans (server) -->
+  <div class="recent-scans">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+      <h2 style="margin:0;">📋 Recent Scans</h2>
+      <button class="btn btn-sm btn-ghost" onclick="exportServerExcel()" title="Export server attendance for selected event">⬇ Server Excel</button>
+    </div>
+    <div id="scanList" class="scan-list">
+      <p class="empty-state">No scans yet — online scans appear here; offline ones are queued above.</p>
+    </div>
+  </div>
+
+  <div style="margin-top:14px; background:var(--gold-soft); border:1px solid var(--gold-border); border-radius:12px; padding:12px 14px;">
+    <p class="small" style="margin:0; font-weight:700; color:var(--maroon);">Offline guarantee</p>
+    <p class="small muted" style="margin:4px 0 0;">SQLite remains server DB; browser queue (IndexedDB) stores scans when offline. Export creates an Excel sheet automatically arranged alphabetically via surname with columns: <strong>Date, Timestamp, Name, Section</strong>. Sync pushes when back online.</p>
+  </div>
+</div>
+{% endblock %} {% block extra_css %}
+<style>
+  .scan-container { max-width: 860px; margin: 0 auto; padding: 12px 0; }
+  .scan-container h1 { color: var(--maroon-900); margin: 0; font-size:22px; font-weight:800; }
+  .scan-card { background: var(--surface); border-radius: 16px; padding: 22px; box-shadow: var(--shadow-sm); border:1px solid var(--border); }
+  .scan-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 16px; }
+  .scan-controls select { width: 100%; padding: 10px 14px; border: 1.5px solid var(--border-2); border-radius: 10px; font-size: 14px; background: white; }
+  .scan-controls select:focus { outline: none; border-color: var(--gold); box-shadow: var(--ring); }
+  .scanner-container { background: #f0ebe8; border-radius: 12px; overflow: hidden; min-height: 260px; position: relative; border:1px solid var(--border); }
+  #qr-reader { width: 100%; min-height: 260px; }
+  #qr-reader video { width: 100%; height: auto; }
+  .scan-result { padding: 12px 16px; text-align: center; font-weight: 600; display: none; font-size:13px; }
+  .scan-result.success { display: block; background: #d4edda; color: #155724; border-top: 3px solid #28a745; }
+  .scan-result.error { display: block; background: #f8d7da; color: #721c24; border-top: 3px solid #dc3545; }
+  .scan-result.info { display: block; background: #d1ecf1; color: #0c5460; border-top: 3px solid #17a2b8; }
+  .scan-result.queued { display:block; background: #fff3cd; color:#7a5a00; border-top:3px solid #ffd700; }
+  .scan-actions { display: flex; gap: 10px; margin: 14px 0; }
+  .scan-actions .btn { flex: 1; }
+  .manual-entry { margin-top: 16px; padding-top: 16px; border-top: 2px solid var(--border); }
+  .manual-entry h3 { color: var(--maroon); font-size: 14px; margin-bottom: 8px; font-weight:800; }
+  .manual-entry .form-row { display: flex; gap: 10px; }
+  .manual-entry .form-group { flex: 1; margin: 0; }
+  .manual-entry input { width: 100%; padding: 10px 14px; border: 1.5px solid var(--border-2); border-radius: 10px; font-size: 14px; }
+  .manual-entry input:focus { outline: none; border-color: var(--gold); box-shadow: var(--ring); }
+  .recent-scans { margin-top: 16px; background: var(--surface); border-radius: 16px; padding: 18px; box-shadow: var(--shadow-sm); border:1px solid var(--border); }
+  .recent-scans h2 { color: var(--maroon-900); font-size: 15px; font-weight:800; }
+  .scan-list { max-height: 300px; overflow-y: auto; border:1px solid var(--border); border-radius:10px; background:var(--surface-2); }
+  .scan-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--border); background:white; animation: slideIn 0.25s ease; }
+  .scan-item:last-child { border-bottom: none; }
+  .scan-item .student-name { font-weight: 700; color: var(--maroon-900); font-size:13px; }
+  .scan-item .scan-details { font-size: 12px; color: var(--muted); }
+  .scan-item .scan-status { padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; border:1px solid transparent; }
+  .scan-item .scan-status.present { background: #d4edda; color: #155724; border-color:#c3e6cb; }
+  .scan-item .scan-status.late { background: #fff3cd; color: #7a5a00; border-color:#ffe69c; }
+  .scan-item .scan-status.queued { background:#fff3cd; color:#7a5a00; border-color:var(--gold-border); }
+  .empty-state { text-align: center; color: var(--muted-2); padding: 18px; font-size:13px; }
+  @keyframes slideIn { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: translateX(0); } }
+  @media (max-width: 768px) { .scan-controls { grid-template-columns: 1fr; } .manual-entry .form-row { flex-direction: column; } }
+</style>
+{% endblock %} {% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://unpkg.com/html5-qrcode"></script>
+<script>
+  let html5QrCode = null;
+  let isScanning = false;
+
+  function connBadge(){
+    const dot = document.getElementById('connDot');
+    if(!dot) return;
+    const online = navigator.onLine;
+    dot.textContent = online ? '● Online' : '● Offline';
+    dot.className = online ? 'badge badge-muted' : 'badge badge-muted';
+    dot.style.background = online ? '#d4edda' : '#fff3cd';
+    dot.style.color = online ? '#155724' : '#7a5a00';
+    dot.style.borderColor = online ? '#c3e6cb' : '#ffe69c';
+    dot.style.borderWidth='1px'; dot.style.borderStyle='solid';
+  }
+  window.addEventListener('online', connBadge);
+  window.addEventListener('offline', connBadge);
+  document.addEventListener('DOMContentLoaded', connBadge);
+
+  async function updateQueueBadge(){
+    if(!window.DigitsOffline) return;
+    const n = await DigitsOffline.count();
+    const badge = document.getElementById('queueCount');
+    if(badge) badge.textContent = n + ' queued';
+    const ev = document.getElementById('eventSelect')?.value || '';
+    const label = document.getElementById('queueEventLabel');
+    if(label) label.textContent = ev ? 'for ' + ev : '';
+    const section = document.getElementById('offlineQueuedSection');
+    if(section) section.style.display = n>0 ? 'block' : 'none';
+    if(n>0) renderOfflineList();
+  }
+
+  async function renderOfflineList(){
+    const list = document.getElementById('offlineQueueList');
+    if(!list || !window.DigitsOffline) return;
+    const all = await DigitsOffline.getAll();
+    const ev = document.getElementById('eventSelect')?.value;
+    const filtered = ev ? all.filter(r=>r.event_id===ev) : all;
+    // sort preview by surname
+    filtered.sort((a,b)=>{
+      const sa = (a.name||'').split(',')[0].trim().toLowerCase();
+      const sb = (b.name||'').split(',')[0].trim().toLowerCase();
+      if(sa < sb) return -1; if(sa > sb) return 1;
+      return (a.name||'').localeCompare(b.name||'');
+    });
+    if(!filtered.length){
+      list.innerHTML = '<p class="small muted" style="padding:12px; text-align:center;">No queued scans for this event (change event to see others).</p>';
+      return;
+    }
+    list.innerHTML = filtered.slice(0,120).map(r=>{
+      const d = new Date(r.scan_time);
+      const date = d.toISOString().slice(0,10);
+      const time = d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+      return `<div style="display:flex; justify-content:space-between; gap:10px; padding:8px 10px; border-bottom:1px solid var(--border); background:white; font-size:12px;">
+        <span><strong>${r.name||r.studentId}</strong> <span style="color:var(--muted);">• ${r.section||''}</span></span>
+        <span style="color:var(--muted);">${date} ${time} • ${r.session_type}</span>
+      </div>`;
+    }).join('');
+    if(filtered.length>120) list.innerHTML += `<div class="small muted" style="padding:8px; text-align:center;">…and ${filtered.length-120} more</div>`;
+  }
+
+  document.addEventListener('DOMContentLoaded', function(){
+    const select = document.getElementById('eventSelect');
+    if(select && select.options.length <= 1){
+      document.getElementById('scanResult').textContent = '⚠️ No active events. Ask an officer to create one.';
+      document.getElementById('scanResult').className = 'scan-result info';
+    }
+    updateQueueBadge();
+    select?.addEventListener('change', updateQueueBadge);
+    // auto refresh badge when coming online
+    window.addEventListener('online', ()=> { updateQueueBadge(); });
+  });
+
+  async function exportOfflineExcel(){
+    const ev = document.getElementById('eventSelect')?.value;
+    if(!window.DigitsOffline) return alert('Offline module not loaded');
+    // Use current event if selected, else all
+    await DigitsOffline.exportToExcel(ev || null);
+  }
+
+  async function syncOfflineQueue(){
+    if(!window.DigitsOffline) return;
+    const ev = document.getElementById('eventSelect')?.value;
+    if(!navigator.onLine){ alert('You are offline — connect to internet to sync. You can still Export Excel.'); return; }
+    const btn = document.querySelector('#offlineToolbar .btn-primary');
+    const prev = btn ? btn.textContent : '';
+    if(btn){ btn.disabled=true; btn.textContent='⏳ Syncing…'; }
+    try{
+      const res = await DigitsOffline.syncQueued(true);
+      if(res.synced>0){
+        showScanResult(`✅ Synced ${res.synced} queued scan(s)`, 'success');
+        // also refresh server list? fetch updated scans?
+      } else if(res.failed>0){
+        showScanResult(`⚠️ Sync partial: ${res.synced} synced, ${res.failed} failed — check Student IDs`, 'info');
+      } else {
+        showScanResult('No queued scans to sync', 'info');
+      }
+      await updateQueueBadge();
+    }catch(e){
+      showScanResult('Sync error: '+e.message, 'error');
+    }finally{
+      if(btn){ btn.disabled=false; btn.textContent=prev||'🔄 Sync Now'; }
+    }
+  }
+
+  async function clearOfflineQueue(){
+    if(!confirm('Clear all queued offline scans on this device?')) return;
+    await DigitsOffline.clearAll();
+    await updateQueueBadge();
+    showScanResult('Queued scans cleared', 'info');
+    document.getElementById('offlineQueueList').innerHTML='';
+  }
+
+  async function exportServerExcel(){
+    const ev = document.getElementById('eventSelect')?.value;
+    if(!ev){ alert('Select an event first'); return; }
+    window.location.href = '/api/reports/attendance/excel?event_id=' + encodeURIComponent(ev);
+  }
+  async function syncToSheets(){
+    const ev = document.getElementById('eventSelect')?.value;
+    if(!ev){ alert('Select an event first'); return; }
+    try{
+      const r = await fetch('/api/sync/google-sheet', {method:'POST', headers:{'Content-Type':'application/json'}, credentials: 'same-origin', body: JSON.stringify({event_id: ev})});
+      const j = await r.json();
+      if(j.success){
+        if(j.mode==='live'){
+          showScanResult('☁️ Synced ' + j.rows + ' rows to Google Sheet ' + j.sheet_id, 'success');
+        } else {
+          // manual mode — offer CSV download
+          const blob = new Blob([j.csv], {type:'text/csv'});
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a'); a.href=url; a.download='DIGITS_Sheets_' + ev + '.csv'; a.click();
+          URL.revokeObjectURL(url);
+          showScanResult('☁️ ' + j.message + ' — CSV downloaded for manual paste', 'info');
+        }
+      } else showScanResult('Sheets sync error: '+(j.error||'unknown'), 'error');
+    }catch(e){ showScanResult('Sheets sync failed: '+e.message, 'error'); }
+  }
+
+  async function startScanner(){
+    const eventId = document.getElementById('eventSelect').value;
+    if(!eventId){ alert('Please select an event first'); return; }
+    if(isScanning) return;
+    try{
+      if(!html5QrCode) html5QrCode = new Html5Qrcode('qr-reader');
+      await html5QrCode.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 250, height: 250 }, aspectRatio: 1.0 },
+        (decodedText)=> handleQRScan(decodedText, eventId, document.getElementById('sessionType').value),
+        ()=>{}
+      );
+      isScanning=true;
+      document.querySelector('.scan-actions .btn-primary').textContent='🔍 Scanning…';
+      document.querySelector('.scan-actions .btn-primary').disabled=true;
+    }catch(e){ alert('Camera access denied. Please allow camera permissions.'); }
+  }
+
+  async function stopScanner(){
+    if(html5QrCode && isScanning){
+      try{ await html5QrCode.stop(); isScanning=false;
+        document.querySelector('.scan-actions .btn-primary').textContent='▶ Start Scanning';
+        document.querySelector('.scan-actions .btn-primary').disabled=false;
+      }catch(e){ console.error(e); }
+    }
+  }
+
+  async function handleQRScan(decodedText, eventId, sessionType){
+    if(navigator.vibrate) navigator.vibrate(120);
+    let qrData;
+    try{
+      qrData = JSON.parse(decodedText);
+      if(!qrData.studentId || !qrData.name || !qrData.eventId) throw new Error('bad');
+      if(qrData.eventId !== eventId){
+        showScanResult(`Wrong event! Expected: ${eventId}`, 'error');
+        setTimeout(()=>stopScanner(), 1600); return;
+      }
+    }catch(e){
+      showScanResult('Invalid QR code format', 'error');
+      setTimeout(()=>stopScanner(), 1600); return;
+    }
+
+    // If offline or fetch fails, queue locally
+    const payload = {qr_data: decodedText, event_id: eventId, session_type: sessionType};
+    const meta = {
+      event_id: eventId,
+      session_type: sessionType,
+      qr_data: decodedText,
+      studentId: qrData.studentId,
+      name: qrData.name,
+      section: qrData.section || '',
+      scan_time: new Date().toISOString(),
+      date: new Date().toISOString().slice(0,10),
+      timestamp: new Date().toLocaleTimeString()
+    };
+
+    if(!navigator.onLine){
+      await DigitsOffline.addScan(meta);
+      showScanResult(`📦 Queued offline: ${qrData.name} (${sessionType}) — will sync & export sorted`, 'queued');
+      addScanToList(qrData.name, qrData.section, sessionType, 'Queued');
+      await updateQueueBadge();
+      setTimeout(()=>stopScanner(), 1400);
+      return;
+    }
+
+    try{
+      const response = await fetch('/api/scan-qr', {method:'POST', headers:{'Content-Type':'application/json'}, credentials: 'same-origin', body: JSON.stringify(payload)});
+      const result = await response.json();
+      if(result.success){
+        showScanResult(result.message, 'success');
+        addScanToList(qrData.name, qrData.section, sessionType, result.status||'Present');
+      }else if(result.already_scanned){
+        showScanResult(result.error||'Already scanned', 'error');
+      }else{
+        // if server says error but we are online, fallback to queue? No, show error
+        showScanResult(result.error||'Error recording attendance', 'error');
+        // Optional: queue if server unreachable?
+        if(response.status>=500){
+          await DigitsOffline.addScan(meta);
+          await updateQueueBadge();
+        }
+      }
+    }catch(e){
+      // network failure -> queue
+      await DigitsOffline.addScan(meta);
+      showScanResult(`📦 Queued offline (network): ${qrData.name}`, 'queued');
+      addScanToList(qrData.name, qrData.section, sessionType, 'Queued');
+      await updateQueueBadge();
+    }
+    setTimeout(()=>stopScanner(), 2200);
+  }
+
+  function showScanResult(message, type){
+    const el = document.getElementById('scanResult');
+    el.textContent = message;
+    el.className = 'scan-result ' + type;
+    clearTimeout(el._t);
+    el._t = setTimeout(()=>{ el.className='scan-result'; }, 5200);
+  }
+
+  function addScanToList(name, section, sessionType, status){
+    const list = document.getElementById('scanList');
+    const empty = list.querySelector('.empty-state');
+    if(empty) empty.remove();
+    const div = document.createElement('div');
+    div.className = 'scan-item';
+    div.innerHTML = `<div><div class="student-name">${name}</div><div class="scan-details">${section||''} • ${sessionType}</div></div><span class="scan-status ${status.toLowerCase()}">${status}</span>`;
+    list.prepend(div);
+  }
+
+  async function manualScan(e){
+    e.preventDefault();
+    const studentId = document.getElementById('manualStudentId').value.trim();
+    const eventId = document.getElementById('eventSelect').value;
+    const sessionType = document.getElementById('sessionType').value;
+    if(!eventId){ alert('Please select an event'); return; }
+    if(!studentId){ alert('Please enter Student ID'); return; }
+    if(!/^\d{7}$/.test(studentId) && studentId!=='ADMIN001'){ /* allow but warn */ }
+    // Build minimal QR payload matching generate-qr format for server
+    // We need to fetch student info for name/section fallback? Use studentId as name if not found
+    let name = studentId, section='';
+    try{
+      // Try to enrich via local users? skip, use studentId
+    }catch(e){}
+    const qrData = JSON.stringify({studentId: studentId, name: name, section: section, eventId: eventId, eventName: eventId});
+    await handleQRScan(qrData, eventId, sessionType);
+    document.getElementById('manualStudentId').value='';
+  }
+
+  window.addEventListener('beforeunload', ()=>{ try{ stopScanner(); }catch(e){} });
+</script>
+{% endblock %}

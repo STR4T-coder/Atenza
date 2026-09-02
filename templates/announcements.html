@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Announcements — DIGITS{% endblock %}
+{% block content %}
+<div style="max-width:780px; margin:0 auto; display:flex; flex-direction:column; gap:16px;">
+  <section class="welcome-section">
+    <div>
+      <div class="kicker">Communications</div>
+      <h1>📢 Event Announcements</h1>
+      <p class="welcome-sub">Push + in-app notifications • Maroon & Gold</p>
+    </div>
+    <div class="header-actions">
+      <button class="btn btn-ghost" onclick="Notification.requestPermission().then(p=>alert('Notifications: '+p))">🔔 Enable Push</button>
+      {% if session.is_officer or session.is_admin %}
+      <button class="btn btn-primary" onclick="openAnnModal()">＋ New Announcement</button>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="events-section">
+    <div class="section-header">
+      <h2>All Announcements</h2>
+      <span class="badge badge-muted" id="annCount">—</span>
+    </div>
+    <div id="annList" style="display:grid; gap:10px;"></div>
+    <p class="small muted" style="margin-top:10px;">Announcements also create in-app <a href="#" onclick="loadNotifications(); return false;">notifications</a> for every user and trigger browser push if allowed.</p>
+  </section>
+
+  <section class="events-section">
+    <div class="section-header"><h2>🔔 Your Notifications</h2><button class="btn btn-sm btn-ghost" onclick="markAllRead()">Mark all read</button></div>
+    <div id="notifList" style="display:grid; gap:8px;"></div>
+  </section>
+</div>
+
+{% if session.is_officer or session.is_admin %}
+<div id="annModal" class="modal" aria-hidden="true" role="dialog" aria-modal="true">
+  <div class="modal-content">
+    <div class="modal-head"><h2>📢 New Announcement</h2><button class="close" onclick="closeAnnModal()">×</button></div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label>Event *</label>
+        <select id="annEvent" style="width:100%; padding:10px; border:1.5px solid var(--border-2); border-radius:10px;">
+          <option value="">-- Select Event --</option>
+          {% for e in events %}
+          <option value="{{ e.event_id }}">{{ e.event_name }} — {{ e.event_date }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group"><label>Title *</label><input id="annTitle" placeholder="e.g., Venue changed to Room 401" style="width:100%; padding:10px; border:1.5px solid var(--border-2); border-radius:10px;" /></div>
+      <div class="form-group"><label>Message</label><textarea id="annMsg" rows="3" placeholder="Details..." style="width:100%; padding:10px; border:1.5px solid var(--border-2); border-radius:10px;"></textarea></div>
+      <div class="form-group"><label>Priority</label><select id="annPri" style="width:100%; padding:10px; border:1.5px solid var(--border-2); border-radius:10px;"><option value="normal">Normal</option><option value="high">High — pushes immediately</option><option value="urgent">Urgent</option></select></div>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" onclick="closeAnnModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="createAnn()">Publish & Notify</button>
+      </div>
+      <p class="small muted" style="margin-top:10px;">Email hook: if students have emails, a notification email is queued (audit_logs → email_queued). Configure SMTP to send.</p>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+{% block extra_js %}
+<script>
+  async function loadAnns(){
+    const r = await fetch('/api/announcements', {credentials:'same-origin'});
+    const j = await r.json();
+    const list = document.getElementById('annList');
+    const anns = j.announcements||[];
+    document.getElementById('annCount').textContent = anns.length + ' total';
+    if(!anns.length){ list.innerHTML='<div class="empty-state"><div class="empty-state-icon">📭</div><p>No announcements yet</p></div>'; return; }
+    list.innerHTML = anns.map(a=> `<div class="event-card" style="flex-direction:column; align-items:stretch;">
+      <div style="display:flex; justify-content:space-between; gap:10px;"><strong style="color:var(--maroon);">${a.title}</strong><span class="status-badge ${a.priority==='high'?'status-late':a.priority==='urgent'?'status-absent':'status-present'}">${a.priority}</span></div>
+      <p class="small muted" style="margin:6px 0;">${a.message||''}</p>
+      <div class="small muted" style="display:flex; gap:10px; flex-wrap:wrap;"><span>📅 ${a.created_at?.slice(0,16)||''}</span><span>•</span><span>Event: ${a.event_id}</span><span>•</span><span style="font-family:monospace;">${a.announcement_id}</span></div>
+    </div>`).join('');
+  }
+  async function loadNotifications(){
+    const r = await fetch('/api/notifications', {credentials:'same-origin'});
+    const j = await r.json();
+    const list = document.getElementById('notifList');
+    const notifs = j.notifications||[];
+    if(!notifs.length){ list.innerHTML='<p class="small muted" style="text-align:center; padding:12px;">No notifications</p>'; return; }
+    list.innerHTML = notifs.map(n=> `<div style="padding:10px 12px; border:1px solid ${n.is_read?'var(--border)':'var(--gold-border)'}; border-radius:10px; background:${n.is_read?'white':'var(--gold-soft)'};">
+      <div style="display:flex; justify-content:space-between;"><strong style="font-size:13px;">${n.title}</strong><span class="small muted">${n.created_at?.slice(0,16)||''}</span></div>
+      <p class="small muted" style="margin:4px 0 0;">${n.message||''}</p>
+    </div>`).join('');
+  }
+  async function markAllRead(){
+    await fetch('/api/notifications/read', {method:'POST', credentials:'same-origin'});
+    loadNotifications();
+  }
+  function openAnnModal(){ const m=document.getElementById('annModal'); m.classList.add('open'); m.style.display='grid'; m.setAttribute('aria-hidden','false'); document.body.style.overflow='hidden'; }
+  function closeAnnModal(){ const m=document.getElementById('annModal'); if(!m) return; m.classList.remove('open'); m.style.display='none'; m.setAttribute('aria-hidden','true'); document.body.style.overflow=''; }
+  async function createAnn(){
+    const event_id=document.getElementById('annEvent').value;
+    const title=document.getElementById('annTitle').value.trim();
+    const message=document.getElementById('annMsg').value.trim();
+    const priority=document.getElementById('annPri').value;
+    if(!event_id || !title){ alert('Event and title required'); return; }
+    const r = await fetch('/api/announcements', {method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin', body: JSON.stringify({event_id, title, message, priority})});
+    const j = await r.json();
+    if(j.success){
+      // push browser notification
+      if(window.Notification && Notification.permission==='granted'){
+        try{ new Notification('📢 ' + title, {body: message||('New announcement for '+event_id)}); }catch(e){}
+      }
+      closeAnnModal(); loadAnns(); loadNotifications();
+      alert('✅ Announcement published — notifications queued');
+    } else alert('Error: '+(j.error||'unknown'));
+  }
+  document.addEventListener('DOMContentLoaded', ()=>{ loadAnns(); loadNotifications(); });
+  // allow closing modal on backdrop
+  document.getElementById('annModal')?.addEventListener('click', e=>{ if(e.target.id==='annModal') closeAnnModal(); });
+</script>
+{% endblock %}

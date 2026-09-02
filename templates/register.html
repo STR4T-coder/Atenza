@@ -1,0 +1,215 @@
+{% extends "base.html" %} {% block title %}Register - DIGITS Attendance{%
+endblock %} {% block content %}
+<div class="auth-container">
+  <div class="auth-card">
+    <div class="auth-header">
+      <h1>📝 Create Account</h1>
+      <p>Register as a DIGITS member</p>
+    </div>
+
+    <form method="POST" enctype="multipart/form-data" class="auth-form">
+      <!-- Personal Information -->
+      <div class="form-section">
+        <h3>Personal Information</h3>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="student_id">Student ID *</label>
+            <input
+              type="text"
+              id="student_id"
+              name="student_id"
+              placeholder="e.g., 2402417"
+              required
+            />
+            <small>7-digit number</small>
+          </div>
+          <div class="form-group">
+            <label for="last_name">Last Name *</label>
+            <input
+              type="text"
+              id="last_name"
+              name="last_name"
+              placeholder="Dela Cruz"
+              required
+            />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="first_name">First Name *</label>
+            <input
+              type="text"
+              id="first_name"
+              name="first_name"
+              placeholder="Juan"
+              required
+            />
+          </div>
+          <div class="form-group">
+            <label for="middle_initial">Middle Initial</label>
+            <input
+              type="text"
+              id="middle_initial"
+              name="middle_initial"
+              placeholder="M"
+              maxlength="1"
+            />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="section">Section *</label>
+            <select id="section" name="section" required>
+              <option value="">Select Section</option>
+              <option value="AI11">AI11</option>
+              <option value="AI12">AI12</option>
+              <option value="AI13">AI13</option>
+              <option value="AI14">AI14</option>
+              <option value="AI15">AI15</option>
+              <option value="AI21">AI21</option>
+              <option value="AI22">AI22</option>
+              <option value="AI23">AI23</option>
+              <option value="AI24">AI24</option>
+              <option value="AI25">AI25</option>
+              <option value="AI31">AI31</option>
+              <option value="AI32">AI32</option>
+              <option value="AI33">AI33</option>
+              <option value="AI34">AI34</option>
+              <option value="AI35">AI35</option>
+              <option value="AI41">AI41</option>
+              <option value="AI42">AI42</option>
+              <option value="AI43">AI43</option>
+              <option value="AI44">AI44</option>
+              <option value="AI45">AI45</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="year_level">Year Level *</label>
+            <select id="year_level" name="year_level" required>
+              <option value="">Select Year Level</option>
+              <option value="1st Year">1st Year</option>
+              <option value="2nd Year">2nd Year</option>
+              <option value="3rd Year">3rd Year</option>
+              <option value="4th Year">4th Year</option>
+              <option value="5th Year">5th Year</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="gender">Gender *</label>
+            <select id="gender" name="gender" required>
+              <option value="">Select Gender</option>
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+              <option value="Prefer not to say">Prefer not to say</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="date_of_birth">Date of Birth</label>
+            <input type="date" id="date_of_birth" name="date_of_birth" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Contact Information -->
+      <div class="form-section">
+        <h3>Contact Information</h3>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="email">Email Address</label>
+            <input
+              type="email"
+              id="email"
+              name="email"
+              placeholder="juan.delacruz@example.com"
+            />
+          </div>
+          <div class="form-group">
+            <label for="contact">Contact Number</label>
+            <input
+              type="text"
+              id="contact"
+              name="contact"
+              placeholder="09XX-XXX-XXXX"
+            />
+          </div>
+        </div>
+      </div>
+
+      <!-- Photo Upload -->
+      <div class="form-section">
+        <h3>Profile Photo</h3>
+        <div class="form-group">
+          <label for="photo">Upload ID Picture</label>
+          <div class="photo-upload">
+            <input type="file" id="photo" name="photo" accept="image/*" />
+            <div class="photo-preview" id="photoPreview">
+              <span>No photo selected</span>
+            </div>
+          </div>
+          <small
+            >Please upload a clear photo of your face (ID picture
+            preferred)</small
+          >
+        </div>
+      </div>
+
+      <!-- Security -->
+      <div class="form-section">
+        <h3>Security</h3>
+        <div class="form-group">
+          <label for="password">Create Password *</label>
+          <input
+            type="password"
+            id="password"
+            name="password"
+            placeholder="Minimum 6 characters"
+            required
+          />
+          <small>Default is your last name (lowercase)</small>
+        </div>
+        <div class="form-group">
+          <label for="confirm_password">Confirm Password *</label>
+          <input
+            type="password"
+            id="confirm_password"
+            name="confirm_password"
+            placeholder="Confirm your password"
+            required
+          />
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary btn-block">
+          Register
+        </button>
+        <a href="{{ url_for('login') }}" class="btn btn-link"
+          >Already have an account? Login</a
+        >
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %} {% block extra_js %}
+<script>
+  document.getElementById("photo").addEventListener("change", function (e) {
+    const preview = document.getElementById("photoPreview");
+    if (this.files && this.files[0]) {
+      const reader = new FileReader();
+      reader.onload = function (event) {
+        preview.innerHTML = `<img src="${event.target.result}" alt="Preview">`;
+      };
+      reader.readAsDataURL(this.files[0]);
+    } else {
+      preview.innerHTML = "<span>No photo selected</span>";
+    }
+  });
+</script>
+{% endblock %}

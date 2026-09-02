@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block title %}Analytics — DIGITS{% endblock %}
+{% block content %}
+<div style="display:flex; flex-direction:column; gap:18px;">
+  <section class="welcome-section">
+    <div>
+      <div class="kicker">Analytics Dashboard</div>
+      <h1>📈 Visual Trends & Predictions</h1>
+      <p class="welcome-sub">Offline-first • SQLite • Maroon & Gold • Multi-session aware</p>
+    </div>
+    <div class="header-actions">
+      <button class="btn btn-ghost" onclick="loadAnalytics()">🔄 Refresh</button>
+      <a href="/api/reports/attendance/excel" class="btn btn-primary">⬇ Excel Report</a>
+      <a href="/api/reports/attendance/pdf" class="btn btn-ghost">⬇ PDF Report</a>
+    </div>
+  </section>
+
+  <!-- KPI + Prediction -->
+  <section class="stats-grid" id="kpiGrid">
+    <div class="stat-card"><div class="stat-icon">📅</div><div class="stat-info"><span class="stat-value" id="kpiEvents">—</span><span class="stat-label">Events Tracked</span></div></div>
+    <div class="stat-card"><div class="stat-icon">🟢</div><div class="stat-info"><span class="stat-value" id="kpiScans">—</span><span class="stat-label">Total Scans</span></div></div>
+    <div class="stat-card"><div class="stat-icon">🔀</div><div class="stat-info"><span class="stat-value" id="kpiMulti">—</span><span class="stat-label">Multi-Session Events</span></div></div>
+    <div class="stat-card" style="border-color:var(--gold-border);"><div class="stat-icon" style="background:var(--gold-soft); border-color:var(--gold-border);">🤖</div><div class="stat-info"><span class="stat-value" id="kpiPred" style="font-size:15px;">Loading…</span><span class="stat-label">ML Prediction (next 3 days)</span></div></div>
+  </section>
+
+  <div style="display:grid; grid-template-columns: 1fr 1fr; gap:14px;">
+    <section class="events-section">
+      <div class="section-header"><h2>Daily Scans — Last 14 Days</h2><span class="badge badge-muted">Trend line</span></div>
+      <canvas id="dailyChart" height="220"></canvas>
+      <p class="small muted" id="dailyNote" style="margin-top:8px;"></p>
+    </section>
+    <section class="events-section">
+      <div class="section-header"><h2>Events Attendance</h2><span class="badge badge-muted">Present vs Late</span></div>
+      <canvas id="eventsChart" height="220"></canvas>
+    </section>
+  </div>
+
+  <div style="display:grid; grid-template-columns: 1fr 1fr; gap:14px;">
+    <section class="events-section">
+      <div class="section-header"><h2>Section Breakdown</h2><span class="small muted">Top 10 sections</span></div>
+      <canvas id="sectionChart" height="220"></canvas>
+    </section>
+    <section class="events-section">
+      <div class="section-header"><h2>Multi-Session Insight</h2><span class="badge badge-muted">AM / PM</span></div>
+      <div id="multiInfo" class="small muted" style="line-height:1.6;"></div>
+      <hr class="divider" />
+      <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:12px; padding:12px;">
+        <p class="small" style="margin:0; font-weight:700; color:var(--maroon);">🤖 ML — Attendance Prediction</p>
+        <p class="small muted" id="mlDetail" style="margin:6px 0 0;"></p>
+      </div>
+      <div style="margin-top:12px; display:flex; gap:8px;">
+        <button class="btn btn-sm btn-ghost" onclick="exportChart('dailyChart')">⬇ Export Daily PNG</button>
+        <button class="btn btn-sm btn-ghost" onclick="exportChart('eventsChart')">⬇ Export Events PNG</button>
+      </div>
+    </section>
+  </div>
+
+  <section class="events-section">
+    <div class="section-header"><h2>📋 Event Table</h2><span class="small muted">Sorted by date</span></div>
+    <div class="table-responsive"><table class="admin-table" id="eventTable"><thead><tr><th>Event</th><th>Date</th><th>Scans</th><th>Present</th><th>Late</th></tr></thead><tbody></tbody></table></div>
+  </section>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+  let dailyChart, eventsChart, sectionChart;
+  async function loadAnalytics(){
+    const res = await fetch('/api/analytics/data', {credentials:'same-origin'});
+    const j = await res.json();
+    document.getElementById('kpiEvents').textContent = j.events?.length || 0;
+    document.getElementById('kpiScans').textContent = j.events ? j.events.reduce((a,e)=>a+(e.scans||0),0) : 0;
+    document.getElementById('kpiMulti').textContent = j.multi_session_events ?? 0;
+    const pred = j.prediction;
+    if(pred){
+      const txt = pred.next_3 ? pred.next_3.join(' → ') : (pred.trend||'');
+      document.getElementById('kpiPred').textContent = txt + ' (' + (pred.trend||'') + ')';
+      document.getElementById('mlDetail').textContent = `Method: ${pred.method||'linear'} • Slope: ${pred.slope} • Trend: ${pred.trend} • Next 3 days forecast: ${pred.next_3}`;
+      document.getElementById('dailyNote').textContent = `Prediction slope ${pred.slope} — ${pred.trend} trend. Use Excel/PDF exports for full audit.`;
+    }
+    // daily
+    const dailyLabels = (j.daily||[]).map(r=>r.d);
+    const dailyVals = (j.daily||[]).map(r=>r.cnt);
+    const ctx1 = document.getElementById('dailyChart');
+    if(dailyChart) dailyChart.destroy();
+    dailyChart = new Chart(ctx1, {
+      type:'line',
+      data:{labels: dailyLabels, datasets:[{label:'Scans', data: dailyVals, borderColor:'#800020', backgroundColor:'rgba(128,0,32,.12)', tension:.34, fill:true, pointRadius:3}]},
+      options:{responsive:true, plugins:{legend:{display:false}}, scales:{y:{beginAtZero:true, ticks:{precision:0}}}}
+    });
+    // events
+    const evLabels = (j.events||[]).map(e=> e.event_name.slice(0,18));
+    const evPresent = (j.events||[]).map(e=> e.present||0);
+    const evLate = (j.events||[]).map(e=> e.late||0);
+    const ctx2 = document.getElementById('eventsChart');
+    if(eventsChart) eventsChart.destroy();
+    eventsChart = new Chart(ctx2, {
+      type:'bar',
+      data:{labels: evLabels, datasets:[
+        {label:'Present', data: evPresent, backgroundColor:'#800020'},
+        {label:'Late', data: evLate, backgroundColor:'#FFD700'}
+      ]},
+      options:{responsive:true, plugins:{legend:{position:'bottom'}}, scales:{y:{beginAtZero:true}}}
+    });
+    // sections
+    const secLabels = (j.sections||[]).map(s=> s.section);
+    const secVals = (j.sections||[]).map(s=> s.cnt);
+    const ctx3 = document.getElementById('sectionChart');
+    if(sectionChart) sectionChart.destroy();
+    sectionChart = new Chart(ctx3, {
+      type:'doughnut',
+      data:{labels: secLabels, datasets:[{data: secVals, backgroundColor:['#800020','#FFD700','#6b1d2f','#e6c200','#2d1b2b','#ffd700','#a03045','#fff8cc','#4a1a2a','#ffe066']}]},
+      options:{responsive:true, plugins:{legend:{position:'bottom'}}}
+    });
+    // table
+    const tbody = document.querySelector('#eventTable tbody');
+    tbody.innerHTML = (j.events||[]).map(e=> `<tr><td><strong>${e.event_name}</strong><br><span class="small muted">${e.event_id}</span></td><td>${e.event_date}</td><td>${e.scans||0}</td><td><span class="status-badge status-present">${e.present||0}</span></td><td><span class="status-badge status-late">${e.late||0}</span></td></tr>`).join('') || '<tr><td colspan="5" class="small muted" style="text-align:center; padding:18px;">No events yet</td></tr>';
+    // multi info
+    const mi = document.getElementById('multiInfo');
+    const total = j.events?.length||0;
+    const multi = j.multi_session_events||0;
+    mi.innerHTML = `<strong style="color:var(--maroon);">${multi}</strong> of <strong>${total}</strong> events are multi-session (AM + PM).<br>Each session has independent windows: <span class="session-pill am">AM Time-In/Cutoff</span> <span class="session-pill pm">PM Time-In/Cutoff</span>.<br>Exports include Date, Timestamp, Name, Section sorted by surname per session.`;
+    // push notification if prediction stable?
+    if(window.Notification && Notification.permission==='granted' && pred && pred.trend==='increasing'){
+      try{ new Notification('DIGITS Analytics', {body: `Attendance trending up — predicted ${pred.next_3?.join(', ')} next 3 days`}); }catch(e){}
+    }
+  }
+  function exportChart(id){
+    const c = document.getElementById(id);
+    if(!c) return;
+    const a = document.createElement('a');
+    a.href = c.toDataURL('image/png');
+    a.download = 'DIGITS_' + id + '.png';
+    a.click();
+  }
+  document.addEventListener('DOMContentLoaded', loadAnalytics);
+</script>
+{% endblock %}

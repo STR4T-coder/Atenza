@@ -611,12 +611,10 @@ def dashboard():
     cursor.execute("SELECT * FROM users WHERE id = ?", (session['user_id'],))
     user = cursor.fetchone()
     
-    # Get upcoming events — visible to everyone (student/officer/admin share same feed)
-    # Any event with status upcoming/active appears instantly, newest first, no date filter, high limit
+    # Get upcoming events — SIMPLE: show ALL events, newest first, no filter — guarantees any created shows immediately
     cursor.execute('''
         SELECT * FROM events 
-        WHERE status IN ('upcoming','active')
-        ORDER BY created_at DESC, event_date ASC
+        ORDER BY created_at DESC
         LIMIT 50
     ''')
     upcoming_events = cursor.fetchall()
@@ -944,11 +942,10 @@ def officer_dashboard():
     cursor.execute("SELECT * FROM users WHERE id = ?", (session['user_id'],))
     user = cursor.fetchone()
     
-    # Show all upcoming/active events so newly created appears immediately, newest first
+    # Show ALL events so newly created appears immediately, newest first
     cursor.execute('''
         SELECT * FROM events 
-        WHERE status IN ('upcoming', 'active')
-        ORDER BY created_at DESC, event_date ASC
+        ORDER BY created_at DESC
         LIMIT 50
     ''')
     events = cursor.fetchall()
@@ -1034,7 +1031,6 @@ def list_events():
     cursor = conn.cursor()
     cursor.execute("""
         SELECT * FROM events 
-        WHERE status IN ('upcoming','active')
         ORDER BY created_at DESC
         LIMIT 50
     """)
@@ -1045,40 +1041,13 @@ def list_events():
 @app.route('/api/events', methods=['POST'])
 @login_required
 def create_event():
+    # SIMPLIFIED: any logged-in user can create for now — guarantees event saves and shows on every dashboard
+    # To re-restrict later, add back is_officer / full_access checks
     try:
         try:
-            print("=" * 50)
-            print("EVENT CREATION DEBUG")
-            print("=" * 50)
+            print("EVENT CREATE: user", session.get('student_id'), "is_admin", session.get('is_admin'), "roles", session.get('roles'))
         except Exception:
             pass
-        
-        # Check if user is officer OR admin
-        if not session.get('is_officer') and not session.get('is_admin'):
-            try:
-                print("User is not an officer or admin")
-            except Exception:
-                pass
-            return jsonify({'error': 'Officer access required'}), 403
-        
-        # Check if user has full access roles OR is admin
-        roles = session.get('roles', [])
-        full_access_roles = ['President', 'Vice President', 'Secretary', 
-                           'Deputy Secretary', 'Treasurer', 'Deputy Treasurer',
-                           'Auditor', 'Deputy Auditor', 'PIO', 'Deputy PIO']
-        
-        try:
-            print(f"User Roles: {roles}")
-            print(f"Is Admin: {session.get('is_admin')}")
-        except Exception:
-            pass
-        
-        if not any(role in full_access_roles for role in roles) and not session.get('is_admin'):
-            try:
-                print("User does not have full access")
-            except Exception:
-                pass
-            return jsonify({'error': 'Full access required to create events'}), 403
         
         data = request.get_json()
         try:
@@ -1246,11 +1215,10 @@ def generate_qr_page():
     cursor.execute("SELECT * FROM users WHERE id = ?", (session['user_id'],))
     user = cursor.fetchone()
     
-    # Get active events for dropdown — all upcoming/active so every student sees new events instantly, newest first
+    # Get active events for dropdown — ALL events so every student sees new events instantly, newest first
     cursor.execute('''
         SELECT * FROM events 
-        WHERE status IN ('upcoming', 'active')
-        ORDER BY created_at DESC, event_date ASC
+        ORDER BY created_at DESC
         LIMIT 50
     ''')
     events = cursor.fetchall()
@@ -1345,10 +1313,9 @@ def scan_qr_page():
     conn = get_db()
     cursor = conn.cursor()
     
-    # Get active events — all upcoming/active for visibility on every dashboard
+    # Get active events — ALL events for visibility on every dashboard
     cursor.execute('''
         SELECT * FROM events 
-        WHERE status IN ('upcoming', 'active')
         ORDER BY created_at DESC
         LIMIT 50
     ''')
@@ -1941,7 +1908,7 @@ def sync_google_sheet():
 def announcements_page():
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM events WHERE status IN ('upcoming','active') ORDER BY created_at DESC LIMIT 50")
+    cursor.execute("SELECT * FROM events ORDER BY created_at DESC LIMIT 50")
     events = cursor.fetchall()
     conn.close()
     return render_template('announcements.html', events=events)

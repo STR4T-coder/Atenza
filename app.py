@@ -1041,44 +1041,42 @@ def list_events():
 @app.route('/api/events', methods=['POST'])
 @login_required
 def create_event():
-    # SIMPLIFIED: any logged-in user can create for now — guarantees event saves and shows on every dashboard
-    # To re-restrict later, add back is_officer / full_access checks
+    """Create a new event - simplified for testing"""
     try:
-        try:
-            print("EVENT CREATE: user", session.get('student_id'), "is_admin", session.get('is_admin'), "roles", session.get('roles'))
-        except Exception:
-            pass
+        print("=" * 50)
+        print("🔍 EVENT CREATION DEBUG")
+        print("=" * 50)
         
         data = request.get_json()
-        try:
-            print(f"Received Data: {data}")
-        except Exception:
-            pass
+        print(f"📦 Received Data: {data}")
         
         if not data:
-            try:
-                print("No data received")
-            except Exception:
-                pass
+            print("❌ No data received")
             return jsonify({'error': 'No data received'}), 400
         
-        event_id = f"EVT-{datetime.now().strftime('%Y%m%d')}-{secrets.token_hex(3).upper()}"
-        try:
-            print(f"Generated Event ID: {event_id}")
-        except Exception:
-            pass
-        
-        conn = get_db()
-        cursor = conn.cursor()
-        
-        # Validate required fields before DB write
+        # Validate required fields
         if not data.get('event_name') or not str(data.get('event_name')).strip():
             return jsonify({'error': 'Event name is required'}), 400
         if not data.get('event_date'):
             return jsonify({'error': 'Event date is required (YYYY-MM-DD)'}), 400
-
-        # Explicit status fix: always 'upcoming' on create (was missing, relied on DEFAULT)
-        insert_data = (
+        
+        event_id = f"EVT-{datetime.now().strftime('%Y%m%d')}-{secrets.token_hex(3).upper()}"
+        print(f"🆔 Generated Event ID: {event_id}")
+        
+        conn = get_db()
+        cursor = conn.cursor()
+        
+        # Insert event with all fields
+        cursor.execute('''
+            INSERT INTO events (
+                event_id, event_name, description, event_date, venue,
+                has_am_session, am_timein_start, am_timein_cutoff,
+                am_timeout_start, am_timeout_cutoff,
+                has_pm_session, pm_timein_start, pm_timein_cutoff,
+                pm_timeout_start, pm_timeout_cutoff,
+                created_by, status
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ''', (
             event_id,
             str(data.get('event_name')).strip(),
             str(data.get('description', '')).strip(),
@@ -1096,52 +1094,26 @@ def create_event():
             data.get('pm_timeout_cutoff', '17:30') or '17:30',
             session['user_id'],
             'upcoming'
-        )
-        # Count check: 17 ? == 17 values (fixes Wrong Number of Values)
-        try:
-            print(f"Insert Data ({len(insert_data)} vals): {insert_data}")
-        except Exception:
-            pass
-        
-        cursor.execute('''
-            INSERT INTO events (
-                event_id, event_name, description, event_date, venue,
-                has_am_session, am_timein_start, am_timein_cutoff,
-                am_timeout_start, am_timeout_cutoff,
-                has_pm_session, pm_timein_start, pm_timein_cutoff,
-                pm_timeout_start, pm_timeout_cutoff,
-                created_by, status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ''', insert_data)
+        ))
         
         conn.commit()
         conn.close()
-        try:
-            print("Event inserted successfully!")
-        except Exception:
-            pass
+        print("✅ Event inserted successfully!")
         
-        # Verify it was saved (check status column exists, commit succeeded)
-        try:
-            conn2 = get_db()
-            cursor2 = conn2.cursor()
-            cursor2.execute("SELECT COUNT(*) FROM events")
-            count = cursor2.fetchone()[0]
-            print(f"TOTAL EVENTS AFTER INSERT: {count}")
-            conn2.close()
-        except Exception:
-            pass
+        # Verify
+        conn2 = get_db()
+        cursor2 = conn2.cursor()
+        cursor2.execute("SELECT COUNT(*) FROM events")
+        count = cursor2.fetchone()[0]
+        print(f"🔍 TOTAL EVENTS AFTER INSERT: {count}")
+        conn2.close()
         
-        # Log action
         log_action(session['user_id'], 'create_event', f"Created event: {data.get('event_name')}")
         
         return jsonify({'success': True, 'event_id': event_id})
         
     except Exception as e:
-        try:
-            print(f"ERROR: {e}")
-        except Exception:
-            pass
+        print(f"❌ ERROR: {e}")
         import traceback
         traceback.print_exc()
         return jsonify({'error': str(e)}), 500

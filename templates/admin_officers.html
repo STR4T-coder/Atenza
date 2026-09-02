@@ -21,6 +21,16 @@ endblock %} {% block content %}
       </div>
     </div>
 
+    <!-- Year Level Tabs — clean, concise -->
+    <div class="year-tabs" role="tablist" aria-label="Filter by year level" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
+      <button type="button" class="year-tab active" data-year="all" onclick="setYearTab('all', this)" role="tab" aria-selected="true">All</button>
+      <button type="button" class="year-tab" data-year="1st Year" onclick="setYearTab('1st Year', this)" role="tab">1st Year</button>
+      <button type="button" class="year-tab" data-year="2nd Year" onclick="setYearTab('2nd Year', this)" role="tab">2nd Year</button>
+      <button type="button" class="year-tab" data-year="3rd Year" onclick="setYearTab('3rd Year', this)" role="tab">3rd Year</button>
+      <button type="button" class="year-tab" data-year="4th Year" onclick="setYearTab('4th Year', this)" role="tab">4th Year</button>
+      <span class="small muted" id="yearTabCount" style="margin-left:auto; align-self:center;"></span>
+    </div>
+
     <div class="table-responsive">
       <table class="admin-table" id="usersTable">
         <thead>
@@ -38,6 +48,8 @@ endblock %} {% block content %}
           {% for user in users %}
           <tr
             data-search="{{ user.last_name }} {{ user.first_name }} {{ user.student_id }}"
+            data-year="{{ user.year_level }}"
+            data-section="{{ user.section }}"
           >
             <td><strong>{{ user.student_id }}</strong></td>
             <td>{{ user.last_name }}, {{ user.first_name }}</td>
@@ -73,6 +85,14 @@ endblock %} {% block content %}
                   Remove
                 </button>
                 {% endif %}
+                <button
+                  class="btn btn-sm btn-ghost"
+                  style="color:#7a1a1a; border-color:#f5c6cb;"
+                  onclick="deleteUser('{{ user.id }}', '{{ user.student_id }}', '{{ user.last_name }}, {{ user.first_name }}')"
+                  title="Delete user — removes attendance & roles"
+                >
+                  🗑 Delete
+                </button>
               </div>
             </td>
           </tr>
@@ -232,6 +252,26 @@ endblock %} {% block content %}
     background: #c82333;
   }
 
+  .year-tabs { margin-bottom: 6px; }
+  .year-tab {
+    padding: 6px 14px;
+    border-radius: 999px;
+    border: 1.5px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
+    font-weight: 700;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all .18s ease;
+  }
+  .year-tab:hover { border-color: var(--gold-border); color: var(--maroon); background: var(--gold-soft); }
+  .year-tab.active {
+    background: var(--maroon);
+    color: var(--gold);
+    border-color: var(--maroon);
+    box-shadow: 0 2px 8px rgba(128,0,32,.18);
+  }
+
   .status-inactive {
     background: #f8d7da;
     color: #721c24;
@@ -337,14 +377,51 @@ endblock %} {% block content %}
   let selectedUserId = null;
   let selectedUserName = "";
   let selectedStudentId = "";
+  let currentYear = 'all';
+
+  function setYearTab(year, btn){
+    currentYear = year;
+    document.querySelectorAll('.year-tab').forEach(b=>{
+      b.classList.remove('active');
+      b.setAttribute('aria-selected','false');
+    });
+    if(btn){ btn.classList.add('active'); btn.setAttribute('aria-selected','true'); }
+    filterUsers();
+  }
 
   function filterUsers() {
     const search = document.getElementById("searchUsers").value.toLowerCase();
     const rows = document.querySelectorAll("#usersTable tbody tr");
+    let visible = 0;
     rows.forEach((row) => {
-      const searchData = row.dataset.search.toLowerCase();
-      row.style.display = searchData.includes(search) ? "" : "none";
+      const searchData = (row.dataset.search || '').toLowerCase();
+      const year = row.dataset.year || '';
+      const matchesSearch = !search || searchData.includes(search);
+      const matchesYear = currentYear === 'all' || year === currentYear;
+      const show = matchesSearch && matchesYear;
+      row.style.display = show ? "" : "none";
+      if(show) visible++;
     });
+    const countEl = document.getElementById('yearTabCount');
+    if(countEl) countEl.textContent = visible + ' shown' + (currentYear!=='all' ? ' • ' + currentYear : '');
+  }
+
+  function deleteUser(userId, studentId, displayName){
+    if(!confirm(`Delete user ${studentId} (${displayName})?\nThis removes their roles, attendance and account — cannot be undone.`)){
+      return;
+    }
+    fetch("/api/admin/delete-user", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ user_id: userId })
+    })
+    .then(r=>r.json())
+    .then(data=>{
+      if(data.success){ alert(data.message); location.reload(); }
+      else alert("Error: " + (data.error||"failed"));
+    })
+    .catch(e=> alert("Error: "+e.message));
   }
 
   function openAssignModal(userId, studentId, userName) {
@@ -432,6 +509,8 @@ endblock %} {% block content %}
       });
   }
 
+  // Init year filter count
+  document.addEventListener('DOMContentLoaded', ()=>{ try{ filterUsers(); }catch(e){} });
   // Close modal on click outside
   window.onclick = function (event) {
     const modal = document.getElementById("assignModal");

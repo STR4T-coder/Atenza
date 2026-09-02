@@ -830,6 +830,49 @@ def api_remove_officer():
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
+@app.route('/api/admin/delete-user', methods=['POST'])
+@login_required
+@admin_required
+def api_delete_user():
+    """Delete user (admin only) — hard delete with cleanup of related rows. Cannot delete self or ADMIN001."""
+    try:
+        data = request.get_json() or {}
+        user_id = data.get('user_id')
+        if not user_id:
+            return jsonify({'error': 'user_id required'}), 400
+        # Prevent self-delete
+        if str(user_id) == str(session.get('user_id')):
+            return jsonify({'error': 'Cannot delete your own account'}), 400
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, student_id, is_admin FROM users WHERE id=?", (user_id,))
+        target = cursor.fetchone()
+        if not target:
+            conn.close()
+            return jsonify({'error': 'User not found'}), 404
+        # Prevent deleting the built-in admin if it's the only admin
+        if target['student_id'] == 'ADMIN001':
+            cursor.execute("SELECT COUNT(*) FROM users WHERE is_admin=1 AND is_active=1")
+            cnt = cursor.fetchone()[0]
+            if cnt <= 1:
+                conn.close()
+                return jsonify({'error': 'Cannot delete the last admin (ADMIN001)'}), 400
+        student_id = target['student_id']
+        # Cleanup related rows
+        cursor.execute("DELETE FROM officer_roles WHERE user_id=?", (user_id,))
+        cursor.execute("DELETE FROM attendance WHERE student_id=?", (student_id,))
+        cursor.execute("DELETE FROM attendance_summary WHERE student_id=?", (student_id,))
+        cursor.execute("DELETE FROM notifications WHERE user_id=?", (user_id,))
+        cursor.execute("DELETE FROM audit_logs WHERE user_id=?", (user_id,))
+        # Also clean announcements created_by if needed (keep but null? we keep)
+        cursor.execute("DELETE FROM users WHERE id=?", (user_id,))
+        conn.commit()
+        conn.close()
+        log_action(session['user_id'], 'delete_user', f"Deleted user {student_id} (id {user_id})")
+        return jsonify({'success': True, 'message': f"User {student_id} deleted"})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
 # ===== SINGLE API ENDPOINT FOR USERS =====
 # KEEP ONLY THIS VERSION (with admin_required)
 @app.route('/api/users')

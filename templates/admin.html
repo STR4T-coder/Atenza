@@ -107,11 +107,15 @@
     </div>
   </section>
 
-  <!-- Recent Users -->
+  <!-- Recent Users — arranged by year level -->
   <section class="admin-section" aria-label="Recent users">
     <div class="section-header">
       <h2>📋 Recent Users</h2>
-      <span class="badge badge-muted">{{ recent_users|length }} shown</span>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <span class="badge badge-muted">{{ recent_users|length }} shown</span>
+        <span class="small muted">sorted by Year Level → Section → Name</span>
+        <a href="{{ url_for('admin_officers') }}" class="btn btn-sm btn-ghost" style="margin-left:8px;">Manage All →</a>
+      </div>
     </div>
     {% if recent_users %}
     <div class="table-responsive">
@@ -124,6 +128,7 @@
             <th>Year Level</th>
             <th>Role</th>
             <th>Status</th>
+            <th>Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -137,7 +142,7 @@
               </div>
             </td>
             <td><span class="session-pill">{{ user.section }}</span></td>
-            <td class="small muted">{{ user.year_level }}</td>
+            <td><span class="badge badge-muted" style="text-transform:none; letter-spacing:0;">{{ user.year_level }}</span></td>
             <td>
               {% if user.is_admin %}
                 <span class="badge badge-admin">Admin</span>
@@ -150,6 +155,13 @@
                 <span class="status-badge status-active">Active</span>
               {% else %}
                 <span class="status-badge status-inactive">Inactive</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if not user.is_admin %}
+              <button class="btn btn-sm btn-ghost" style="color:#7a1a1a; border-color:#f5c6cb;" onclick="deleteUser('{{ user.id }}','{{ user.student_id }}','{{ user.last_name }}, {{ user.first_name }}')" title="Delete user">🗑 Delete</button>
+              {% else %}
+              <span class="small muted">—</span>
               {% endif %}
             </td>
           </tr>
@@ -379,5 +391,17 @@
       if (m.classList.contains("open")) closeCreateEvent();
     }
   });
+  function deleteUser(userId, studentId, displayName){
+    if(!confirm(`Delete user ${studentId} (${displayName})?\nRemoves roles, attendance and account — cannot be undone.`)) return;
+    fetch("/api/admin/delete-user", {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      credentials:"same-origin",
+      body: JSON.stringify({user_id: userId})
+    }).then(r=>r.json()).then(data=>{
+      if(data.success){ alert(data.message); location.reload(); }
+      else alert("Error: "+(data.error||"failed"));
+    }).catch(e=> alert("Error: "+e.message));
+  }
 </script>
 {% endblock %}

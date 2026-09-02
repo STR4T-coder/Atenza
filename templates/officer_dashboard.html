@@ -82,11 +82,6 @@
         <span class="small muted">AM / PM sessions</span>
       </a>
       {% if is_full_access %}
-      <a href="#" class="action-card" onclick="openCreateEvent(); return false;">
-        <span class="action-icon">📅</span>
-        <span class="action-label">Create Event</span>
-        <span class="small muted">AM & PM windows</span>
-      </a>
       <a href="{{ url_for('announcements_page') }}" class="action-card">
         <span class="action-icon">📢</span>
         <span class="action-label">Announcements</span>
@@ -105,12 +100,7 @@
   <section class="events-section" aria-label="Upcoming events">
     <div class="section-header">
       <h2>📅 Upcoming Events</h2>
-      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-        {% if events %}<span class="badge badge-muted">{{ events|length }} total</span>{% endif %}
-        {% if is_full_access %}
-          <button type="button" class="btn btn-primary btn-sm" onclick="openCreateEvent()">＋ Create Event</button>
-        {% endif %}
-      </div>
+      {% if events %}<span class="badge badge-muted">{{ events|length }} total</span>{% endif %}
     </div>
     {% if events %}
     <div class="events-list">

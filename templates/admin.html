@@ -79,11 +79,6 @@
         <span>Manage Officers</span>
         <span class="small muted">Assign & remove roles</span>
       </a>
-      <a href="#" class="quick-link" onclick="openCreateEvent(); return false;">
-        <span class="quick-icon">📅</span>
-        <span>Create Event</span>
-        <span class="small muted">AM / PM sessions</span>
-      </a>
       <a href="{{ url_for('bulk_import') }}" class="quick-link">
         <span class="quick-icon">📥</span>
         <span>Bulk Import</span>
@@ -99,7 +94,7 @@
         <span>Analytics</span>
         <span class="small muted">Trends & ML</span>
       </a>
-      <a href="#" class="quick-link" onclick="openCreateEvent(); return false;">
+      <a href="#" class="quick-link" onclick="syncSheetsAll(); return false;">
         <span class="quick-icon">🔄</span>
         <span>Google Sync</span>
         <span class="small muted">Sheets integration</span>
@@ -391,6 +386,18 @@
       if (m.classList.contains("open")) closeCreateEvent();
     }
   });
+  async function syncSheetsAll(){
+    const sel=document.getElementById('reportEventSelect');
+    const ev= sel ? sel.value : '';
+    try{
+      const r=await fetch('/api/sync/google-sheet',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({event_id: ev||null})});
+      const j=await r.json();
+      if(j.success){
+        if(j.mode==='live') alert('✅ Synced '+j.rows+' rows to Sheet '+j.sheet_id);
+        else { const b=new Blob([j.csv],{type:'text/csv'}); const u=URL.createObjectURL(b); const a=document.createElement('a'); a.href=u; a.download='DIGITS_Sheets_'+(ev||'All')+'.csv'; a.click(); URL.revokeObjectURL(u); alert(j.message); }
+      } else alert('Error: '+(j.error||'failed'));
+    }catch(e){ alert('Error: '+e.message); }
+  }
   function deleteUser(userId, studentId, displayName){
     if(!confirm(`Delete user ${studentId} (${displayName})?\nRemoves roles, attendance and account — cannot be undone.`)) return;
     fetch("/api/admin/delete-user", {

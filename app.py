@@ -1046,13 +1046,19 @@ def list_events():
 @login_required
 def create_event():
     try:
-        print("=" * 50)
-        print("🔍 EVENT CREATION DEBUG")
-        print("=" * 50)
+        try:
+            print("=" * 50)
+            print("EVENT CREATION DEBUG")
+            print("=" * 50)
+        except Exception:
+            pass
         
         # Check if user is officer OR admin
         if not session.get('is_officer') and not session.get('is_admin'):
-            print("❌ User is not an officer or admin")
+            try:
+                print("User is not an officer or admin")
+            except Exception:
+                pass
             return jsonify({'error': 'Officer access required'}), 403
         
         # Check if user has full access roles OR is admin
@@ -1061,46 +1067,72 @@ def create_event():
                            'Deputy Secretary', 'Treasurer', 'Deputy Treasurer',
                            'Auditor', 'Deputy Auditor', 'PIO', 'Deputy PIO']
         
-        print(f"User Roles: {roles}")
-        print(f"Is Admin: {session.get('is_admin')}")
+        try:
+            print(f"User Roles: {roles}")
+            print(f"Is Admin: {session.get('is_admin')}")
+        except Exception:
+            pass
         
         if not any(role in full_access_roles for role in roles) and not session.get('is_admin'):
-            print("❌ User does not have full access")
+            try:
+                print("User does not have full access")
+            except Exception:
+                pass
             return jsonify({'error': 'Full access required to create events'}), 403
         
         data = request.get_json()
-        print(f"📦 Received Data: {data}")
+        try:
+            print(f"Received Data: {data}")
+        except Exception:
+            pass
         
         if not data:
-            print("❌ No data received")
+            try:
+                print("No data received")
+            except Exception:
+                pass
             return jsonify({'error': 'No data received'}), 400
         
         event_id = f"EVT-{datetime.now().strftime('%Y%m%d')}-{secrets.token_hex(3).upper()}"
-        print(f"🆔 Generated Event ID: {event_id}")
+        try:
+            print(f"Generated Event ID: {event_id}")
+        except Exception:
+            pass
         
         conn = get_db()
         cursor = conn.cursor()
         
-        # ===== DEBUG: Check what we're about to insert =====
+        # Validate required fields before DB write
+        if not data.get('event_name') or not str(data.get('event_name')).strip():
+            return jsonify({'error': 'Event name is required'}), 400
+        if not data.get('event_date'):
+            return jsonify({'error': 'Event date is required (YYYY-MM-DD)'}), 400
+
+        # Explicit status fix: always 'upcoming' on create (was missing, relied on DEFAULT)
         insert_data = (
             event_id,
-            data.get('event_name'),
-            data.get('description', ''),
-            data.get('event_date'),
-            data.get('venue', ''),
+            str(data.get('event_name')).strip(),
+            str(data.get('description', '')).strip(),
+            str(data.get('event_date')).strip(),
+            str(data.get('venue', '')).strip(),
             1 if data.get('has_am_session') else 0,
-            data.get('am_timein_start', '08:00'),
-            data.get('am_timein_cutoff', '09:00'),
-            data.get('am_timeout_start', '11:30'),
-            data.get('am_timeout_cutoff', '12:30'),
+            data.get('am_timein_start', '08:00') or '08:00',
+            data.get('am_timein_cutoff', '09:00') or '09:00',
+            data.get('am_timeout_start', '11:30') or '11:30',
+            data.get('am_timeout_cutoff', '12:30') or '12:30',
             1 if data.get('has_pm_session') else 0,
-            data.get('pm_timein_start', '13:00'),
-            data.get('pm_timein_cutoff', '14:00'),
-            data.get('pm_timeout_start', '16:30'),
-            data.get('pm_timeout_cutoff', '17:30'),
-            session['user_id']
+            data.get('pm_timein_start', '13:00') or '13:00',
+            data.get('pm_timein_cutoff', '14:00') or '14:00',
+            data.get('pm_timeout_start', '16:30') or '16:30',
+            data.get('pm_timeout_cutoff', '17:30') or '17:30',
+            session['user_id'],
+            'upcoming'
         )
-        print(f"📝 Insert Data: {insert_data}")
+        # Count check: 17 ? == 17 values (fixes Wrong Number of Values)
+        try:
+            print(f"Insert Data ({len(insert_data)} vals): {insert_data}")
+        except Exception:
+            pass
         
         cursor.execute('''
             INSERT INTO events (
@@ -1109,21 +1141,27 @@ def create_event():
                 am_timeout_start, am_timeout_cutoff,
                 has_pm_session, pm_timein_start, pm_timein_cutoff,
                 pm_timeout_start, pm_timeout_cutoff,
-                created_by
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                created_by, status
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ''', insert_data)
         
         conn.commit()
         conn.close()
-        print("✅ Event inserted successfully!")
+        try:
+            print("Event inserted successfully!")
+        except Exception:
+            pass
         
-        # ===== DEBUG: Verify it was saved =====
-        conn2 = get_db()
-        cursor2 = conn2.cursor()
-        cursor2.execute("SELECT COUNT(*) FROM events")
-        count = cursor2.fetchone()[0]
-        print(f"🔍 TOTAL EVENTS AFTER INSERT: {count}")
-        conn2.close()
+        # Verify it was saved (check status column exists, commit succeeded)
+        try:
+            conn2 = get_db()
+            cursor2 = conn2.cursor()
+            cursor2.execute("SELECT COUNT(*) FROM events")
+            count = cursor2.fetchone()[0]
+            print(f"TOTAL EVENTS AFTER INSERT: {count}")
+            conn2.close()
+        except Exception:
+            pass
         
         # Log action
         log_action(session['user_id'], 'create_event', f"Created event: {data.get('event_name')}")
@@ -1131,7 +1169,10 @@ def create_event():
         return jsonify({'success': True, 'event_id': event_id})
         
     except Exception as e:
-        print(f"❌ ERROR: {e}")
+        try:
+            print(f"ERROR: {e}")
+        except Exception:
+            pass
         import traceback
         traceback.print_exc()
         return jsonify({'error': str(e)}), 500

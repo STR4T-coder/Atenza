@@ -1,72 +1,84 @@
-{% extends "base.html" %}
-{% block title %}Officer Dashboard - DIGITS Attendance{% endblock %}
-{% block content %}
+{% extends "base.html" %} {% block title %}Officer Dashboard — DIGITS{% endblock
+%} {% block content %}
 <div class="officer-dashboard">
   <!-- Header -->
   <section class="dashboard-header">
-    <div style="flex:1; min-width: 240px;">
+    <div style="flex: 1; min-width: 240px">
       <div class="kicker">Officer Workspace</div>
       <h1>👔 Officer Dashboard</h1>
-      <p class="welcome-text">Welcome, {{ user.first_name }} {{ user.last_name }} &nbsp;<span style="opacity:.35">•</span>&nbsp; {{ user.section }}</p>
-      <div class="role-badges" style="margin-top:10px;">
-        {% for role in roles %}
-          <span class="role-badge">{{ role }}</span>
-        {% endfor %}
-        {% if is_full_access %}<span class="role-badge role-full-access">Full Access</span>{% endif %}
-        {% if not roles %}<span class="badge badge-muted">No roles assigned</span>{% endif %}
+      <p class="welcome-text">
+        Welcome, {{ user.first_name }} {{ user.last_name }}
+        <span style="opacity: 0.35">•</span> {{ user.section }}
+      </p>
+      <div class="role-badges" style="margin-top: 10px">
+        {% for role in roles %}<span class="role-badge">{{ role }}</span>{%
+        endfor %} {% if is_full_access %}<span
+          class="role-badge role-full-access"
+          >Full Access</span
+        >{% endif %} {% if not roles %}<span class="badge badge-muted"
+          >No roles assigned</span
+        >{% endif %}
       </div>
     </div>
     <div class="header-actions">
-      {% if is_full_access %}
-        <button type="button" class="btn btn-primary btn-create-event" onclick="openCreateEvent()">＋ Create Event</button>
-      {% endif %}
-      <a href="{{ url_for('archive_page') }}" class="btn btn-ghost">🗄️ Archive</a>
-      <a href="{{ url_for('scan_qr_page') }}" class="btn btn-ghost">📷 Scan QR</a>
+      {% if is_full_access %}<button
+        type="button"
+        class="btn btn-primary"
+        onclick="openCreateEvent()"
+      >
+        ＋ Create Event</button
+      >{% endif %}
+      <a href="{{ url_for('archive_page') }}" class="btn btn-ghost"
+        >🗄️ Archive</a
+      >
+      <a href="{{ url_for('scan_qr_page') }}" class="btn btn-ghost"
+        >📷 Scan QR</a
+      >
     </div>
   </section>
 
   <!-- Stats -->
-  <section aria-label="Officer statistics">
-    <div class="stats-grid">
-      <div class="stat-card">
-        <div class="stat-icon">📅</div>
-        <div class="stat-info">
-          <span class="stat-value">{{ events|length }}</span>
-          <span class="stat-label">Upcoming Events</span>
-        </div>
+  <section class="stats-grid" aria-label="Officer statistics">
+    <div class="stat-card">
+      <div class="stat-icon">📅</div>
+      <div class="stat-info">
+        <span class="stat-value">{{ events|length }}</span
+        ><span class="stat-label">Upcoming Events</span>
       </div>
-      <div class="stat-card">
-        <div class="stat-icon">✅</div>
-        <div class="stat-info">
-          <span class="stat-value">{{ today_attendance }}</span>
-          <span class="stat-label">Today's Attendance</span>
-        </div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-icon">👥</div>
-        <div class="stat-info">
-          <span class="stat-value">{{ roles|length }}</span>
-          <span class="stat-label">My Roles</span>
-        </div>
-      </div>
-      {% if is_full_access %}
-      <div class="stat-card">
-        <div class="stat-icon">📊</div>
-        <div class="stat-info">
-          <span class="stat-value">{{ events|selectattr('status', 'equalto', 'active')|list|length }}</span>
-          <span class="stat-label">Active Events</span>
-        </div>
-      </div>
-      {% else %}
-      <div class="stat-card">
-        <div class="stat-icon">🔒</div>
-        <div class="stat-info">
-          <span class="stat-value" style="font-size:16px; line-height:1.2;">Limited</span>
-          <span class="stat-label">Access Level</span>
-        </div>
-      </div>
-      {% endif %}
     </div>
+    <div class="stat-card">
+      <div class="stat-icon">✅</div>
+      <div class="stat-info">
+        <span class="stat-value">{{ today_attendance }}</span
+        ><span class="stat-label">Today's Attendance</span>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon">👥</div>
+      <div class="stat-info">
+        <span class="stat-value">{{ roles|length }}</span
+        ><span class="stat-label">My Roles</span>
+      </div>
+    </div>
+    {% if is_full_access %}
+    <div class="stat-card">
+      <div class="stat-icon">📊</div>
+      <div class="stat-info">
+        <span class="stat-value"
+          >{{ events|selectattr('status','equalto','active')|list|length if
+          events else 0 }}</span
+        ><span class="stat-label">Active Events</span>
+      </div>
+    </div>
+    {% else %}
+    <div class="stat-card">
+      <div class="stat-icon">🔒</div>
+      <div class="stat-info">
+        <span class="stat-value" style="font-size: 16px">Limited</span
+        ><span class="stat-label">Access Level</span>
+      </div>
+    </div>
+    {% endif %}
   </section>
 
   <!-- Quick Actions -->
@@ -77,21 +89,21 @@
     </div>
     <div class="action-grid">
       <a href="{{ url_for('scan_qr_page') }}" class="action-card">
-        <span class="action-icon">📷</span>
-        <span class="action-label">Scan QR</span>
-        <span class="small muted">AM / PM sessions</span>
+        <span class="action-icon">📷</span
+        ><span class="action-label">Scan QR</span
+        ><span class="small muted">AM / PM sessions</span>
       </a>
       {% if is_full_access %}
       <a href="{{ url_for('announcements_page') }}" class="action-card">
-        <span class="action-icon">📢</span>
-        <span class="action-label">Announcements</span>
-        <span class="small muted">Notify students</span>
+        <span class="action-icon">📢</span
+        ><span class="action-label">Announcements</span
+        ><span class="small muted">Notify students</span>
       </a>
       {% endif %}
       <a href="{{ url_for('settings') }}" class="action-card">
-        <span class="action-icon">⚙️</span>
-        <span class="action-label">Settings</span>
-        <span class="small muted">Profile & password</span>
+        <span class="action-icon">⚙️</span
+        ><span class="action-label">Settings</span
+        ><span class="small muted">Profile & password</span>
       </a>
     </div>
   </section>
@@ -100,7 +112,9 @@
   <section class="events-section" aria-label="Upcoming events">
     <div class="section-header">
       <h2>📅 Upcoming Events</h2>
-      {% if events %}<span class="badge badge-muted">{{ events|length }} total</span>{% endif %}
+      {% if events %}<span class="badge badge-muted"
+        >{{ events|length }} total</span
+      >{% endif %}
     </div>
     {% if events %}
     <div class="events-list">
@@ -109,23 +123,55 @@
         <div class="event-info">
           <h3 title="{{ event.event_name }}">{{ event.event_name }}</h3>
           <p>
-            <span>📅 {{ event.event_date }}</span>
-            <span style="opacity:.35">•</span>
-            <span>📍 {{ event.venue or 'TBA' }}</span>
+            <span>📅 {{ event.event_date }}</span
+            ><span style="opacity: 0.35">•</span
+            ><span>📍 {{ event.venue or 'TBA' }}</span>
           </p>
           <div class="event-meta">
-            <span class="status-badge status-{{ event.status }}">{{ event.status }}</span>
-            {% if event.has_am_session %}<span class="session-pill am">🌅 AM</span>{% endif %}
-            {% if event.has_pm_session %}<span class="session-pill pm">🌇 PM</span>{% endif %}
-            <span class="small muted" style="margin-left:2px;">{{ event.event_id }}</span>
+            <span class="status-badge status-{{ event.status }}"
+              >{{ event.status }}</span
+            >
+            {% if event.has_am_session %}<span class="session-pill am"
+              >🌅 AM</span
+            >{% endif %} {% if event.has_pm_session %}<span
+              class="session-pill pm"
+              >🌇 PM</span
+            >{% endif %}
+            <span class="small muted" style="margin-left: 2px"
+              >{{ event.event_id }}</span
+            >
           </div>
         </div>
         <div class="event-actions">
-          <button class="btn btn-sm btn-ghost" onclick="viewEvent('{{ event.event_id }}')">View</button>
+          <button
+            type="button"
+            class="btn btn-sm btn-ghost"
+            onclick="viewEvent('{{ event.event_id }}')"
+          >
+            View
+          </button>
           {% if is_full_access %}
-            <button type="button" class="btn btn-sm btn-ghost" onclick="updateStatus('{{ event.event_id }}','completed')" title="Move to Archive">✓ Complete</button>
-            <button type="button" class="btn btn-sm btn-ghost" onclick="updateStatus('{{ event.event_id }}','cancelled')" title="Cancel event">✕ Cancel</button>
-            <button class="btn btn-sm btn-primary" onclick="manageEvent('{{ event.event_id }}')">Manage</button>
+          <button
+            type="button"
+            class="btn btn-sm btn-ghost"
+            onclick="updateStatus('{{ event.event_id }}','completed')"
+          >
+            ✓ Complete
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm btn-ghost"
+            onclick="updateStatus('{{ event.event_id }}','cancelled')"
+          >
+            ✕ Cancel
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm btn-primary"
+            onclick="manageEvent('{{ event.event_id }}')"
+          >
+            Manage
+          </button>
           {% endif %}
         </div>
       </div>
@@ -134,202 +180,317 @@
     {% else %}
     <div class="empty-state">
       <div class="empty-state-icon">🗓️</div>
-      <p><strong>No upcoming events</strong><br/>Create your first event to start taking attendance.</p>
-      {% if is_full_access %}
-        <button type="button" class="btn btn-sm btn-primary" onclick="openCreateEvent()">＋ Create Event</button>
-      {% else %}
-        <span class="small muted">Ask a full-access officer to create one.</span>
-      {% endif %}
+      <p>
+        <strong>No upcoming events</strong><br />Create your first event to
+        start taking attendance.
+      </p>
+      {% if is_full_access %}<button
+        type="button"
+        class="btn btn-sm btn-primary"
+        onclick="openCreateEvent()"
+      >
+        ＋ Create Event</button
+      >{% else %}<span class="small muted"
+        >Ask a full-access officer to create one.</span
+      >{% endif %}
     </div>
     {% endif %}
   </section>
 
-  <!-- Reporting & Sync — PDF / Excel / Sheets -->
+  <!-- Reports -->
   <section class="events-section" aria-label="Reports and sync">
     <div class="section-header">
       <h2>📊 Reports & Cloud Sync</h2>
-      <span class="small muted">Excel (surname A-Z) • PDF • Google Sheets • Multi-session</span>
+      <span class="small muted">Excel (surname A-Z) • PDF • Sheets</span>
     </div>
-    <div style="display:flex; flex-wrap:wrap; gap:8px;">
-      <a href="/api/reports/attendance/excel" class="btn btn-sm btn-primary">⬇ Excel (All)</a>
-      <a href="/api/reports/attendance/pdf" class="btn btn-sm btn-ghost">⬇ PDF (All)</a>
-      <a href="{{ url_for('analytics_page') }}" class="btn btn-sm btn-ghost">📈 Analytics & ML</a>
-      <button class="btn btn-sm btn-ghost" onclick="syncSheetsAll()">☁️ Sync to Sheets</button>
+    <div style="display: flex; flex-wrap: wrap; gap: 8px">
+      <a href="/api/reports/attendance/excel" class="btn btn-sm btn-primary"
+        >⬇ Excel (All)</a
+      >
+      <a href="/api/reports/attendance/pdf" class="btn btn-sm btn-ghost"
+        >⬇ PDF (All)</a
+      >
+      <a href="{{ url_for('analytics_page') }}" class="btn btn-sm btn-ghost"
+        >📈 Analytics & ML</a
+      >
+      <button
+        type="button"
+        class="btn btn-sm btn-ghost"
+        onclick="syncSheetsAll()"
+      >
+        ☁️ Sync to Sheets
+      </button>
     </div>
-    <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-      <select id="reportEventSelect" style="padding:8px 12px; border:1.5px solid var(--border-2); border-radius:999px; font-size:13px; min-width:220px;">
+    <div
+      style="
+        margin-top: 10px;
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        align-items: center;
+      "
+    >
+      <select
+        id="reportEventSelect"
+        style="
+          padding: 8px 12px;
+          border: 1.5px solid var(--border-2);
+          border-radius: 999px;
+          font-size: 13px;
+          min-width: 220px;
+        "
+      >
         <option value="">— Select event for filtered export —</option>
         {% for event in events %}
-        <option value="{{ event.event_id }}">{{ event.event_name }} — {{ event.event_date }}</option>
+        <option value="{{ event.event_id }}">
+          {{ event.event_name }} — {{ event.event_date }}
+        </option>
         {% endfor %}
       </select>
-      <button class="btn btn-sm btn-ghost" onclick="exportEventExcel()">Export Event Excel</button>
-      <button class="btn btn-sm btn-ghost" onclick="exportEventPdf()">Export Event PDF</button>
+      <button
+        type="button"
+        class="btn btn-sm btn-ghost"
+        onclick="exportEventExcel()"
+      >
+        Export Event Excel
+      </button>
+      <button
+        type="button"
+        class="btn btn-sm btn-ghost"
+        onclick="exportEventPdf()"
+      >
+        Export Event PDF
+      </button>
     </div>
-    <p class="small muted" style="margin-top:8px;">Excel columns: <strong>Date, Timestamp, Name, Section</strong> + Event/Session/Status — sorted alphabetically via surname.</p>
+    <p class="small muted" style="margin-top: 8px">
+      Excel: <strong>Date, Timestamp, Name, Section</strong> +
+      Event/Session/Status — surname A-Z.
+    </p>
   </section>
 
-  <!-- Access Level -->
+  <!-- Access -->
   <section class="access-info" aria-label="Access level">
     <div class="info-card">
       <h3>📋 Your Access Level</h3>
       {% if is_full_access %}
-        <p class="access-full">✅ Full Access — You can create events, manage announcements, and view all data.</p>
+      <p class="access-full">
+        ✅ Full Access — create events, announcements, view all data.
+      </p>
       {% else %}
-        <p class="access-limited">📌 Limited Access — You can scan QR codes for your section/year only.</p>
+      <p class="access-limited">
+        📌 Limited Access — scan QR for your section/year only.
+      </p>
       {% endif %}
-      <p class="access-detail">Roles: {{ roles|join(', ') if roles else 'None' }}</p>
+      <p class="access-detail">
+        Roles: {{ roles|join(', ') if roles else 'None' }}
+      </p>
     </div>
   </section>
 </div>
 
 <!-- Create Event Modal -->
-<div id="createEventModal" class="modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="createEventTitle">
+<div
+  id="createEventModal"
+  class="modal"
+  aria-hidden="true"
+  role="dialog"
+  aria-labelledby="createEventTitle"
+>
   <div class="modal-content modal-large">
     <div class="modal-head">
       <h2 id="createEventTitle">📅 Create New Event</h2>
-      <button class="close" type="button" aria-label="Close" onclick="closeCreateEvent()">×</button>
+      <button
+        type="button"
+        class="close"
+        aria-label="Close"
+        onclick="closeCreateEvent()"
+      >
+        ×
+      </button>
     </div>
     <div class="modal-body">
       <form id="createEventForm" onsubmit="createEvent(event)">
         <div class="form-row">
           <div class="form-group">
-            <label for="eventName">Event Name *</label>
-            <input type="text" id="eventName" placeholder="e.g., General Assembly" required />
+            <label for="eventName">Event Name *</label
+            ><input
+              type="text"
+              id="eventName"
+              placeholder="e.g., General Assembly"
+              required
+            />
           </div>
           <div class="form-group">
-            <label for="eventDate">Event Date *</label>
-            <input type="date" id="eventDate" required />
+            <label for="eventDate">Event Date *</label
+            ><input type="date" id="eventDate" required />
           </div>
         </div>
-
         <div class="form-group">
-          <label for="eventVenue">Venue</label>
-          <input type="text" id="eventVenue" placeholder="e.g., Room 301" />
+          <label for="eventVenue">Venue</label
+          ><input type="text" id="eventVenue" placeholder="e.g., Room 301" />
         </div>
-
         <div class="form-group">
-          <label for="eventDescription">Description</label>
-          <textarea id="eventDescription" rows="2" placeholder="Event details..."></textarea>
+          <label for="eventDescription">Description</label
+          ><textarea
+            id="eventDescription"
+            rows="2"
+            placeholder="Event details..."
+          ></textarea>
         </div>
-
         <hr class="divider" />
-
         <h3>🌅 AM Session</h3>
-        <div class="form-group" style="margin-bottom:10px;">
-          <label class="check-label"><input type="checkbox" id="hasAM" checked onchange="toggleAM()" /> Enable AM Session</label>
+        <div class="form-group" style="margin-bottom: 10px">
+          <label class="check-label"
+            ><input type="checkbox" id="hasAM" checked onchange="toggleAM()" />
+            Enable AM Session</label
+          >
         </div>
         <div id="amFields">
           <div class="form-row">
             <div class="form-group">
-              <label>Time-In Start</label>
-              <input type="time" id="amTimeInStart" value="08:00" />
+              <label>Time-In Start</label
+              ><input type="time" id="amTimeInStart" value="08:00" />
             </div>
             <div class="form-group">
-              <label>Time-In Cutoff</label>
-              <input type="time" id="amTimeInCutoff" value="09:00" />
+              <label>Time-In Cutoff</label
+              ><input type="time" id="amTimeInCutoff" value="09:00" />
             </div>
           </div>
           <div class="form-row">
             <div class="form-group">
-              <label>Time-Out Start</label>
-              <input type="time" id="amTimeOutStart" value="11:30" />
+              <label>Time-Out Start</label
+              ><input type="time" id="amTimeOutStart" value="11:30" />
             </div>
             <div class="form-group">
-              <label>Time-Out Cutoff</label>
-              <input type="time" id="amTimeOutCutoff" value="12:30" />
+              <label>Time-Out Cutoff</label
+              ><input type="time" id="amTimeOutCutoff" value="12:30" />
             </div>
           </div>
         </div>
-
         <hr class="divider" />
-
         <h3>🌇 PM Session</h3>
-        <div class="form-group" style="margin-bottom:10px;">
-          <label class="check-label"><input type="checkbox" id="hasPM" onchange="togglePM()" /> Enable PM Session</label>
+        <div class="form-group" style="margin-bottom: 10px">
+          <label class="check-label"
+            ><input type="checkbox" id="hasPM" onchange="togglePM()" /> Enable
+            PM Session</label
+          >
         </div>
-        <div id="pmFields" style="display:none">
+        <div id="pmFields" style="display: none">
           <div class="form-row">
             <div class="form-group">
-              <label>Time-In Start</label>
-              <input type="time" id="pmTimeInStart" value="13:00" />
+              <label>Time-In Start</label
+              ><input type="time" id="pmTimeInStart" value="13:00" />
             </div>
             <div class="form-group">
-              <label>Time-In Cutoff</label>
-              <input type="time" id="pmTimeInCutoff" value="14:00" />
+              <label>Time-In Cutoff</label
+              ><input type="time" id="pmTimeInCutoff" value="14:00" />
             </div>
           </div>
           <div class="form-row">
             <div class="form-group">
-              <label>Time-Out Start</label>
-              <input type="time" id="pmTimeOutStart" value="16:30" />
+              <label>Time-Out Start</label
+              ><input type="time" id="pmTimeOutStart" value="16:30" />
             </div>
             <div class="form-group">
-              <label>Time-Out Cutoff</label>
-              <input type="time" id="pmTimeOutCutoff" value="17:30" />
+              <label>Time-Out Cutoff</label
+              ><input type="time" id="pmTimeOutCutoff" value="17:30" />
             </div>
           </div>
         </div>
-
-        <div id="createEventError" class="small" style="display:none; margin-top:10px; padding:10px 12px; border-radius:10px; background:#fde8ea; color:#7a1a1a; border:1px solid #f5c6cb; white-space:pre-wrap;"></div>
+        <div
+          id="createEventError"
+          class="small"
+          style="
+            display: none;
+            margin-top: 10px;
+            padding: 10px 12px;
+            border-radius: 10px;
+            background: #fde8ea;
+            color: #7a1a1a;
+            border: 1px solid #f5c6cb;
+            white-space: pre-wrap;
+          "
+        ></div>
         <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" onclick="closeCreateEvent()">Cancel</button>
-          <button type="submit" class="btn btn-primary" id="createEventSubmitBtn">Create Event</button>
+          <button
+            type="button"
+            class="btn btn-ghost"
+            onclick="closeCreateEvent()"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            class="btn btn-primary"
+            id="createEventSubmitBtn"
+          >
+            Create Event
+          </button>
         </div>
       </form>
     </div>
   </div>
 </div>
-{% endblock %}
-
-{% block extra_js %}
+{% endblock %} {% block extra_js %}
 <script>
   function toggleAM() {
     const el = document.getElementById("amFields");
-    el.style.display = document.getElementById("hasAM").checked ? "block" : "none";
+    if (el)
+      el.style.display = document.getElementById("hasAM").checked
+        ? "block"
+        : "none";
   }
   function togglePM() {
     const el = document.getElementById("pmFields");
-    el.style.display = document.getElementById("hasPM").checked ? "block" : "none";
+    if (el)
+      el.style.display = document.getElementById("hasPM").checked
+        ? "block"
+        : "none";
   }
   function openCreateEvent() {
     const m = document.getElementById("createEventModal");
-    if(!m){ console.error('[DIGITS] createEventModal not found'); alert('Modal not found — refresh page'); return; }
-    console.log('[DIGITS] openCreateEvent');
+    if (!m) {
+      console.error("createEventModal not found");
+      return;
+    }
     m.classList.add("open");
     m.style.display = "grid";
     m.setAttribute("aria-hidden", "false");
     const d = document.getElementById("eventDate");
-    if(d) d.value = new Date().toISOString().split("T")[0];
+    if (d) d.value = new Date().toISOString().split("T")[0];
     document.body.style.overflow = "hidden";
     setTimeout(() => document.getElementById("eventName")?.focus(), 60);
   }
   window.openCreateEvent = openCreateEvent;
   function closeCreateEvent() {
     const m = document.getElementById("createEventModal");
-    if(!m) return;
+    if (!m) return;
     m.classList.remove("open");
     m.style.display = "none";
     m.setAttribute("aria-hidden", "true");
     document.body.style.overflow = "";
     document.getElementById("createEventForm")?.reset();
-    toggleAM(); togglePM();
+    toggleAM();
+    togglePM();
   }
   window.closeCreateEvent = closeCreateEvent;
-
-  function showCreateError(msg){
-    const el=document.getElementById('createEventError');
-    if(!el) return alert(msg);
-    el.textContent=msg;
-    el.style.display='block';
+  function showCreateError(msg) {
+    const el = document.getElementById("createEventError");
+    if (!el) return alert(msg);
+    el.textContent = msg;
+    el.style.display = "block";
   }
-  function clearCreateError(){
-    const el=document.getElementById('createEventError');
-    if(el){ el.style.display='none'; el.textContent=''; }
+  function clearCreateError() {
+    const el = document.getElementById("createEventError");
+    if (el) {
+      el.style.display = "none";
+      el.textContent = "";
+    }
   }
   async function createEvent(e) {
     e.preventDefault();
     clearCreateError();
+
     const data = {
       event_name: document.getElementById("eventName").value.trim(),
       event_date: document.getElementById("eventDate").value,
@@ -346,72 +507,165 @@
       pm_timeout_start: document.getElementById("pmTimeOutStart").value,
       pm_timeout_cutoff: document.getElementById("pmTimeOutCutoff").value,
     };
+
     if (!data.event_name || !data.event_date) {
-      showCreateError("Please fill in all required fields (Event Name and Date).");
+      showCreateError("Please fill Event Name and Date.");
       return;
     }
-    const btn = e.submitter || document.getElementById('createEventSubmitBtn');
+
+    const btn = e.submitter || document.getElementById("createEventSubmitBtn");
     const prev = btn ? btn.textContent : "";
-    if (btn) { btn.disabled = true; btn.textContent = "Creating…"; }
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Creating…";
+    }
+
     try {
-      console.log('[DIGITS] Creating event', data);
+      console.log("[DIGITS] Sending event data:", data);
+
       const response = await fetch("/api/events", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
         credentials: "same-origin",
         body: JSON.stringify(data),
       });
-      const ct = response.headers.get('content-type') || '';
+
+      console.log("[DIGITS] Response status:", response.status);
+
+      const ct = response.headers.get("content-type") || "";
       let result;
-      if (ct.includes('application/json')) {
+
+      if (ct.includes("application/json")) {
         result = await response.json();
       } else {
         const text = await response.text();
-        console.error('[DIGITS] Non-JSON', response.status, text.slice(0,600));
-        if (response.status === 403) { const r = {{ roles|tojson if roles is defined else '[]' }}; showCreateError("Permission denied — you need President / Vice President / Secretary / Deputy Secretary / Treasurer / Deputy Treasurer / Auditor / Deputy Auditor / PIO / Deputy PIO or Admin. Your roles: " + (Array.isArray(r)?r.join(', '):String(r)) + ". Ask admin to assign a role."); }
-        else if (response.redirected || text.includes('login') || response.status===302) showCreateError("Session expired — please refresh the page and login again.");
-        else showCreateError("Server error ("+response.status+"): " + text.slice(0,200));
+        console.error(
+          "Non-JSON response:",
+          response.status,
+          text.slice(0, 600),
+        );
+
+        if (response.status === 403) {
+          // FIXED: Get roles from a safe data attribute or use a simple message
+          showCreateError(
+            "Permission denied — you need Officer or Admin access.",
+          );
+        } else if (text.includes("login") || response.redirected) {
+          showCreateError("Session expired — refresh and login again.");
+        } else {
+          showCreateError(
+            "Server error (" + response.status + "): " + text.slice(0, 200),
+          );
+        }
         return;
       }
-      console.log('[DIGITS] Create result', result);
+
+      console.log("[DIGITS] Response result:", result);
+
       if (response.ok && result.success) {
-        // success — briefly show then reload so new event appears on every dashboard
         showCreateError("✅ Created " + result.event_id + " — reloading...");
-        document.getElementById('createEventError').style.background="#e6f4ea"; document.getElementById('createEventError').style.color="#155724"; document.getElementById('createEventError').style.borderColor="#c3e6cb";
-        setTimeout(()=>{ closeCreateEvent(); location.reload(); }, 600);
+        const el = document.getElementById("createEventError");
+        if (el) {
+          el.style.background = "#e6f4ea";
+          el.style.color = "#155724";
+          el.style.borderColor = "#c3e6cb";
+        }
+        setTimeout(() => {
+          closeCreateEvent();
+          location.reload();
+        }, 600);
       } else {
-        showCreateError("❌ " + (result.error || "Unknown error (status "+response.status+")"));
+        showCreateError("❌ " + (result.error || "Unknown error"));
       }
-    } catch (error) {
-      console.error('[DIGITS] Create error', error);
-      showCreateError("❌ Network error: " + error.message + " — check that Flask is running and you are online.");
+    } catch (err) {
+      console.error("[DIGITS] Create error:", err);
+      showCreateError("❌ Network error: " + err.message);
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = prev || "Create Event"; }
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = prev || "Create Event";
+      }
     }
   }
-
-  function exportEventExcel(){ const ev=document.getElementById('reportEventSelect')?.value; if(!ev) return alert('Select an event'); location.href='/api/reports/attendance/excel?event_id='+encodeURIComponent(ev); }
-  function exportEventPdf(){ const ev=document.getElementById('reportEventSelect')?.value; if(!ev) return alert('Select an event'); location.href='/api/reports/attendance/pdf?event_id='+encodeURIComponent(ev); }
-  async function syncSheetsAll(){ const ev=document.getElementById('reportEventSelect')?.value || ''; try{ const r=await fetch('/api/sync/google-sheet',{method:'POST',headers:{'Content-Type':'application/json'}, credentials:'same-origin', body:JSON.stringify({event_id:ev||null})}); const j=await r.json(); if(j.success){ if(j.mode==='live') alert('☁️ Synced '+j.rows+' rows to Sheet '+j.sheet_id); else { const b=new Blob([j.csv],{type:'text/csv'}); const u=URL.createObjectURL(b); const a=document.createElement('a'); a.href=u; a.download='DIGITS_Sheets_'+(ev||'All')+'.csv'; a.click(); URL.revokeObjectURL(u); alert(j.message); } } else alert(j.error); }catch(e){ alert(e.message); } }
-  async function updateStatus(eventId, status){
-    if(!confirm('Mark '+eventId+' as '+status+'? It will move to Archive (still exportable).')) return;
-    try{
-      const r=await fetch('/api/events/'+encodeURIComponent(eventId)+'/status',{method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin', body: JSON.stringify({status})});
-      const j=await r.json();
-      if(j.success){ alert('✅ '+eventId+' → '+status); location.reload(); } else alert('❌ '+(j.error||'failed'));
-    }catch(e){ alert('❌ '+e.message); }
+  function exportEventExcel() {
+    const ev = document.getElementById("reportEventSelect")?.value;
+    if (!ev) return alert("Select an event");
+    location.href =
+      "/api/reports/attendance/excel?event_id=" + encodeURIComponent(ev);
   }
-  function viewEvent(eventId) { alert("Event details for: " + eventId + "\n(Coming soon)"); }
-  function manageEvent(eventId) { alert("Manage event: " + eventId + "\n(Coming soon)"); }
-
-  window.addEventListener("click", function (event) {
-    const modal = document.getElementById("createEventModal");
-    if (event.target === modal) closeCreateEvent();
+  function exportEventPdf() {
+    const ev = document.getElementById("reportEventSelect")?.value;
+    if (!ev) return alert("Select an event");
+    location.href =
+      "/api/reports/attendance/pdf?event_id=" + encodeURIComponent(ev);
+  }
+  async function syncSheetsAll() {
+    const ev = document.getElementById("reportEventSelect")?.value || "";
+    try {
+      const r = await fetch("/api/sync/google-sheet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ event_id: ev || null }),
+      });
+      const j = await r.json();
+      if (j.success) {
+        if (j.mode === "live")
+          alert("☁️ Synced " + j.rows + " rows to Sheet " + j.sheet_id);
+        else {
+          const b = new Blob([j.csv], { type: "text/csv" });
+          const u = URL.createObjectURL(b);
+          const a = document.createElement("a");
+          a.href = u;
+          a.download = "DIGITS_Sheets_" + (ev || "All") + ".csv";
+          a.click();
+          URL.revokeObjectURL(u);
+          alert(j.message);
+        }
+      } else alert(j.error);
+    } catch (e) {
+      alert(e.message);
+    }
+  }
+  async function updateStatus(eventId, status) {
+    if (!confirm("Mark " + eventId + " as " + status + "? Moves to Archive."))
+      return;
+    try {
+      const r = await fetch(
+        "/api/events/" + encodeURIComponent(eventId) + "/status",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ status }),
+        },
+      );
+      const j = await r.json();
+      if (j.success) {
+        alert("✅ " + eventId + " → " + status);
+        location.reload();
+      } else alert("❌ " + (j.error || "failed"));
+    } catch (e) {
+      alert("❌ " + e.message);
+    }
+  }
+  function viewEvent(id) {
+    alert("Event " + id + " — details coming soon");
+  }
+  function manageEvent(id) {
+    alert("Manage " + id + " — coming soon");
+  }
+  window.addEventListener("click", (e) => {
+    const m = document.getElementById("createEventModal");
+    if (e.target === m) closeCreateEvent();
   });
-  window.addEventListener("keydown", function (e) {
+  window.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       const m = document.getElementById("createEventModal");
-      if (m.classList.contains("open")) closeCreateEvent();
+      if (m?.classList.contains("open")) closeCreateEvent();
     }
   });
 </script>

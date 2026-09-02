@@ -1,18 +1,23 @@
-{% extends "base.html" %}
-{% block title %}Admin Panel - DIGITS Attendance{% endblock %}
-{% block content %}
+{% extends "base.html" %} {% block title %}Admin Panel - DIGITS Attendance{%
+endblock %} {% block content %}
 <div class="admin-container">
   <!-- Header -->
   <section class="admin-header">
-    <div style="flex:1; min-width: 240px;">
+    <div style="flex: 1; min-width: 240px">
       <div class="kicker">Administration</div>
       <h1>🛡️ Admin Panel</h1>
       <p class="welcome-sub">System overview & controls</p>
     </div>
     <div class="header-actions">
-      <a href="{{ url_for('archive_page') }}" class="btn btn-ghost">🗄️ Archive</a>
-      <a href="{{ url_for('admin_officers') }}" class="btn btn-ghost">👔 Manage Officers</a>
-      <button type="button" class="btn btn-primary" onclick="openCreateEvent()">＋ Create Event</button>
+      <a href="{{ url_for('archive_page') }}" class="btn btn-ghost"
+        >🗄️ Archive</a
+      >
+      <a href="{{ url_for('admin_officers') }}" class="btn btn-ghost"
+        >👔 Manage Officers</a
+      >
+      <button type="button" class="btn btn-primary" onclick="openCreateEvent()">
+        ＋ Create Event
+      </button>
     </div>
   </section>
 
@@ -20,8 +25,13 @@
   <section aria-label="Admin statistics">
     <div class="admin-stats">
       <div class="admin-stat-card">
-        <div style="display:flex; align-items:center; gap:12px; width:100%;">
-          <div class="stat-icon" style="background:#eaf2ff; border-color:#d0dcff;">👥</div>
+        <div style="display: flex; align-items: center; gap: 12px; width: 100%">
+          <div
+            class="stat-icon"
+            style="background: #eaf2ff; border-color: #d0dcff"
+          >
+            👥
+          </div>
           <div>
             <div class="admin-stat-number">{{ total_users }}</div>
             <div class="admin-stat-label">Total Users</div>
@@ -29,8 +39,16 @@
         </div>
       </div>
       <div class="admin-stat-card">
-        <div style="display:flex; align-items:center; gap:12px; width:100%;">
-          <div class="stat-icon" style="background:rgba(128,0,32,.08); border-color:rgba(128,0,32,.14);">🎖️</div>
+        <div style="display: flex; align-items: center; gap: 12px; width: 100%">
+          <div
+            class="stat-icon"
+            style="
+              background: rgba(128, 0, 32, 0.08);
+              border-color: rgba(128, 0, 32, 0.14);
+            "
+          >
+            🎖️
+          </div>
           <div>
             <div class="admin-stat-number">{{ total_officers }}</div>
             <div class="admin-stat-label">Officers</div>
@@ -38,8 +56,13 @@
         </div>
       </div>
       <div class="admin-stat-card">
-        <div style="display:flex; align-items:center; gap:12px; width:100%;">
-          <div class="stat-icon" style="background:#fff8d6; border-color:#ffe69c;">🛡️</div>
+        <div style="display: flex; align-items: center; gap: 12px; width: 100%">
+          <div
+            class="stat-icon"
+            style="background: #fff8d6; border-color: #ffe69c"
+          >
+            🛡️
+          </div>
           <div>
             <div class="admin-stat-number">{{ total_admins }}</div>
             <div class="admin-stat-label">Admins</div>
@@ -47,8 +70,13 @@
         </div>
       </div>
       <div class="admin-stat-card">
-        <div style="display:flex; align-items:center; gap:12px; width:100%;">
-          <div class="stat-icon" style="background:#e6f4ea; border-color:#c3e6cb;">📅</div>
+        <div style="display: flex; align-items: center; gap: 12px; width: 100%">
+          <div
+            class="stat-icon"
+            style="background: #e6f4ea; border-color: #c3e6cb"
+          >
+            📅
+          </div>
           <div>
             <div class="admin-stat-number">{{ upcoming_events }}</div>
             <div class="admin-stat-label">Upcoming Events</div>
@@ -56,8 +84,13 @@
         </div>
       </div>
       <div class="admin-stat-card">
-        <div style="display:flex; align-items:center; gap:12px; width:100%;">
-          <div class="stat-icon" style="background:#e6f4ea; border-color:#c3e6cb;">🟢</div>
+        <div style="display: flex; align-items: center; gap: 12px; width: 100%">
+          <div
+            class="stat-icon"
+            style="background: #e6f4ea; border-color: #c3e6cb"
+          >
+            🟢
+          </div>
           <div>
             <div class="admin-stat-number">{{ active_events }}</div>
             <div class="admin-stat-label">Active Events</div>
@@ -94,7 +127,14 @@
         <span>Analytics</span>
         <span class="small muted">Trends & ML</span>
       </a>
-      <a href="#" class="quick-link" onclick="syncSheetsAll(); return false;">
+      <a
+        href="#"
+        class="quick-link"
+        onclick="
+          syncSheetsAll();
+          return false;
+        "
+      >
         <span class="quick-icon">🔄</span>
         <span>Google Sync</span>
         <span class="small muted">Sheets integration</span>
@@ -106,10 +146,15 @@
   <section class="admin-section" aria-label="Recent users">
     <div class="section-header">
       <h2>📋 Recent Users</h2>
-      <div style="display:flex; gap:8px; align-items:center;">
+      <div style="display: flex; gap: 8px; align-items: center">
         <span class="badge badge-muted">{{ recent_users|length }} shown</span>
         <span class="small muted">sorted by Year Level → Section → Name</span>
-        <a href="{{ url_for('admin_officers') }}" class="btn btn-sm btn-ghost" style="margin-left:8px;">Manage All →</a>
+        <a
+          href="{{ url_for('admin_officers') }}"
+          class="btn btn-sm btn-ghost"
+          style="margin-left: 8px"
+          >Manage All →</a
+        >
       </div>
     </div>
     {% if recent_users %}
@@ -129,32 +174,64 @@
         <tbody>
           {% for user in recent_users %}
           <tr>
-            <td><strong style="color:var(--maroon-900);">{{ user.student_id }}</strong></td>
             <td>
-              <div style="display:flex; align-items:center; gap:10px;">
-                <span style="width:30px; height:30px; border-radius:50%; background:var(--maroon-soft); color:var(--maroon); display:grid; place-items:center; font-weight:800; font-size:11px; border:1px solid rgba(128,0,32,.12); flex-shrink:0;">{{ user.first_name[0] }}{{ user.last_name[0] }}</span>
+              <strong style="color: var(--maroon-900)"
+                >{{ user.student_id }}</strong
+              >
+            </td>
+            <td>
+              <div style="display: flex; align-items: center; gap: 10px">
+                <span
+                  style="
+                    width: 30px;
+                    height: 30px;
+                    border-radius: 50%;
+                    background: var(--maroon-soft);
+                    color: var(--maroon);
+                    display: grid;
+                    place-items: center;
+                    font-weight: 800;
+                    font-size: 11px;
+                    border: 1px solid rgba(128, 0, 32, 0.12);
+                    flex-shrink: 0;
+                  "
+                  >{{ user.first_name[0] }}{{ user.last_name[0] }}</span
+                >
                 <span>{{ user.last_name }}, {{ user.first_name }}</span>
               </div>
             </td>
             <td><span class="session-pill">{{ user.section }}</span></td>
-            <td><span class="badge badge-muted" style="text-transform:none; letter-spacing:0;">{{ user.year_level }}</span></td>
+            <td>
+              <span
+                class="badge badge-muted"
+                style="text-transform: none; letter-spacing: 0"
+                >{{ user.year_level }}</span
+              >
+            </td>
             <td>
               {% if user.is_admin %}
-                <span class="badge badge-admin">Admin</span>
+              <span class="badge badge-admin">Admin</span>
               {% else %}
-                <span class="badge badge-student">Student</span>
+              <span class="badge badge-student">Student</span>
               {% endif %}
             </td>
             <td>
               {% if user.is_active %}
-                <span class="status-badge status-active">Active</span>
+              <span class="status-badge status-active">Active</span>
               {% else %}
-                <span class="status-badge status-inactive">Inactive</span>
+              <span class="status-badge status-inactive">Inactive</span>
               {% endif %}
             </td>
             <td>
               {% if not user.is_admin %}
-              <button class="btn btn-sm btn-ghost" style="color:#7a1a1a; border-color:#f5c6cb;" onclick="deleteUser('{{ user.id }}','{{ user.student_id }}','{{ user.last_name }}, {{ user.first_name }}')" title="Delete user">🗑 Delete</button>
+              <button
+                class="btn btn-sm btn-ghost"
+                style="color: #7a1a1a; border-color: #f5c6cb"
+                onclick="deleteUser('{{ user.id }}','{{ user.student_id }}','{{ user.last_name }}, {{ user.first_name }}')"
+                title="Delete user"
+              >
+                🗑 Delete
+              </button>
               {% else %}
               <span class="small muted">—</span>
               {% endif %}
@@ -167,25 +244,47 @@
     {% else %}
     <div class="empty-state">
       <div class="empty-state-icon">👥</div>
-      <p><strong>No users yet</strong><br/>Recent registrations will appear here.</p>
+      <p>
+        <strong>No users yet</strong><br />Recent registrations will appear
+        here.
+      </p>
     </div>
     {% endif %}
   </section>
 </div>
 
 <!-- Create Event Modal -->
-<div id="createEventModal" class="modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="createEventTitleAdmin">
+<div
+  id="createEventModal"
+  class="modal"
+  aria-hidden="true"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="createEventTitleAdmin"
+>
   <div class="modal-content modal-large">
     <div class="modal-head">
       <h2 id="createEventTitleAdmin">📅 Create New Event</h2>
-      <button class="close" type="button" aria-label="Close" onclick="closeCreateEvent()">×</button>
+      <button
+        class="close"
+        type="button"
+        aria-label="Close"
+        onclick="closeCreateEvent()"
+      >
+        ×
+      </button>
     </div>
     <div class="modal-body">
       <form id="createEventForm" onsubmit="createEvent(event)">
         <div class="form-row">
           <div class="form-group">
             <label for="eventName">Event Name *</label>
-            <input type="text" id="eventName" placeholder="e.g., General Assembly" required />
+            <input
+              type="text"
+              id="eventName"
+              placeholder="e.g., General Assembly"
+              required
+            />
           </div>
           <div class="form-group">
             <label for="eventDate">Event Date *</label>
@@ -200,14 +299,21 @@
 
         <div class="form-group">
           <label for="eventDescription">Description</label>
-          <textarea id="eventDescription" rows="2" placeholder="Event details..."></textarea>
+          <textarea
+            id="eventDescription"
+            rows="2"
+            placeholder="Event details..."
+          ></textarea>
         </div>
 
         <hr class="divider" />
 
         <h3>🌅 AM Session</h3>
-        <div class="form-group" style="margin-bottom:10px;">
-          <label class="check-label"><input type="checkbox" id="hasAM" checked onchange="toggleAM()" /> Enable AM Session</label>
+        <div class="form-group" style="margin-bottom: 10px">
+          <label class="check-label"
+            ><input type="checkbox" id="hasAM" checked onchange="toggleAM()" />
+            Enable AM Session</label
+          >
         </div>
         <div id="amFields">
           <div class="form-row">
@@ -235,10 +341,13 @@
         <hr class="divider" />
 
         <h3>🌇 PM Session</h3>
-        <div class="form-group" style="margin-bottom:10px;">
-          <label class="check-label"><input type="checkbox" id="hasPM" onchange="togglePM()" /> Enable PM Session</label>
+        <div class="form-group" style="margin-bottom: 10px">
+          <label class="check-label"
+            ><input type="checkbox" id="hasPM" onchange="togglePM()" /> Enable
+            PM Session</label
+          >
         </div>
-        <div id="pmFields" style="display:none">
+        <div id="pmFields" style="display: none">
           <div class="form-row">
             <div class="form-group">
               <label>Time-In Start</label>
@@ -261,59 +370,94 @@
           </div>
         </div>
 
-        <div id="createEventError" class="small" style="display:none; margin-top:10px; padding:10px 12px; border-radius:10px; background:#fde8ea; color:#7a1a1a; border:1px solid #f5c6cb; white-space:pre-wrap;"></div>
+        <div
+          id="createEventError"
+          class="small"
+          style="
+            display: none;
+            margin-top: 10px;
+            padding: 10px 12px;
+            border-radius: 10px;
+            background: #fde8ea;
+            color: #7a1a1a;
+            border: 1px solid #f5c6cb;
+            white-space: pre-wrap;
+          "
+        ></div>
         <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" onclick="closeCreateEvent()">Cancel</button>
-          <button type="submit" class="btn btn-primary" id="createEventSubmitBtn">Create Event</button>
+          <button
+            type="button"
+            class="btn btn-ghost"
+            onclick="closeCreateEvent()"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            class="btn btn-primary"
+            id="createEventSubmitBtn"
+          >
+            Create Event
+          </button>
         </div>
       </form>
     </div>
   </div>
 </div>
-{% endblock %}
-
-{% block extra_js %}
-<script>
+{% endblock %} {% block extra_js %}<script>
   function toggleAM() {
     const el = document.getElementById("amFields");
-    el.style.display = document.getElementById("hasAM").checked ? "block" : "none";
+    el.style.display = document.getElementById("hasAM").checked
+      ? "block"
+      : "none";
   }
   function togglePM() {
     const el = document.getElementById("pmFields");
-    el.style.display = document.getElementById("hasPM").checked ? "block" : "none";
+    el.style.display = document.getElementById("hasPM").checked
+      ? "block"
+      : "none";
   }
   function openCreateEvent() {
     const m = document.getElementById("createEventModal");
-    if(!m){ console.error('[DIGITS] createEventModal not found'); alert('Modal not found — refresh page'); return; }
-    console.log('[DIGITS] openCreateEvent');
+    if (!m) {
+      console.error("[DIGITS] createEventModal not found");
+      alert("Modal not found — refresh page");
+      return;
+    }
+    console.log("[DIGITS] openCreateEvent");
     m.classList.add("open");
     m.style.display = "grid";
     m.setAttribute("aria-hidden", "false");
     const d = document.getElementById("eventDate");
-    if(d) d.value = new Date().toISOString().split("T")[0];
+    if (d) d.value = new Date().toISOString().split("T")[0];
     document.body.style.overflow = "hidden";
     setTimeout(() => document.getElementById("eventName")?.focus(), 60);
   }
   window.openCreateEvent = openCreateEvent;
   function closeCreateEvent() {
     const m = document.getElementById("createEventModal");
-    if(!m) return;
+    if (!m) return;
     m.classList.remove("open");
     m.style.display = "none";
     m.setAttribute("aria-hidden", "true");
     document.body.style.overflow = "";
     document.getElementById("createEventForm")?.reset();
-    toggleAM(); togglePM();
+    toggleAM();
+    togglePM();
   }
   window.closeCreateEvent = closeCreateEvent;
-  function showCreateError(msg){
-    const el=document.getElementById('createEventError');
-    if(!el) return alert(msg);
-    el.textContent=msg; el.style.display='block';
+  function showCreateError(msg) {
+    const el = document.getElementById("createEventError");
+    if (!el) return alert(msg);
+    el.textContent = msg;
+    el.style.display = "block";
   }
-  function clearCreateError(){
-    const el=document.getElementById('createEventError');
-    if(el){ el.style.display='none'; el.textContent=''; }
+  function clearCreateError() {
+    const el = document.getElementById("createEventError");
+    if (el) {
+      el.style.display = "none";
+      el.textContent = "";
+    }
   }
   async function createEvent(e) {
     e.preventDefault();
@@ -335,45 +479,78 @@
       pm_timeout_cutoff: document.getElementById("pmTimeOutCutoff").value,
     };
     if (!data.event_name || !data.event_date) {
-      showCreateError("Please fill in all required fields (Event Name and Date).");
+      showCreateError(
+        "Please fill in all required fields (Event Name and Date).",
+      );
       return;
     }
-    const btn = e.submitter || document.getElementById('createEventSubmitBtn');
+    const btn = e.submitter || document.getElementById("createEventSubmitBtn");
     const prev = btn ? btn.textContent : "";
-    if (btn) { btn.disabled = true; btn.textContent = "Creating…"; }
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Creating…";
+    }
     try {
-      console.log('[DIGITS] Creating event', data);
+      console.log("[DIGITS] Creating event", data);
       const response = await fetch("/api/events", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
         credentials: "same-origin",
         body: JSON.stringify(data),
       });
-      const ct = response.headers.get('content-type') || '';
+      const ct = response.headers.get("content-type") || "";
       let result;
-      if (ct.includes('application/json')) {
+      if (ct.includes("application/json")) {
         result = await response.json();
       } else {
         const text = await response.text();
-        console.error('[DIGITS] Non-JSON', response.status, text.slice(0,600));
-        if (response.status===403) showCreateError("Permission denied — need Officer (President/Vice/Secretary/Treasurer/Auditor/PIO/Deputy PIO) or Admin.");
-        else if (response.redirected || text.includes('login')) showCreateError("Session expired — please refresh and login again.");
-        else showCreateError("Server error ("+response.status+"): "+text.slice(0,200));
+        console.error("[DIGITS] Non-JSON", response.status, text.slice(0, 600));
+        if (response.status === 403)
+          showCreateError(
+            "Permission denied — need Officer (President/Vice/Secretary/Treasurer/Auditor/PIO/Deputy PIO) or Admin.",
+          );
+        else if (response.redirected || text.includes("login"))
+          showCreateError("Session expired — please refresh and login again.");
+        else
+          showCreateError(
+            "Server error (" + response.status + "): " + text.slice(0, 200),
+          );
         return;
       }
-      console.log('[DIGITS] Create result', result);
+      console.log("[DIGITS] Create result", result);
       if (response.ok && result.success) {
-        showCreateError("✅ Created "+result.event_id+" — reloading...");
-        const errEl=document.getElementById('createEventError'); if(errEl){ errEl.style.background="#e6f4ea"; errEl.style.color="#155724"; errEl.style.borderColor="#c3e6cb"; }
-        setTimeout(()=>{ closeCreateEvent(); location.reload(); }, 600);
+        showCreateError("✅ Created " + result.event_id + " — reloading...");
+        const errEl = document.getElementById("createEventError");
+        if (errEl) {
+          errEl.style.background = "#e6f4ea";
+          errEl.style.color = "#155724";
+          errEl.style.borderColor = "#c3e6cb";
+        }
+        setTimeout(() => {
+          closeCreateEvent();
+          location.reload();
+        }, 600);
       } else {
-        showCreateError("❌ " + (result.error || "Unknown error (status "+response.status+")"));
+        showCreateError(
+          "❌ " +
+            (result.error || "Unknown error (status " + response.status + ")"),
+        );
       }
     } catch (error) {
-      console.error('[DIGITS] Create error', error);
-      showCreateError("❌ Network error: " + error.message + " — check Flask is running and you are online.");
+      console.error("[DIGITS] Create error", error);
+      showCreateError(
+        "❌ Network error: " +
+          error.message +
+          " — check Flask is running and you are online.",
+      );
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = prev || "Create Event"; }
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = prev || "Create Event";
+      }
     }
   }
   window.addEventListener("click", function (event) {
@@ -386,29 +563,56 @@
       if (m.classList.contains("open")) closeCreateEvent();
     }
   });
-  async function syncSheetsAll(){
-    const sel=document.getElementById('reportEventSelect');
-    const ev= sel ? sel.value : '';
-    try{
-      const r=await fetch('/api/sync/google-sheet',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({event_id: ev||null})});
-      const j=await r.json();
-      if(j.success){
-        if(j.mode==='live') alert('✅ Synced '+j.rows+' rows to Sheet '+j.sheet_id);
-        else { const b=new Blob([j.csv],{type:'text/csv'}); const u=URL.createObjectURL(b); const a=document.createElement('a'); a.href=u; a.download='DIGITS_Sheets_'+(ev||'All')+'.csv'; a.click(); URL.revokeObjectURL(u); alert(j.message); }
-      } else alert('Error: '+(j.error||'failed'));
-    }catch(e){ alert('Error: '+e.message); }
+  async function syncSheetsAll() {
+    const sel = document.getElementById("reportEventSelect");
+    const ev = sel ? sel.value : "";
+    try {
+      const r = await fetch("/api/sync/google-sheet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ event_id: ev || null }),
+      });
+      const j = await r.json();
+      if (j.success) {
+        if (j.mode === "live")
+          alert("✅ Synced " + j.rows + " rows to Sheet " + j.sheet_id);
+        else {
+          const b = new Blob([j.csv], { type: "text/csv" });
+          const u = URL.createObjectURL(b);
+          const a = document.createElement("a");
+          a.href = u;
+          a.download = "DIGITS_Sheets_" + (ev || "All") + ".csv";
+          a.click();
+          URL.revokeObjectURL(u);
+          alert(j.message);
+        }
+      } else alert("Error: " + (j.error || "failed"));
+    } catch (e) {
+      alert("Error: " + e.message);
+    }
   }
-  function deleteUser(userId, studentId, displayName){
-    if(!confirm(`Delete user ${studentId} (${displayName})?\nRemoves roles, attendance and account — cannot be undone.`)) return;
+  function deleteUser(userId, studentId, displayName) {
+    if (
+      !confirm(
+        `Delete user ${studentId} (${displayName})?\nRemoves roles, attendance and account — cannot be undone.`,
+      )
+    )
+      return;
     fetch("/api/admin/delete-user", {
-      method:"POST",
-      headers:{"Content-Type":"application/json"},
-      credentials:"same-origin",
-      body: JSON.stringify({user_id: userId})
-    }).then(r=>r.json()).then(data=>{
-      if(data.success){ alert(data.message); location.reload(); }
-      else alert("Error: "+(data.error||"failed"));
-    }).catch(e=> alert("Error: "+e.message));
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ user_id: userId }),
+    })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.success) {
+          alert(data.message);
+          location.reload();
+        } else alert("Error: " + (data.error || "failed"));
+      })
+      .catch((e) => alert("Error: " + e.message));
   }
 </script>
 {% endblock %}

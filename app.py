@@ -2063,6 +2063,88 @@ def serve_static(filename):
     from flask import send_from_directory
     return send_from_directory('static', filename)
 
+@app.route('/debug/check-events')
+@login_required
+def debug_check_events():
+    """Check if events exist in the database"""
+    conn = get_db()
+    cursor = conn.cursor()
+    
+    # Count events
+    cursor.execute("SELECT COUNT(*) FROM events")
+    count = cursor.fetchone()[0]
+    
+    # Get all events
+    cursor.execute("SELECT * FROM events ORDER BY created_at DESC")
+    events = cursor.fetchall()
+    
+    conn.close()
+    
+    html = """
+    <!DOCTYPE html>
+    <html>
+    <head><title>Event Debug</title>
+    <style>
+        body { font-family: Arial; padding: 20px; background: #f5f0eb; }
+        table { border-collapse: collapse; width: 100%; background: white; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        th { background: #800020; color: #FFD700; }
+        .success { color: green; font-weight: bold; }
+        .error { color: red; font-weight: bold; }
+    </style>
+    </head>
+    <body>
+        <h1>🔍 Event Database Debug</h1>
+        <p>Total Events: <strong>%s</strong></p>
+        <p>User logged in: <strong>%s</strong></p>
+        <p>Is Admin: <strong>%s</strong></p>
+        <p>Is Officer: <strong>%s</strong></p>
+        <p>Roles: <strong>%s</strong></p>
+        
+        <h2>All Events</h2>
+        <table>
+            <tr>
+                <th>Event ID</th>
+                <th>Name</th>
+                <th>Date</th>
+                <th>Status</th>
+                <th>Created At</th>
+                <th>AM</th>
+                <th>PM</th>
+            </tr>
+    """ % (
+        count,
+        session.get('student_id', 'Not logged in'),
+        session.get('is_admin', False),
+        session.get('is_officer', False),
+        session.get('roles', [])
+    )
+    
+    if events:
+        for e in events:
+            html += f"""
+            <tr>
+                <td><strong>{e['event_id']}</strong></td>
+                <td>{e['event_name']}</td>
+                <td>{e['event_date']}</td>
+                <td><span class="success">{e['status']}</span></td>
+                <td>{e['created_at']}</td>
+                <td>{"✅" if e['has_am_session'] else "❌"}</td>
+                <td>{"✅" if e['has_pm_session'] else "❌"}</td>
+            </tr>
+            """
+    else:
+        html += '<tr><td colspan="7" style="text-align:center; padding:20px; color:red;">❌ NO EVENTS FOUND IN DATABASE!</td></tr>'
+    
+    html += """
+        </table>
+        <p style="margin-top:20px;"><a href="/">← Back to Home</a></p>
+    </body>
+    </html>
+    """
+    
+    return html
+
 # ===== RUN =====
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))

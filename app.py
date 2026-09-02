@@ -588,12 +588,12 @@ def dashboard():
     user = cursor.fetchone()
     
     # Get upcoming events — visible to everyone (student/officer/admin share same feed)
-    # Any event with status upcoming/active appears instantly on every dashboard, regardless of date
+    # Any event with status upcoming/active appears instantly, newest first, no date filter, high limit
     cursor.execute('''
         SELECT * FROM events 
         WHERE status IN ('upcoming','active')
-        ORDER BY event_date ASC, created_at DESC
-        LIMIT 10
+        ORDER BY created_at DESC, event_date ASC
+        LIMIT 50
     ''')
     upcoming_events = cursor.fetchall()
     
@@ -920,11 +920,12 @@ def officer_dashboard():
     cursor.execute("SELECT * FROM users WHERE id = ?", (session['user_id'],))
     user = cursor.fetchone()
     
-    # Show all upcoming/active events so newly created appears on every dashboard
+    # Show all upcoming/active events so newly created appears immediately, newest first
     cursor.execute('''
         SELECT * FROM events 
         WHERE status IN ('upcoming', 'active')
-        ORDER BY event_date ASC, created_at DESC
+        ORDER BY created_at DESC, event_date ASC
+        LIMIT 50
     ''')
     events = cursor.fetchall()
     
@@ -1168,11 +1169,12 @@ def generate_qr_page():
     cursor.execute("SELECT * FROM users WHERE id = ?", (session['user_id'],))
     user = cursor.fetchone()
     
-    # Get active events for dropdown — all upcoming/active so every student sees new events instantly
+    # Get active events for dropdown — all upcoming/active so every student sees new events instantly, newest first
     cursor.execute('''
         SELECT * FROM events 
         WHERE status IN ('upcoming', 'active')
-        ORDER BY event_date ASC, created_at DESC
+        ORDER BY created_at DESC, event_date ASC
+        LIMIT 50
     ''')
     events = cursor.fetchall()
     

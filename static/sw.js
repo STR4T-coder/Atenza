@@ -2,7 +2,7 @@
    Caches static shell (maroon/gold) and queues scan API calls via IndexedDB fallback in page JS.
    Keep simple: cache-first for static, network-first for HTML/API.
 */
-const CACHE = 'digits-v5';
+const CACHE = 'digits-v6';
 const STATIC_ASSETS = [
   '/static/css/style.css',
   '/static/js/script.js',
@@ -11,6 +11,8 @@ const STATIC_ASSETS = [
   '/static/digits_logo.PNG',
   '/offline'
 ];
+// Never cache dashboards — must show new events immediately
+const NO_CACHE_PATHS = ['/dashboard','/officer/dashboard','/admin','/admin/officers','/generate-qr','/scan-qr','/archive','/analytics','/announcements'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
@@ -37,7 +39,10 @@ self.addEventListener('fetch', (e) => {
   if (url.pathname.startsWith('/api/')) return;
 
   // For navigation requests: network-first, fallback to cache/offline page
+  // BUT never cache dashboards — they must be fresh
   if (req.mode === 'navigate' || req.headers.get('accept')?.includes('text/html')) {
+    const isDashboard = NO_CACHE_PATHS.some(p => url.pathname === p || url.pathname.startsWith(p));
+    if (isDashboard) return; // let browser fetch fresh, no SW cache
     e.respondWith(
       fetch(req).then(res => {
         const copy = res.clone();

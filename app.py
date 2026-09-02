@@ -25,6 +25,19 @@ except Exception:
 app = Flask(__name__)
 app.secret_key = os.environ.get('SECRET_KEY', secrets.token_hex(32))
 
+@app.after_request
+def _no_cache_dashboard(response):
+    # Dashboards + API must never be cached — otherwise new events hide behind SW/browser cache (seen as "from service worker")
+    try:
+        p = request.path
+        if p in ('/dashboard','/officer/dashboard','/admin','/admin/officers','/analytics','/announcements','/archive','/generate-qr','/scan-qr') or p.startswith('/api/'):
+            response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+            response.headers['Pragma'] = 'no-cache'
+            response.headers['Expires'] = '0'
+    except Exception:
+        pass
+    return response
+
 # ===== CONFIGURATION =====
 DATABASE = 'data/digits_attendance.db'
 UPLOAD_FOLDER = 'static/uploads'

@@ -949,6 +949,21 @@ img { max-width: 100%; }
 }
 
 /* ============================================================
+   Settings — clean & concise
+   ============================================================ */
+.settings-container { max-width: 900px; margin: 0 auto; display:flex; flex-direction:column; gap:16px; }
+.settings-container h1 { font-size:22px; font-weight:800; color:var(--maroon-900); letter-spacing:-.02em; margin:0; }
+.settings-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:14px; }
+.settings-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-lg); padding:18px; box-shadow:var(--shadow-sm); }
+.settings-card h2 { font-size:14px; font-weight:800; color:var(--maroon); margin-bottom:10px; letter-spacing:-.01em; }
+.profile-info { display:grid; gap:8px; }
+.profile-row { display:flex; justify-content:space-between; gap:12px; padding:8px 10px; background:var(--surface-2); border:1px solid var(--border); border-radius:var(--radius-sm); font-size:13px; }
+.profile-label { color:var(--muted); font-weight:600; }
+.profile-value { color:var(--text); font-weight:700; }
+.profile-photo { margin-top:12px; text-align:center; }
+.profile-photo img { width:96px; height:96px; border-radius:50%; object-fit:cover; border:2px solid var(--gold); }
+
+/* ============================================================
    Utilities
    ============================================================ */
 .muted { color: var(--muted); }

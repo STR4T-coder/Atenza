@@ -61,32 +61,6 @@ endblock %} {% block content %}
 
         <div class="form-row">
           <div class="form-group">
-            <label for="section">Section *</label>
-            <select id="section" name="section" required>
-              <option value="">Select Section</option>
-              <option value="AI11">AI11</option>
-              <option value="AI12">AI12</option>
-              <option value="AI13">AI13</option>
-              <option value="AI14">AI14</option>
-              <option value="AI15">AI15</option>
-              <option value="AI21">AI21</option>
-              <option value="AI22">AI22</option>
-              <option value="AI23">AI23</option>
-              <option value="AI24">AI24</option>
-              <option value="AI25">AI25</option>
-              <option value="AI31">AI31</option>
-              <option value="AI32">AI32</option>
-              <option value="AI33">AI33</option>
-              <option value="AI34">AI34</option>
-              <option value="AI35">AI35</option>
-              <option value="AI41">AI41</option>
-              <option value="AI42">AI42</option>
-              <option value="AI43">AI43</option>
-              <option value="AI44">AI44</option>
-              <option value="AI45">AI45</option>
-            </select>
-          </div>
-          <div class="form-group">
             <label for="year_level">Year Level *</label>
             <select id="year_level" name="year_level" required>
               <option value="">Select Year Level</option>
@@ -94,8 +68,14 @@ endblock %} {% block content %}
               <option value="2nd Year">2nd Year</option>
               <option value="3rd Year">3rd Year</option>
               <option value="4th Year">4th Year</option>
-              <option value="5th Year">5th Year</option>
             </select>
+          </div>
+          <div class="form-group">
+            <label for="section">Section *</label>
+            <select id="section" name="section" required disabled>
+              <option value="">Select Year First</option>
+            </select>
+            <small id="sectionHint" class="small muted">Choose year to see sections</small>
           </div>
         </div>
 
@@ -165,24 +145,32 @@ endblock %} {% block content %}
         <h3>Security</h3>
         <div class="form-group">
           <label for="password">Create Password *</label>
-          <input
-            type="password"
-            id="password"
-            name="password"
-            placeholder="Minimum 6 characters"
-            required
-          />
+          <div style="position:relative;">
+            <input
+              type="password"
+              id="password"
+              name="password"
+              placeholder="Minimum 6 characters"
+              required
+              style="padding-right: 42px;"
+            />
+            <button type="button" class="pwd-toggle" onclick="togglePwd('password', this)" aria-label="Show password" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; font-size:14px; color:var(--muted); padding:4px 6px; border-radius:6px;">👁️</button>
+          </div>
           <small>Default is your last name (lowercase)</small>
         </div>
         <div class="form-group">
           <label for="confirm_password">Confirm Password *</label>
-          <input
-            type="password"
-            id="confirm_password"
-            name="confirm_password"
-            placeholder="Confirm your password"
-            required
-          />
+          <div style="position:relative;">
+            <input
+              type="password"
+              id="confirm_password"
+              name="confirm_password"
+              placeholder="Confirm your password"
+              required
+              style="padding-right: 42px;"
+            />
+            <button type="button" class="pwd-toggle" onclick="togglePwd('confirm_password', this)" aria-label="Show password" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; font-size:14px; color:var(--muted); padding:4px 6px; border-radius:6px;">👁️</button>
+          </div>
         </div>
       </div>
 
@@ -199,6 +187,49 @@ endblock %} {% block content %}
 </div>
 {% endblock %} {% block extra_js %}
 <script>
+  // Year → Section mapping (clean, concise)
+  const yearSections = {
+    "1st Year": ["AI11","AI12","AI13","AI14","AI15"],
+    "2nd Year": ["AI21","AI22","AI23","AI24","AI25"],
+    "3rd Year": ["AI31","AI32","AI33","AI34","AI35"],
+    "4th Year": ["AI41","AI42","AI43","AI44","AI45"]
+  };
+  const yearEl = document.getElementById("year_level");
+  const sectionEl = document.getElementById("section");
+  const hintEl = document.getElementById("sectionHint");
+  function populateSections(){
+    const y = yearEl.value;
+    const list = yearSections[y] || [];
+    sectionEl.innerHTML = "";
+    if(!y){
+      sectionEl.innerHTML = '<option value="">Select Year First</option>';
+      sectionEl.disabled = true;
+      hintEl.textContent = "Choose year to see sections";
+      return;
+    }
+    sectionEl.disabled = false;
+    sectionEl.innerHTML = '<option value="">Select Section</option>';
+    list.forEach(s=>{
+      const opt=document.createElement("option");
+      opt.value=s; opt.textContent=s;
+      sectionEl.appendChild(opt);
+    });
+    hintEl.textContent = list.length ? `${list[0]} – ${list[list.length-1]} available for ${y}` : "";
+  }
+  yearEl.addEventListener("change", populateSections);
+  // Initialize (e.g. browser back)
+  populateSections();
+
+  // Show/hide password
+  function togglePwd(id, btn){
+    const el=document.getElementById(id);
+    const isPwd=el.type==="password";
+    el.type=isPwd?"text":"password";
+    btn.textContent=isPwd?"🙈":"👁️";
+    btn.setAttribute("aria-label", isPwd?"Hide password":"Show password");
+  }
+  window.togglePwd = togglePwd;
+
   document.getElementById("photo").addEventListener("change", function (e) {
     const preview = document.getElementById("photoPreview");
     if (this.files && this.files[0]) {

@@ -6,39 +6,51 @@ endblock %} {% block content %}
   <div class="settings-grid">
     <div class="settings-card">
       <h2>🔐 Change Password</h2>
-      <form method="POST" class="settings-form">
+      <form method="POST" class="settings-form" id="pwdForm">
         <input type="hidden" name="action" value="change_password" />
 
         <div class="form-group">
           <label for="current_password">Current Password</label>
-          <input
-            type="password"
-            id="current_password"
-            name="current_password"
-            required
-          />
+          <div style="position:relative;">
+            <input
+              type="password"
+              id="current_password"
+              name="current_password"
+              required
+              style="padding-right:42px;"
+            />
+            <button type="button" onclick="togglePwd('current_password', this)" aria-label="Show password" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; color:var(--muted);">👁️</button>
+          </div>
         </div>
 
         <div class="form-group">
           <label for="new_password">New Password</label>
-          <input
-            type="password"
-            id="new_password"
-            name="new_password"
-            required
-            minlength="6"
-          />
+          <div style="position:relative;">
+            <input
+              type="password"
+              id="new_password"
+              name="new_password"
+              required
+              minlength="6"
+              style="padding-right:42px;"
+            />
+            <button type="button" onclick="togglePwd('new_password', this)" aria-label="Show password" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; color:var(--muted);">👁️</button>
+          </div>
           <small>Minimum 6 characters</small>
         </div>
 
         <div class="form-group">
           <label for="confirm_password">Confirm New Password</label>
-          <input
-            type="password"
-            id="confirm_password"
-            name="confirm_password"
-            required
-          />
+          <div style="position:relative;">
+            <input
+              type="password"
+              id="confirm_password"
+              name="confirm_password"
+              required
+              style="padding-right:42px;"
+            />
+            <button type="button" onclick="togglePwd('confirm_password', this)" aria-label="Show password" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; color:var(--muted);">👁️</button>
+          </div>
         </div>
 
         <button type="submit" class="btn btn-primary">Update Password</button>
@@ -47,7 +59,8 @@ endblock %} {% block content %}
 
     <div class="settings-card">
       <h2>👤 Update Profile</h2>
-      <form method="POST" class="settings-form">
+      <p class="small muted" style="margin-bottom:12px;">Changes save to local SQLite instantly — no internet needed. Email/contact are editable; ID/section require admin.</p>
+      <form method="POST" class="settings-form" id="profileForm">
         <input type="hidden" name="action" value="update_profile" />
 
         <div class="form-group">
@@ -57,6 +70,7 @@ endblock %} {% block content %}
             id="email"
             name="email"
             value="{{ user.email or '' }}"
+            placeholder="you@example.com"
           />
         </div>
 
@@ -67,10 +81,14 @@ endblock %} {% block content %}
             id="contact"
             name="contact"
             value="{{ user.contact or '' }}"
+            placeholder="09XX-XXX-XXXX"
+            pattern="09[0-9]{9}"
+            title="11 digits starting with 09"
           />
         </div>
 
-        <button type="submit" class="btn btn-primary">Update Profile</button>
+        <button type="submit" class="btn btn-primary">Save Changes</button>
+        <p class="small muted" style="margin-top:8px; display:none;" id="profileHint">Saved — will show on refresh.</p>
       </form>
     </div>
 
@@ -108,4 +126,27 @@ endblock %} {% block content %}
     </div>
   </div>
 </div>
+<script>
+  function togglePwd(id, btn){
+    const el=document.getElementById(id);
+    if(!el) return;
+    const isPwd=el.type==="password";
+    el.type=isPwd?"text":"password";
+    btn.textContent=isPwd?"🙈":"👁️";
+  }
+  // Clean, concise UX: confirm before submit if email looks invalid
+  document.getElementById('profileForm')?.addEventListener('submit', function(e){
+    const email=document.getElementById('email').value.trim();
+    if(email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+      e.preventDefault();
+      alert('Please enter a valid email or leave blank.');
+      return;
+    }
+  });
+  document.getElementById('pwdForm')?.addEventListener('submit', function(e){
+    const a=document.getElementById('new_password').value;
+    const b=document.getElementById('confirm_password').value;
+    if(a!==b){ e.preventDefault(); alert('New passwords do not match'); }
+  });
+</script>
 {% endblock %}

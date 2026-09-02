@@ -349,7 +349,7 @@
       } else {
         const text = await response.text();
         console.error('[DIGITS] Non-JSON', response.status, text.slice(0,600));
-        if (response.status===403) showCreateError("Permission denied — need Officer (President/Vice/Secretary/Treasurer/Auditor/PIO) or Admin.");
+        if (response.status===403) showCreateError("Permission denied — need Officer (President/Vice/Secretary/Treasurer/Auditor/PIO/Deputy PIO) or Admin.");
         else if (response.redirected || text.includes('login')) showCreateError("Session expired — please refresh and login again.");
         else showCreateError("Server error ("+response.status+"): "+text.slice(0,200));
         return;

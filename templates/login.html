@@ -22,14 +22,18 @@
 
       <div class="form-group">
         <label for="password">Password</label>
-        <input
-          type="password"
-          id="password"
-          name="password"
-          placeholder="Enter your password"
-          required
-          autocomplete="current-password"
-        />
+        <div style="position:relative;">
+          <input
+            type="password"
+            id="password"
+            name="password"
+            placeholder="Enter your password"
+            required
+            autocomplete="current-password"
+            style="padding-right: 42px;"
+          />
+          <button type="button" onclick="togglePwd('password', this)" aria-label="Show password" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; color:var(--muted); font-size:14px; padding:4px 6px;">👁️</button>
+        </div>
         <small>Default password is your last name (lowercase)</small>
       </div>
 
@@ -49,11 +53,15 @@
       <p class="small muted" style="text-align:center; margin:0;">Reset works offline — verifies via Student ID + email/DOB on file.</p>
     </div>
 
-    <div class="auth-footer">
-      <p>
-        Default Admin: <strong>ADMIN001</strong> / <strong>admin123</strong>
-      </p>
-    </div>
+    <p class="small muted" style="text-align:center; margin-top:12px;">Need help? Contact your DIGITS officer.</p>
   </div>
 </div>
+  <script>
+    function togglePwd(id, btn){
+      const el=document.getElementById(id);
+      const isPwd=el.type==="password";
+      el.type=isPwd?"text":"password";
+      btn.textContent=isPwd?"🙈":"👁️";
+    }
+  </script>
 {% endblock %}

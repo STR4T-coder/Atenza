@@ -187,7 +187,7 @@
         <p class="small muted" style="margin-bottom:12px;">Tap <strong>Get QR</strong> for the event you will attend. Each QR is unique per event & student and works offline.</p>
         <div style="display:grid; gap:10px;">
           {% for event in upcoming_events %}
-          <div class="event-card" style="margin:0;">
+          <div class="event-card" style="margin:0;" data-event-id="{{ event.event_id }}">
             <div class="event-info">
               <h3>{{ event.event_name }}</h3>
               <p>📅 {{ event.event_date }} • 📍 {{ event.venue or 'TBA' }}</p>
@@ -260,27 +260,45 @@
     const modal = document.getElementById('eventsPopup');
     if(modal){ modal.classList.add('open'); modal.style.display='grid'; modal.setAttribute('aria-hidden','false'); document.body.style.overflow='hidden'; }
   }
+  function getSeenEventIds(){
+    try{ return JSON.parse(localStorage.getItem('digits_seen_events')||'[]'); }catch(e){ return []; }
+  }
+  function markEventsSeen(){
+    try{
+      const ids = Array.from(document.querySelectorAll('#eventsPopup [data-event-id]')).map(el=>el.getAttribute('data-event-id'));
+      const seen = new Set(getSeenEventIds());
+      ids.forEach(id=> seen.add(id));
+      localStorage.setItem('digits_seen_events', JSON.stringify(Array.from(seen)));
+    }catch(e){}
+  }
   function closeEventsPopup(){
     const modal = document.getElementById('eventsPopup');
     if(!modal) return;
     const dont = document.getElementById('dontShowAgain')?.checked;
     if(dont){
-      try{ localStorage.setItem('digits_events_popup_dismiss', new Date().toISOString().slice(0,10)); }catch(e){}
+      markEventsSeen();
     }
     modal.classList.remove('open'); modal.style.display='none'; modal.setAttribute('aria-hidden','true'); document.body.style.overflow='';
   }
   document.addEventListener('DOMContentLoaded', function(){
     const modal = document.getElementById('eventsPopup');
     if(!modal) return;
-    let dismissed = null;
-    try{ dismissed = localStorage.getItem('digits_events_popup_dismiss'); }catch(e){}
-    const today = new Date().toISOString().slice(0,10);
-    if(dismissed === today) return;
-    setTimeout(()=>{ modal.classList.add('open'); modal.style.display='grid'; modal.setAttribute('aria-hidden','false'); document.body.style.overflow='hidden'; }, 600);
+    // Per-event check: show only if at least one upcoming event hasn't been seen
+    const currentIds = Array.from(modal.querySelectorAll('[data-event-id]')).map(el=>el.getAttribute('data-event-id'));
+    const seen = getSeenEventIds();
+    const hasUnseen = currentIds.some(id=> !seen.includes(id));
+    if(!hasUnseen) return; // all seen, don't pop
+    setTimeout(()=>{
+      modal.classList.add('open'); modal.style.display='grid'; modal.setAttribute('aria-hidden','false'); document.body.style.overflow='hidden';
+      // auto-mark as seen after shown (unless user unchecked? we mark on close if checked, but also mark after show so next load won't re-show same events)
+      // Keep unseen logic: only mark when user checks "Don't show again" or clicks Generate QR
+    }, 600);
     modal.addEventListener('click', function(e){ if(e.target===modal) closeEventsPopup(); });
     document.addEventListener('keydown', function(e){ if(e.key==='Escape' && modal.classList.contains('open')) closeEventsPopup(); });
+    // Mark seen when user clicks Generate QR inside popup
+    modal.querySelectorAll('a[href*="generate_qr"], a[href*="generate-qr"], a[href*="event_id"]').forEach(a=> a.addEventListener('click', markEventsSeen));
     if(window.Notification && Notification.permission==='granted'){
-      try{ new Notification('DIGITS: New Events Available', { body: modal.querySelectorAll('.event-card').length + ' upcoming event(s) — generate your QR now.' }); }catch(e){}
+      try{ new Notification('DIGITS: New Events Available', { body: currentIds.length + ' upcoming event(s) — generate your QR now.' }); }catch(e){}
     } else if(window.Notification && Notification.permission!=='denied'){
       try{ Notification.requestPermission(); }catch(e){}
     }

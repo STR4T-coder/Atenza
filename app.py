@@ -329,6 +329,21 @@ def register():
         if not re.match(r'^\d{7}$', student_id):
             flash('Student ID must be 7 digits (e.g., 2402417)', 'danger')
             return render_template('register.html')
+
+        # Validate year → only 4 levels allowed
+        year_sections = {
+            "1st Year": {"AI11","AI12","AI13","AI14","AI15"},
+            "2nd Year": {"AI21","AI22","AI23","AI24","AI25"},
+            "3rd Year": {"AI31","AI32","AI33","AI34","AI35"},
+            "4th Year": {"AI41","AI42","AI43","AI44","AI45"},
+        }
+        if year_level not in year_sections:
+            flash('Year level must be 1st Year, 2nd Year, 3rd Year, or 4th Year.', 'danger')
+            return render_template('register.html')
+        allowed = year_sections.get(year_level)
+        if section not in allowed:
+            flash(f'Section {section} is not available for {year_level}. Choose {", ".join(sorted(allowed))}.', 'danger')
+            return render_template('register.html')
         
         # Check if student ID already exists
         conn = get_db()
@@ -663,9 +678,17 @@ def settings():
             flash('Password updated successfully!', 'success')
             
         elif action == 'update_profile':
-            # Update profile fields
+            # Update profile fields — email/contact only (ID/section/year require admin)
             email = request.form.get('email', '').strip()
             contact = request.form.get('contact', '').strip()
+            # light validation — keep offline-friendly
+            if email and not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]+$', email):
+                flash('Please enter a valid email or leave blank.', 'danger')
+                return render_template('settings.html', user=user)
+            # contact: allow 09XXXXXXXXX or blank, but don't block save
+            if contact and len(contact) > 20:
+                flash('Contact number too long.', 'danger')
+                return render_template('settings.html', user=user)
             
             conn = get_db()
             cursor = conn.cursor()
@@ -676,6 +699,7 @@ def settings():
             conn.commit()
             conn.close()
             
+            log_action(session['user_id'], 'update_profile', f"Updated email/contact")
             flash('Profile updated successfully!', 'success')
         
         return redirect(url_for('settings'))
@@ -702,14 +726,22 @@ def admin_officers():
         LEFT JOIN officer_roles o ON u.id = o.user_id AND o.is_active = 1
         WHERE u.is_admin = 0
         GROUP BY u.id
-        ORDER BY u.last_name ASC
+        ORDER BY 
+            CASE u.year_level
+                WHEN '1st Year' THEN 1
+                WHEN '2nd Year' THEN 2
+                WHEN '3rd Year' THEN 3
+                WHEN '4th Year' THEN 4
+                ELSE 5
+            END ASC,
+            u.section ASC, u.last_name ASC
     ''')
     users = cursor.fetchall()
     
     all_roles = [
         'President', 'Vice President', 'Secretary', 'Deputy Secretary',
         'Treasurer', 'Deputy Treasurer', 'Auditor', 'Deputy Auditor',
-        'PIO', 'Year Representative', 'Class Representative'
+        'PIO', 'Deputy PIO', 'Year Representative', 'Class Representative'
     ]
     
     conn.close()
@@ -732,7 +764,7 @@ def api_assign_officer():
         valid_roles = [
             'President', 'Vice President', 'Secretary', 'Deputy Secretary',
             'Treasurer', 'Deputy Treasurer', 'Auditor', 'Deputy Auditor',
-            'PIO', 'Year Representative', 'Class Representative'
+            'PIO', 'Deputy PIO', 'Year Representative', 'Class Representative'
         ]
         if role not in valid_roles:
             return jsonify({'error': 'Invalid role'}), 400
@@ -817,7 +849,15 @@ def api_get_users():
         FROM users u
         LEFT JOIN officer_roles o ON u.id = o.user_id AND o.is_active = 1
         GROUP BY u.id
-        ORDER BY u.last_name ASC
+        ORDER BY 
+            CASE u.year_level
+                WHEN '1st Year' THEN 1
+                WHEN '2nd Year' THEN 2
+                WHEN '3rd Year' THEN 3
+                WHEN '4th Year' THEN 4
+                ELSE 5
+            END ASC,
+            u.section ASC, u.last_name ASC
     ''')
     users = cursor.fetchall()
     conn.close()
@@ -857,7 +897,7 @@ def officer_dashboard():
     roles = session.get('roles', [])
     full_access_roles = ['President', 'Vice President', 'Secretary', 
                        'Deputy Secretary', 'Treasurer', 'Deputy Treasurer',
-                       'Auditor', 'Deputy Auditor', 'PIO']
+                       'Auditor', 'Deputy Auditor', 'PIO', 'Deputy PIO']
     
     is_full_access = any(role in full_access_roles for role in roles) or session.get('is_admin')
     
@@ -892,9 +932,19 @@ def admin_panel():
     cursor.execute("SELECT COUNT(*) FROM events WHERE status = 'active'")
     active_events = cursor.fetchone()[0]
     
-    # Get recent users
+    # Get recent users — arranged by year level for easy access (1st→4th)
     cursor.execute('''
-        SELECT * FROM users ORDER BY created_at DESC LIMIT 10
+        SELECT * FROM users 
+        ORDER BY 
+            CASE year_level
+                WHEN '1st Year' THEN 1
+                WHEN '2nd Year' THEN 2
+                WHEN '3rd Year' THEN 3
+                WHEN '4th Year' THEN 4
+                ELSE 5
+            END ASC,
+            last_name ASC, first_name ASC
+        LIMIT 20
     ''')
     recent_users = cursor.fetchall()
     
@@ -925,7 +975,7 @@ def create_event():
         roles = session.get('roles', [])
         full_access_roles = ['President', 'Vice President', 'Secretary', 
                            'Deputy Secretary', 'Treasurer', 'Deputy Treasurer',
-                           'Auditor', 'Deputy Auditor', 'PIO']
+                           'Auditor', 'Deputy Auditor', 'PIO', 'Deputy PIO']
         
         print(f"User Roles: {roles}")
         print(f"Is Admin: {session.get('is_admin')}")
@@ -998,7 +1048,7 @@ def update_event_status(event_id):
         if not session.get('is_officer') and not session.get('is_admin'):
             return jsonify({'error': 'Officer access required'}), 403
         roles = session.get('roles', [])
-        full_access_roles = ['President','Vice President','Secretary','Deputy Secretary','Treasurer','Deputy Treasurer','Auditor','Deputy Auditor','PIO']
+        full_access_roles = ['President','Vice President','Secretary','Deputy Secretary','Treasurer','Deputy Treasurer','Auditor','Deputy Auditor','PIO','Deputy PIO']
         if not any(r in full_access_roles for r in roles) and not session.get('is_admin'):
             return jsonify({'error': 'Full access required'}), 403
         data = request.get_json() or {}

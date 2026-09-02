@@ -1024,8 +1024,8 @@ def list_events():
     cursor.execute("""
         SELECT * FROM events 
         WHERE status IN ('upcoming','active')
-        ORDER BY event_date ASC, created_at DESC
-        LIMIT 20
+        ORDER BY created_at DESC
+        LIMIT 50
     """)
     rows = [dict(r) for r in cursor.fetchall()]
     conn.close()
@@ -1285,7 +1285,8 @@ def scan_qr_page():
     cursor.execute('''
         SELECT * FROM events 
         WHERE status IN ('upcoming', 'active')
-        ORDER BY event_date ASC, created_at DESC
+        ORDER BY created_at DESC
+        LIMIT 50
     ''')
     events = cursor.fetchall()
     
@@ -1876,7 +1877,7 @@ def sync_google_sheet():
 def announcements_page():
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM events WHERE status IN ('upcoming','active') ORDER BY event_date ASC, created_at DESC LIMIT 20")
+    cursor.execute("SELECT * FROM events WHERE status IN ('upcoming','active') ORDER BY created_at DESC LIMIT 50")
     events = cursor.fetchall()
     conn.close()
     return render_template('announcements.html', events=events)

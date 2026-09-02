@@ -129,6 +129,17 @@ def init_db():
             FOREIGN KEY (created_by) REFERENCES users(id)
         )
     ''')
+    # Migrate old DBs that were created before status column existed
+    try:
+        cursor.execute("PRAGMA table_info(events)")
+        cols = [r[1] for r in cursor.fetchall()]
+        if 'status' not in cols:
+            cursor.execute("ALTER TABLE events ADD COLUMN status TEXT DEFAULT 'upcoming'")
+            cursor.execute("UPDATE events SET status='upcoming' WHERE status IS NULL")
+        if 'created_at' not in cols:
+            cursor.execute("ALTER TABLE events ADD COLUMN created_at TEXT DEFAULT CURRENT_TIMESTAMP")
+    except Exception:
+        pass
     
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS attendance (
@@ -1048,10 +1059,10 @@ def create_event():
         roles = session.get('roles', [])
         full_access_roles = ['President', 'Vice President', 'Secretary', 
                            'Deputy Secretary', 'Treasurer', 'Deputy Treasurer',
-                           'Auditor', 'Deputy Auditor', 'PIO']
+                           'Auditor', 'Deputy Auditor', 'PIO', 'Deputy PIO']
         
-        print(f"👤 User Roles: {roles}")
-        print(f"🔑 Is Admin: {session.get('is_admin')}")
+        print(f"User Roles: {roles}")
+        print(f"Is Admin: {session.get('is_admin')}")
         
         if not any(role in full_access_roles for role in roles) and not session.get('is_admin'):
             print("❌ User does not have full access")

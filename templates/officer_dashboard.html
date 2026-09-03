@@ -309,7 +309,7 @@
       </button>
     </div>
     <div class="modal-body">
-      <form id="createEventForm" onsubmit="createEvent(event)">
+      <form id="createEventForm" onsubmit="submitCreateEvent(event)">
         <div class="form-row">
           <div class="form-group">
             <label for="eventName">Event Name *</label
@@ -487,7 +487,7 @@
       el.textContent = "";
     }
   }
-  async function createEvent(e) {
+  async function submitCreateEvent(e) {
     e.preventDefault();
     clearCreateError();
 
@@ -566,7 +566,7 @@
       console.log("[DIGITS] Response result:", result);
 
       if (response.ok && result.success) {
-        showCreateError("✅ Created " + result.event_id + " — reloading...");
+        showCreateError("✅ Created " + result.event_id + " — notification sent to " + (result.notified || 0) + " dashboards — reloading...");
         const el = document.getElementById("createEventError");
         if (el) {
           el.style.background = "#e6f4ea";

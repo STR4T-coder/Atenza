@@ -23,7 +23,23 @@ except Exception:
     openpyxl = None
 
 app = Flask(__name__)
-app.secret_key = os.environ.get('SECRET_KEY', secrets.token_hex(32))
+# Persistent secret key so sessions survive server restarts/reloads.
+# Env var overrides; otherwise load/generate a stable key file (kept out of VCS).
+_SECRET_KEY_FILE = os.path.join('data', '.secret_key')
+_secret_key = os.environ.get('SECRET_KEY')
+if not _secret_key:
+    try:
+        if os.path.exists(_SECRET_KEY_FILE):
+            with open(_SECRET_KEY_FILE, 'r') as _f:
+                _secret_key = _f.read().strip()
+        if not _secret_key:
+            _secret_key = secrets.token_hex(32)
+            os.makedirs('data', exist_ok=True)
+            with open(_SECRET_KEY_FILE, 'w') as _f:
+                _f.write(_secret_key)
+    except Exception:
+        _secret_key = secrets.token_hex(32)
+app.secret_key = _secret_key
 
 @app.after_request
 def _no_cache_dashboard(response):
@@ -619,6 +635,15 @@ def dashboard():
     ''')
     upcoming_events = cursor.fetchall()
     
+    # Get unread event notifications so newly created events can surface as a banner
+    cursor.execute('''
+        SELECT * FROM notifications 
+        WHERE user_id = ? AND is_read = 0 AND type = 'event'
+        ORDER BY created_at DESC
+        LIMIT 10
+    ''', (user['id'],))
+    unread_event_notifications = cursor.fetchall()
+    
     # Get recent attendance
     cursor.execute('''
         SELECT * FROM attendance 
@@ -646,6 +671,7 @@ def dashboard():
     return render_template('dashboard.html',
                          user=user,
                          upcoming_events=upcoming_events,
+                         unread_event_notifications=unread_event_notifications,
                          recent_attendance=recent_attendance,
                          stats=stats)
 
@@ -1043,15 +1069,9 @@ def list_events():
 def create_event():
     """Create a new event - simplified for testing"""
     try:
-        print("=" * 50)
-        print("🔍 EVENT CREATION DEBUG")
-        print("=" * 50)
-        
         data = request.get_json()
-        print(f"📦 Received Data: {data}")
         
         if not data:
-            print("❌ No data received")
             return jsonify({'error': 'No data received'}), 400
         
         # Validate required fields
@@ -1061,7 +1081,6 @@ def create_event():
             return jsonify({'error': 'Event date is required (YYYY-MM-DD)'}), 400
         
         event_id = f"EVT-{datetime.now().strftime('%Y%m%d')}-{secrets.token_hex(3).upper()}"
-        print(f"🆔 Generated Event ID: {event_id}")
         
         conn = get_db()
         cursor = conn.cursor()
@@ -1097,25 +1116,28 @@ def create_event():
         ))
         
         conn.commit()
+        
+        # Fan out a notification to all active users (students & officers),
+        # so a newly created event surfaces on their dashboards immediately.
+        event_link = f"/dashboard?event_id={event_id}"
+        notify_title = str(data.get('event_name')).strip()
+        notify_message = f"{str(data.get('event_date')).strip()} • {str(data.get('venue', '')).strip() or 'TBA'}"
+        cursor.execute("SELECT id FROM users WHERE is_active = 1 AND id != ?", (session['user_id'],))
+        notified = 0
+        for u in cursor.fetchall():
+            cursor.execute(
+                'INSERT INTO notifications (user_id, type, title, message, link) VALUES (?, ?, ?, ?, ?)',
+                (u['id'], 'event', notify_title, notify_message, event_link)
+            )
+            notified += 1
+        conn.commit()
         conn.close()
-        print("✅ Event inserted successfully!")
         
-        # Verify
-        conn2 = get_db()
-        cursor2 = conn2.cursor()
-        cursor2.execute("SELECT COUNT(*) FROM events")
-        count = cursor2.fetchone()[0]
-        print(f"🔍 TOTAL EVENTS AFTER INSERT: {count}")
-        conn2.close()
+        log_action(session['user_id'], 'create_event', f"Created event: {data.get('event_name')} (notified {notified} users)")
         
-        log_action(session['user_id'], 'create_event', f"Created event: {data.get('event_name')}")
-        
-        return jsonify({'success': True, 'event_id': event_id})
+        return jsonify({'success': True, 'event_id': event_id, 'notified': notified})
         
     except Exception as e:
-        print(f"❌ ERROR: {e}")
-        import traceback
-        traceback.print_exc()
         return jsonify({'error': str(e)}), 500
 
 # ===== EVENT STATUS TRANSITIONS =====
@@ -1224,14 +1246,14 @@ def api_generate_qr():
             conn.close()
             return jsonify({'error': 'Event not found'}), 404
         
-        # Prepare QR data
+        # Prepare QR data (photo omitted — base64 photos often exceed QR
+        # version 40 capacity, and the scan flow never reads the photo)
         qr_data = json.dumps({
             'studentId': user['student_id'],
             'name': f"{user['last_name']}, {user['first_name']}",
             'section': user['section'],
             'eventId': event_id,
             'eventName': event['event_name'],
-            'photo': user['photo'] or '',
             'timestamp': datetime.now().isoformat()
         })
         
@@ -2095,11 +2117,11 @@ def debug_check_events():
     </head>
     <body>
         <h1>🔍 Event Database Debug</h1>
-        <p>Total Events: <strong>%s</strong></p>
-        <p>User logged in: <strong>%s</strong></p>
-        <p>Is Admin: <strong>%s</strong></p>
-        <p>Is Officer: <strong>%s</strong></p>
-        <p>Roles: <strong>%s</strong></p>
+        <p>Total Events: <strong>@@COUNT@@</strong></p>
+        <p>User logged in: <strong>@@STUDENT@@</strong></p>
+        <p>Is Admin: <strong>@@ADMIN@@</strong></p>
+        <p>Is Officer: <strong>@@OFFICER@@</strong></p>
+        <p>Roles: <strong>@@ROLES@@</strong></p>
         
         <h2>All Events</h2>
         <table>
@@ -2112,13 +2134,13 @@ def debug_check_events():
                 <th>AM</th>
                 <th>PM</th>
             </tr>
-    """ % (
-        count,
-        session.get('student_id', 'Not logged in'),
-        session.get('is_admin', False),
-        session.get('is_officer', False),
-        session.get('roles', [])
-    )
+    """
+    html = (html
+            .replace('@@COUNT@@', str(count))
+            .replace('@@STUDENT@@', str(session.get('student_id', 'Not logged in')))
+            .replace('@@ADMIN@@', str(session.get('is_admin', False)))
+            .replace('@@OFFICER@@', str(session.get('is_officer', False)))
+            .replace('@@ROLES@@', str(session.get('roles', []))))
     
     if events:
         for e in events:

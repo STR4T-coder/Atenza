@@ -1,7 +1,82 @@
 {% extends "base.html" %}
 {% block title %}Dashboard - DIGITS Attendance{% endblock %}
+{% block extra_css %}
+<style>
+  .event-notif-banner {
+    background: linear-gradient(135deg, var(--gold-soft), rgba(255, 215, 0, 0.05));
+    border: 1px solid var(--gold-border);
+    border-radius: 14px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+    box-shadow: 0 4px 16px rgba(255, 215, 0, 0.15);
+  }
+  .event-notif-banner__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 6px;
+  }
+  .event-notif-banner__title {
+    font-weight: 800;
+    color: var(--maroon);
+    font-size: 15px;
+  }
+  .event-notif-banner__close {
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--maroon);
+    opacity: 0.7;
+    line-height: 1;
+    padding: 4px;
+  }
+  .event-notif-banner__close:hover {
+    opacity: 1;
+  }
+  .event-notif-banner__item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 0;
+    border-top: 1px solid var(--gold-border);
+  }
+  .event-notif-banner__item strong {
+    color: var(--maroon-900);
+    font-weight: 700;
+    font-size: 14px;
+  }
+  .event-notif-banner__link {
+    display: inline-block;
+    margin-top: 8px;
+    color: var(--maroon);
+    font-weight: 700;
+    font-size: 13px;
+    text-decoration: underline;
+  }
+</style>
+{% endblock %}
 {% block content %}
 <div class="dashboard-container">
+  {% if unread_event_notifications %}
+  <div id="eventNotifBanner" class="event-notif-banner" role="status" aria-live="polite">
+    <div class="event-notif-banner__head">
+      <span class="event-notif-banner__title">📣 {{ unread_event_notifications|length }} new event{{ 's' if unread_event_notifications|length != 1 else '' }} posted</span>
+      <button type="button" id="dismissEventNotifs" class="event-notif-banner__close" aria-label="Dismiss event notifications">✕</button>
+    </div>
+    <div class="event-notif-banner__items">
+      {% for n in unread_event_notifications %}
+      <div class="event-notif-banner__item">
+        <strong>{{ n.title }}</strong>
+        <span class="small muted">{{ n.message }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    <a href="#upcomingSection" class="event-notif-banner__link">View upcoming events ↓</a>
+  </div>
+  {% endif %}
   <!-- Welcome / Profile -->
   <section class="welcome-section">
     <div style="flex:1; min-width: 220px;">
@@ -260,6 +335,20 @@
 
 {% block extra_js %}
 <script>
+  document.addEventListener('DOMContentLoaded', function () {
+    const dismissBtn = document.getElementById('dismissEventNotifs');
+    const banner = document.getElementById('eventNotifBanner');
+    if (dismissBtn && banner) {
+      dismissBtn.addEventListener('click', function () {
+        banner.style.display = 'none';
+        fetch('/api/notifications/read', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin'
+        }).catch(function(){});
+      });
+    }
+  });
   function openEventPopup(eventId){
     const modal = document.getElementById('eventsPopup');
     if(modal){ modal.classList.add('open'); modal.style.display='grid'; modal.setAttribute('aria-hidden','false'); document.body.style.overflow='hidden'; }

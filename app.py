@@ -2,7 +2,6 @@ from flask import Flask, request, jsonify, render_template, session, redirect, u
 import qrcode
 import os
 import json
-import sqlite3
 import hashlib
 import secrets
 import base64
@@ -11,6 +10,20 @@ from datetime import datetime, timedelta
 from functools import wraps
 import re
 import csv
+
+# Load .env for local dev (Render/Supabase inject real env vars in production)
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
+
+# PostgreSQL driver (Supabase / Render / any Postgres)
+try:
+    import psycopg2
+    import psycopg2.extras
+except ImportError:
+    psycopg2 = None
 
 # Optional heavy deps — graceful fallback if not installed
 try:
@@ -55,38 +68,86 @@ def _no_cache_dashboard(response):
     return response
 
 # ===== CONFIGURATION =====
-DATABASE = 'data/digits_attendance.db'
 UPLOAD_FOLDER = 'static/uploads'
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif'}
+DATABASE_URL = os.environ.get('DATABASE_URL')
 
 # Ensure directories exist
 os.makedirs('data', exist_ok=True)
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
-# ===== DATABASE SETUP =====
+# ===== DATABASE SETUP (PostgreSQL) =====
+class _QmarkCursor:
+    """Thin cursor wrapper: translates SQLite-style '?' placeholders to psycopg2 '%s'.
+    RealDictRow supports row['col'] and dict(r); fetchone()[0] needs %s-free COUNT ignored,
+    so we also expose positional indexing by using DictCursor-like behavior via RealDict.
+    """
+    def __init__(self, raw_cursor):
+        self._cur = raw_cursor
+
+    def execute(self, sql, params=None):
+        sql = sql.replace('?', '%s')
+        return self._cur.execute(sql, params)
+
+    def executemany(self, sql, seq):
+        return self._cur.executemany(sql.replace('?', '%s'), seq)
+
+    def fetchone(self):  return self._cur.fetchone()
+    def fetchall(self):  return self._cur.fetchall()
+    def __iter__(self):  return iter(self._cur)
+    @property
+    def rowcount(self):  return self._cur.rowcount
+    def close(self):
+        try: self._cur.close()
+        except Exception: pass
+    def __getattr__(self, name):
+        return getattr(self._cur, name)
+
+class _QmarkConn:
+    """Connection wrapper exposing the same interface the app already uses."""
+    def __init__(self, raw_conn):
+        self._conn = raw_conn
+    def cursor(self):
+        return _QmarkCursor(self._conn.cursor(cursor_factory=psycopg2.extras.DictCursor))
+    def commit(self):      return self._conn.commit()
+    def rollback(self):    return self._conn.rollback()
+    def close(self):
+        try: self._conn.close()
+        except Exception: pass
+
 def get_db():
-    """Get database connection with timeout and row factory"""
-    # timeout 10s avoids "database is locked" under concurrent test/real traffic
-    conn = sqlite3.connect(DATABASE, timeout=10, check_same_thread=False, isolation_level=None)
-    conn.row_factory = sqlite3.Row
-    # WAL improves concurrency; synchronous NORMAL is safe for this app
-    try:
-        conn.execute("PRAGMA journal_mode=WAL;")
-        conn.execute("PRAGMA synchronous=NORMAL;")
-        conn.execute("PRAGMA foreign_keys=ON;")
-    except Exception:
-        pass
-    return conn
+    """Return a PostgreSQL connection (wrapped for '?' placeholders + dict rows)."""
+    if not DATABASE_URL:
+        raise RuntimeError(
+            "DATABASE_URL is not set. Set it to your Postgres connection string, e.g. "
+            "postgresql://user:pass@host:5432/dbname (see .env.example)."
+        )
+    if psycopg2 is None:
+        raise RuntimeError("psycopg2 is not installed. Run: pip install psycopg2-binary")
+    _url = DATABASE_URL
+    if 'sslmode' not in _url and _url.startswith(('postgres://', 'postgresql://')):
+        # Supabase/remote requires SSL; local (localhost/127.0.0.1) does not.
+        _host = _url.split('@')[-1].split('?')[0].split(':')[0] if '@' in _url else ''
+        if _host not in ('localhost', '127.0.0.1', '::1'):
+            _sep = '&' if '?' in _url else '?'
+            _url = f"{_url}{_sep}sslmode=require"
+    conn = psycopg2.connect(_url)
+    return _QmarkConn(conn)
+
+# SQLite '?' placeholders are translated by _QmarkCursor; booleans stay INTEGER 0/1
+# (SQLite stored booleans as ints too, so all `is_active = 1` queries are unchanged).
+def _q(sql):
+    return sql.replace('?', '%s')
 
 def init_db():
-    """Initialize database with all tables"""
+    """Initialize database with all tables (PostgreSQL)"""
     conn = get_db()
     cursor = conn.cursor()
     
     # ===== CREATE TABLES =====
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             student_id TEXT UNIQUE NOT NULL,
             last_name TEXT NOT NULL,
             first_name TEXT NOT NULL,
@@ -99,22 +160,22 @@ def init_db():
             contact TEXT,
             photo TEXT,
             password_hash TEXT NOT NULL,
-            is_verified BOOLEAN DEFAULT 0,
-            is_active BOOLEAN DEFAULT 1,
-            is_admin BOOLEAN DEFAULT 0,
-            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            is_verified INTEGER DEFAULT 0,
+            is_active INTEGER DEFAULT 1,
+            is_admin INTEGER DEFAULT 0,
+            created_at TEXT DEFAULT (CURRENT_TIMESTAMP::text),
             updated_at TEXT
         )
     ''')
     
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS officer_roles (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             user_id INTEGER NOT NULL,
             role TEXT NOT NULL,
             assigned_by INTEGER,
-            assigned_at TEXT DEFAULT CURRENT_TIMESTAMP,
-            is_active BOOLEAN DEFAULT 1,
+            assigned_at TEXT DEFAULT (CURRENT_TIMESTAMP::text),
+            is_active INTEGER DEFAULT 1,
             FOREIGN KEY (user_id) REFERENCES users(id),
             FOREIGN KEY (assigned_by) REFERENCES users(id),
             UNIQUE(user_id, role)
@@ -123,43 +184,39 @@ def init_db():
     
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS events (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             event_id TEXT UNIQUE NOT NULL,
             event_name TEXT NOT NULL,
             description TEXT,
             event_date TEXT NOT NULL,
             venue TEXT,
-            has_am_session BOOLEAN DEFAULT 1,
+            has_am_session INTEGER DEFAULT 1,
             am_timein_start TEXT,
             am_timein_cutoff TEXT,
             am_timeout_start TEXT,
             am_timeout_cutoff TEXT,
-            has_pm_session BOOLEAN DEFAULT 0,
+            has_pm_session INTEGER DEFAULT 0,
             pm_timein_start TEXT,
             pm_timein_cutoff TEXT,
             pm_timeout_start TEXT,
             pm_timeout_cutoff TEXT,
             created_by INTEGER,
             status TEXT DEFAULT 'upcoming',
-            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            created_at TEXT DEFAULT (CURRENT_TIMESTAMP::text),
             FOREIGN KEY (created_by) REFERENCES users(id)
         )
     ''')
-    # Migrate old DBs that were created before status column existed
+    # Migrate old DBs that were created before status/created_at columns existed
     try:
-        cursor.execute("PRAGMA table_info(events)")
-        cols = [r[1] for r in cursor.fetchall()]
-        if 'status' not in cols:
-            cursor.execute("ALTER TABLE events ADD COLUMN status TEXT DEFAULT 'upcoming'")
-            cursor.execute("UPDATE events SET status='upcoming' WHERE status IS NULL")
-        if 'created_at' not in cols:
-            cursor.execute("ALTER TABLE events ADD COLUMN created_at TEXT DEFAULT CURRENT_TIMESTAMP")
+        cursor.execute("ALTER TABLE events ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'upcoming'")
+        cursor.execute("UPDATE events SET status='upcoming' WHERE status IS NULL")
+        cursor.execute("ALTER TABLE events ADD COLUMN IF NOT EXISTS created_at TEXT DEFAULT (CURRENT_TIMESTAMP::text)")
     except Exception:
         pass
     
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS attendance (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             record_id TEXT UNIQUE NOT NULL,
             student_id TEXT NOT NULL,
             student_name TEXT NOT NULL,
@@ -169,8 +226,8 @@ def init_db():
             scan_time TEXT NOT NULL,
             scanned_by INTEGER,
             status TEXT DEFAULT 'Present',
-            is_verified BOOLEAN DEFAULT 0,
-            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            is_verified INTEGER DEFAULT 0,
+            created_at TEXT DEFAULT (CURRENT_TIMESTAMP::text),
             FOREIGN KEY (student_id) REFERENCES users(student_id),
             FOREIGN KEY (event_id) REFERENCES events(event_id),
             FOREIGN KEY (scanned_by) REFERENCES users(id)
@@ -179,7 +236,7 @@ def init_db():
     
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS attendance_summary (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             student_id TEXT NOT NULL,
             event_id TEXT NOT NULL,
             am_status TEXT,
@@ -189,7 +246,7 @@ def init_db():
             am_time_out TEXT,
             pm_time_in TEXT,
             pm_time_out TEXT,
-            updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT DEFAULT (CURRENT_TIMESTAMP::text),
             FOREIGN KEY (student_id) REFERENCES users(student_id),
             FOREIGN KEY (event_id) REFERENCES events(event_id),
             UNIQUE(student_id, event_id)
@@ -198,14 +255,14 @@ def init_db():
     
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS announcements (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             announcement_id TEXT UNIQUE NOT NULL,
             event_id TEXT NOT NULL,
             title TEXT NOT NULL,
             message TEXT,
             priority TEXT DEFAULT 'normal',
             created_by INTEGER,
-            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            created_at TEXT DEFAULT (CURRENT_TIMESTAMP::text),
             FOREIGN KEY (event_id) REFERENCES events(event_id),
             FOREIGN KEY (created_by) REFERENCES users(id)
         )
@@ -213,26 +270,26 @@ def init_db():
     
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS notifications (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             user_id INTEGER NOT NULL,
             type TEXT NOT NULL,
             title TEXT NOT NULL,
             message TEXT,
             link TEXT,
-            is_read BOOLEAN DEFAULT 0,
-            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            is_read INTEGER DEFAULT 0,
+            created_at TEXT DEFAULT (CURRENT_TIMESTAMP::text),
             FOREIGN KEY (user_id) REFERENCES users(id)
         )
     ''')
     
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS audit_logs (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             user_id INTEGER,
             action TEXT NOT NULL,
             details TEXT,
             ip_address TEXT,
-            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            created_at TEXT DEFAULT (CURRENT_TIMESTAMP::text),
             FOREIGN KEY (user_id) REFERENCES users(id)
         )
     ''')
@@ -240,7 +297,6 @@ def init_db():
     conn.commit()
     
     # ===== CREATE DEFAULT ADMIN =====
-    # Check if admin exists
     cursor.execute("SELECT COUNT(*) FROM users WHERE student_id = 'ADMIN001'")
     admin_exists = cursor.fetchone()[0]
     
@@ -254,7 +310,7 @@ def init_db():
             INSERT INTO users (
                 student_id, last_name, first_name, section, year_level, gender, 
                 password_hash, is_admin, is_verified, is_active
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         ''', ('ADMIN001', 'Admin', 'System', 'ADMIN', 'N/A', 'N/A', password_hash, 1, 1, 1))
         conn.commit()
         try:
@@ -406,13 +462,14 @@ def register():
         # Hash password (default: last name, but use provided password)
         password_hash = hash_password(password)
         
-        # Insert user
+        # Insert user (returning the new auto id — Postgres has no lastrowid)
         cursor.execute('''
             INSERT INTO users (
                 student_id, last_name, first_name, middle_initial,
                 section, year_level, gender, date_of_birth, email, contact,
                 photo, password_hash, is_verified
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            RETURNING id
         ''', (
             student_id, last_name, first_name, middle_initial,
             section, year_level, gender, date_of_birth, email, contact,
@@ -420,7 +477,7 @@ def register():
         ))
         
         conn.commit()
-        user_id = cursor.lastrowid
+        user_id = cursor.fetchone()[0]
         conn.close()
         
         # Log registration
@@ -549,7 +606,7 @@ def reset_password():
         # If user has both email and DOB, require at least one of them if attacker tries to bypass
         # For students who registered without email/DOB, last_name alone is sufficient (offline convenience)
 
-        cursor.execute("UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (hash_password(new_password), user['id']))
+        cursor.execute("UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP::text WHERE id = ?", (hash_password(new_password), user['id']))
         conn.commit()
         conn.close()
         log_action(user['id'], 'reset_password', f"Password reset for {student_id} via offline form")
@@ -596,7 +653,7 @@ def api_reset_password():
         if dob and user['date_of_birth'] and user['date_of_birth'] != dob:
             conn.close()
             return jsonify({'error': 'DOB mismatch'}), 403
-        cursor.execute("UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (hash_password(new_password), user['id']))
+        cursor.execute("UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP::text WHERE id = ?", (hash_password(new_password), user['id']))
         conn.commit()
         conn.close()
         log_action(user['id'], 'reset_password_api', f"API reset for {student_id}")
@@ -716,7 +773,7 @@ def settings():
             conn = get_db()
             cursor = conn.cursor()
             cursor.execute('''
-                UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP
+                UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP::text
                 WHERE id = ?
             ''', (hash_password(new_password), session['user_id']))
             conn.commit()
@@ -741,7 +798,7 @@ def settings():
             conn = get_db()
             cursor = conn.cursor()
             cursor.execute('''
-                UPDATE users SET email = ?, contact = ?, updated_at = CURRENT_TIMESTAMP
+                UPDATE users SET email = ?, contact = ?, updated_at = CURRENT_TIMESTAMP::text
                 WHERE id = ?
             ''', (email, contact, session['user_id']))
             conn.commit()
@@ -769,11 +826,11 @@ def admin_officers():
         SELECT 
             u.id, u.student_id, u.last_name, u.first_name, u.section, 
             u.year_level, u.is_admin, u.is_active,
-            GROUP_CONCAT(o.role) as roles
+            STRING_AGG(o.role, ',') as roles
         FROM users u
         LEFT JOIN officer_roles o ON u.id = o.user_id AND o.is_active = 1
         WHERE u.is_admin = 0
-        GROUP BY u.id
+        GROUP BY u.id, u.student_id, u.last_name, u.first_name, u.section, u.year_level, u.is_admin, u.is_active
         ORDER BY 
             CASE u.year_level
                 WHEN '1st Year' THEN 1
@@ -936,10 +993,10 @@ def api_get_users():
         SELECT 
             u.id, u.student_id, u.last_name, u.first_name, u.section, 
             u.year_level, u.is_admin, u.is_active, u.is_verified,
-            GROUP_CONCAT(o.role) as roles
+            STRING_AGG(o.role, ',') as roles
         FROM users u
         LEFT JOIN officer_roles o ON u.id = o.user_id AND o.is_active = 1
-        GROUP BY u.id
+        GROUP BY u.id, u.student_id, u.last_name, u.first_name, u.section, u.year_level, u.is_admin, u.is_active, u.is_verified
         ORDER BY 
             CASE u.year_level
                 WHEN '1st Year' THEN 1
@@ -979,7 +1036,7 @@ def officer_dashboard():
     today = datetime.now().strftime('%Y-%m-%d')
     cursor.execute('''
         SELECT COUNT(*) FROM attendance 
-        WHERE date(scan_time) = ?
+        WHERE scan_time::timestamp::date = %s::date
     ''', (today,))
     today_attendance = cursor.fetchone()[0]
     
@@ -1357,12 +1414,12 @@ def api_scan_qr():
             return jsonify({'error': 'Student not found'}), 404
         
         # Check if already scanned for this session
-        record_id = f"ATT-{datetime.now().strftime('%Y%m%d%H%M%S')}-{student_info['studentId']}"
+        record_id = f"ATT-{datetime.now().strftime('%Y%m%d%H%M%S')}-{student_info['studentId']}-{secrets.token_hex(2).upper()}"
         
         cursor.execute('''
             SELECT * FROM attendance 
             WHERE student_id = ? AND event_id = ? AND session_type = ?
-            AND date(scan_time) = date(?)
+            AND scan_time::timestamp::date = %s::timestamp::date
         ''', (student_info['studentId'], event_id, session_type, datetime.now().isoformat()))
         
         existing = cursor.fetchone()
@@ -1475,7 +1532,7 @@ def api_scan_qr_batch():
                 errors.append(f"student {info['studentId']} not found")
                 continue
             # dedup check
-            cursor.execute('''SELECT 1 FROM attendance WHERE student_id=? AND event_id=? AND session_type=? AND date(scan_time)=date(?)''',
+            cursor.execute('''SELECT 1 FROM attendance WHERE student_id=? AND event_id=? AND session_type=? AND scan_time::timestamp::date = %s::timestamp::date''',
                            (info['studentId'], event_id, session_type, datetime.now().isoformat()))
             if cursor.fetchone():
                 conn.close()
@@ -1509,6 +1566,40 @@ def api_scan_qr_batch():
         return jsonify({'success': True, 'synced': synced, 'failed': len(errors), 'errors': errors[:5]})
     except Exception as e:
         return jsonify({'error': str(e)}), 500
+
+@app.route('/api/scan-history')
+@login_required
+def api_scan_history():
+    """History panel feed — recent scan/attendance records (officers/admins see all; students see their own)."""
+    event_id = request.args.get('event_id')
+    try:
+        limit = int(request.args.get('limit', 100))
+    except (TypeError, ValueError):
+        limit = 100
+    limit = max(1, min(limit, 500))
+    conn = get_db()
+    cursor = conn.cursor()
+    q = '''
+        SELECT a.id, a.student_id, a.student_name, a.section, a.event_id,
+               a.session_type, a.scan_time, a.status, a.scanned_by,
+               e.event_name
+        FROM attendance a
+        LEFT JOIN events e ON e.event_id = a.event_id
+        WHERE 1=1
+    '''
+    params = []
+    if not session.get('is_officer') and not session.get('is_admin'):
+        q += ' AND a.student_id = ?'
+        params.append(session['student_id'])
+    if event_id:
+        q += ' AND a.event_id = ?'
+        params.append(event_id)
+    q += ' ORDER BY a.scan_time DESC, a.id DESC LIMIT ?'
+    params.append(limit)
+    cursor.execute(q, params)
+    rows = [dict(r) for r in cursor.fetchall()]
+    conn.close()
+    return jsonify({'records': rows})
 
 # ===== ANNOUNCEMENTS & NOTIFICATIONS =====
 @app.route('/api/announcements', methods=['GET','POST'])
@@ -1603,7 +1694,7 @@ def report_excel():
     if not session.get('is_officer') and not session.get('is_admin'):
         q += " AND student_id=?"
         params.append(session['student_id'])
-    q += " ORDER BY student_name COLLATE NOCASE"
+    q += " ORDER BY LOWER(student_name)"
     cursor.execute(q, params)
     rows = cursor.fetchall()
     conn.close()
@@ -1861,7 +1952,7 @@ def sync_google_sheet():
         if event_id:
             q += " WHERE event_id=?"
             params.append(event_id)
-        q += " ORDER BY student_name COLLATE NOCASE"
+        q += " ORDER BY LOWER(student_name)"
         cursor.execute(q, params)
         rows = cursor.fetchall()
         conn.close()
@@ -1924,13 +2015,13 @@ def api_analytics_data():
                              SUM(CASE WHEN a.status='Present' THEN 1 ELSE 0 END) as present,
                              SUM(CASE WHEN a.status='Late' THEN 1 ELSE 0 END) as late
                       FROM events e LEFT JOIN attendance a ON a.event_id=e.event_id
-                      GROUP BY e.event_id ORDER BY e.event_date ASC''')
+                      GROUP BY e.event_id, e.event_name, e.event_date ORDER BY e.event_date ASC''')
     events = [dict(r) for r in cursor.fetchall()]
     # Section breakdown
     cursor.execute('''SELECT section, COUNT(*) as cnt, SUM(CASE WHEN status='Present' THEN 1 ELSE 0 END) as present FROM attendance GROUP BY section ORDER BY cnt DESC LIMIT 10''')
     sections = [dict(r) for r in cursor.fetchall()]
     # Daily scans last 14 days
-    cursor.execute('''SELECT date(scan_time) as d, COUNT(*) as cnt FROM attendance WHERE date(scan_time) >= date('now','-14 days') GROUP BY d ORDER BY d ASC''')
+    cursor.execute('''SELECT to_char(scan_time::timestamp::date, 'YYYY-MM-DD') as d, COUNT(*) as cnt FROM attendance WHERE scan_time::timestamp::date >= (CURRENT_DATE - INTERVAL '14 days') GROUP BY d ORDER BY d ASC''')
     daily = [dict(r) for r in cursor.fetchall()]
     # Student personal vs overall if not admin/officer
     personal = None
@@ -2059,7 +2150,7 @@ def update_attendance_summary(cursor, student_id, event_id):
             am_time_out = excluded.am_time_out,
             pm_time_in = excluded.pm_time_in,
             pm_time_out = excluded.pm_time_out,
-            updated_at = CURRENT_TIMESTAMP
+updated_at = CURRENT_TIMESTAMP::text
     ''', (
         student_id, event_id, am_status, pm_status, overall,
         am_time_in, am_time_out, pm_time_in, pm_time_out

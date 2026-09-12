@@ -526,8 +526,11 @@ def changes_stream():
 
     def stream():
         yield 'retry: 3000\n\n'
+        stream_started = time.monotonic()
         try:
             while True:
+                if time.monotonic() - stream_started >= 50:
+                    return
                 try:
                     payload = subscriber.get(timeout=20)
                     yield f'event: change\ndata: {json.dumps(payload)}\n\n'

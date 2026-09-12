@@ -64,7 +64,7 @@
 {% block extra_js %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
-  let dailyChart, eventsChart, sectionChart;
+  var dailyChart, eventsChart, sectionChart;
   async function loadAnalytics(){
     const res = await fetch('/api/analytics/data', {credentials:'same-origin'});
     const j = await res.json();
@@ -133,6 +133,6 @@
     a.download = 'DIGITS_' + id + '.png';
     a.click();
   }
-  document.addEventListener('DOMContentLoaded', loadAnalytics);
+  runWhenReady(loadAnalytics);
 </script>
 {% endblock %}

@@ -335,7 +335,7 @@
 
 {% block extra_js %}
 <script>
-  document.addEventListener('DOMContentLoaded', function () {
+  runWhenReady(function () {
     const dismissBtn = document.getElementById('dismissEventNotifs');
     const banner = document.getElementById('eventNotifBanner');
     if (dismissBtn && banner) {
@@ -373,7 +373,7 @@
     }
     modal.classList.remove('open'); modal.style.display='none'; modal.setAttribute('aria-hidden','true'); document.body.style.overflow='';
   }
-  document.addEventListener('DOMContentLoaded', function(){
+  runWhenReady(function(){
     const modal = document.getElementById('eventsPopup');
     if(!modal) return;
     // Per-event check: show only if at least one upcoming event hasn't been seen
@@ -406,9 +406,12 @@
     }
   })();
 
-  // Poll for new events — any date/time shows immediately without refresh
+  // Poll for new events — any date/time shows immediately without refresh.
+  // Guarded so fragment re-execution doesn't start a second interval.
   (function(){
-    let lastIds = Array.from(document.querySelectorAll('#eventsList [data-event-id]')).map(el=>el.getAttribute('data-event-id'));
+    if(window.__dashPollStarted) return;
+    window.__dashPollStarted = true;
+    var lastIds = Array.from(document.querySelectorAll('#eventsList [data-event-id]')).map(el=>el.getAttribute('data-event-id'));
     // also include popup ids if list empty
     if(!lastIds.length){
       try{
@@ -482,8 +485,16 @@
       }catch(e){}
     }
     // poll every 15s, and also when tab becomes visible
-    setInterval(poll, 15000);
-    document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) poll(); });
+    window.__dashPollTimer = setInterval(poll, 15000);
+    window.__dashPollOnVis = function(){ if(!document.hidden) poll(); };
+    document.addEventListener('visibilitychange', window.__dashPollOnVis);
   })();
+
+  // Stop polling when a fragment swap navigates away from this page.
+  window.__pageCleanup = function(){
+    if(window.__dashPollTimer) clearInterval(window.__dashPollTimer);
+    if(window.__dashPollOnVis) document.removeEventListener('visibilitychange', window.__dashPollOnVis);
+    window.__dashPollStarted = false; // allow restart when dashboard is revisited
+  };
 </script>
 {% endblock %}

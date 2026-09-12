@@ -136,8 +136,8 @@
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://unpkg.com/html5-qrcode"></script>
 <script>
-  let html5QrCode = null;
-  let isScanning = false;
+  var html5QrCode = null;
+  var isScanning = false;
 
   function connBadge(){
     const dot = document.getElementById('connDot');
@@ -150,9 +150,18 @@
     dot.style.borderColor = online ? '#c3e6cb' : '#ffe69c';
     dot.style.borderWidth='1px'; dot.style.borderStyle='solid';
   }
-  window.addEventListener('online', connBadge);
-  window.addEventListener('offline', connBadge);
-  document.addEventListener('DOMContentLoaded', connBadge);
+// Bind these once per document (fragment re-execution skips the re-add).
+  if(!window.__scanBound){
+    window.__scanBound = true;
+    window.addEventListener('online', connBadge);
+    window.addEventListener('offline', connBadge);
+    window.addEventListener('beforeunload', ()=>{ try{ stopScanner(); }catch(e){} });
+  }
+  // Stop camera when a fragment swap navigates away from this page.
+  window.__pageCleanup = function(){
+    try{ stopScanner(); }catch(e){}
+  };
+  runWhenReady(connBadge);
 
   async function updateQueueBadge(){
     if(!window.DigitsOffline) return;
@@ -196,7 +205,7 @@
     if(filtered.length>120) list.innerHTML += `<div class="small muted" style="padding:8px; text-align:center;">…and ${filtered.length-120} more</div>`;
   }
 
-  document.addEventListener('DOMContentLoaded', function(){
+  runWhenReady(function(){
     const select = document.getElementById('eventSelect');
     if(select && select.options.length <= 1){
       document.getElementById('scanResult').textContent = '⚠️ No active events. Ask an officer to create one.';
@@ -204,9 +213,13 @@
     }
     updateQueueBadge();
     loadScanHistory();
-    select?.addEventListener('change', ()=> { updateQueueBadge(); loadScanHistory(); });
-    // auto refresh badge & history when coming online
-    window.addEventListener('online', ()=> { updateQueueBadge(); loadScanHistory(); });
+    window.__scanOnSelectChange = ()=> { updateQueueBadge(); loadScanHistory(); };
+    select?.addEventListener('change', window.__scanOnSelectChange);
+    // auto refresh badge & history when coming online (bound once in __scanBound)
+    if(!window.__scanOnlineRefresh){
+      window.__scanOnlineRefresh = ()=> { updateQueueBadge(); loadScanHistory(); };
+      window.addEventListener('online', window.__scanOnlineRefresh);
+    }
   });
 
   async function exportOfflineExcel(){
@@ -271,7 +284,7 @@
     }
   }
 
-  const SESSION_LABELS = { am_in:'AM Time-In', am_out:'AM Time-Out', pm_in:'PM Time-In', pm_out:'PM Time-Out' };
+  var SESSION_LABELS = { am_in:'AM Time-In', am_out:'AM Time-Out', pm_in:'PM Time-In', pm_out:'PM Time-Out' };
   function renderScanHistory(records){
     const list = document.getElementById('scanList');
     if(!list) return;
@@ -440,7 +453,5 @@
     await handleQRScan(qrData, eventId, sessionType);
     document.getElementById('manualStudentId').value='';
   }
-
-  window.addEventListener('beforeunload', ()=>{ try{ stopScanner(); }catch(e){} });
 </script>
 {% endblock %}

@@ -7,6 +7,7 @@ const STATIC_ASSETS = [
   '/static/css/style.css',
   '/static/js/script.js',
   '/static/js/offline-db.js',
+  '/static/js/fragment-nav.js',
   '/static/manifest.json',
   '/static/digits_logo.PNG',
   '/offline'

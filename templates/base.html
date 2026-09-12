@@ -68,7 +68,7 @@
     </nav>
 
     <!-- Main Content -->
-    <main id="main" class="main-content">{% block content %}{% endblock %}</main>
+    <main id="main" class="main-content" aria-busy="false">{% block content %}{% endblock %}</main>
 
     <!-- Footer -->
     <footer class="footer">
@@ -81,6 +81,7 @@
     <div id="offlineBanner" style="display:none; position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:#2d1b2b; color:#ffd700; padding:10px 16px; border-radius:999px; font-size:13px; font-weight:700; box-shadow:0 8px 24px rgba(0,0,0,.24); z-index:999; border:1px solid rgba(255,215,0,.22);">📴 Offline — scans will be queued locally</div>
     <script src="{{ url_for('static', filename='js/script.js') }}"></script>
     <script src="{{ url_for('static', filename='js/offline-db.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/fragment-nav.js') }}"></script>
     <script>
       // Register SW (maroon & gold shell)
       if('serviceWorker' in navigator){
@@ -105,6 +106,6 @@
         }
       })();
     </script>
-    {% block extra_js %}{% endblock %}
+    <div id="page-scripts">{% block extra_js %}{% endblock %}</div>
   </body>
 </html>

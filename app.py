@@ -328,6 +328,11 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_report_exports_created
         ON report_exports (generated_by, created_at DESC)
     ''')
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_events_created_at ON events (created_at DESC)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_attendance_student_created ON attendance (student_id, created_at DESC)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_attendance_event_scan ON attendance (event_id, scan_time DESC)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_notifications_user_unread ON notifications (user_id, is_read, type, created_at DESC)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_officer_roles_user_active ON officer_roles (user_id, is_active)")
     
     conn.commit()
     
@@ -382,7 +387,7 @@ def refresh_session_user():
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute(
-        "SELECT id, student_id, first_name, last_name, section, is_admin, is_active FROM users WHERE id = ?",
+        "SELECT id, student_id, first_name, last_name, section, year_level, photo, is_verified, is_admin, is_active FROM users WHERE id = ?",
         (session['user_id'],)
     )
     user = cursor.fetchone()
@@ -761,9 +766,8 @@ def dashboard():
     conn = get_db()
     cursor = conn.cursor()
     
-    # Get user info
-    cursor.execute("SELECT * FROM users WHERE id = ?", (session['user_id'],))
-    user = cursor.fetchone()
+    # login_required already refreshed this user's profile and roles.
+    user = getattr(g, 'session_user', None)
     
     # Get upcoming events — SIMPLE: show ALL events, newest first, no filter — guarantees any created shows immediately
     cursor.execute('''

@@ -1,4 +1,4 @@
-from flask import Flask, request, jsonify, render_template, session, redirect, url_for, flash, send_file, make_response, g
+from flask import Flask, request, jsonify, render_template, session, redirect, url_for, flash, send_file, make_response, g, Response
 import qrcode
 import os
 import json
@@ -10,6 +10,10 @@ from datetime import datetime, timedelta
 from functools import wraps
 import re
 import csv
+import queue
+import threading
+import time
+import select
 
 # Load .env for local dev (Render/Supabase inject real env vars in production)
 try:
@@ -75,6 +79,9 @@ UPLOAD_FOLDER = 'static/uploads'
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif'}
 DATABASE_URL = os.environ.get('DATABASE_URL')
 _db_pool = None
+_change_subscribers = set()
+_change_subscribers_lock = threading.Lock()
+_change_listener_started = False
 
 # Ensure directories exist
 os.makedirs('data', exist_ok=True)
@@ -333,6 +340,33 @@ def init_db():
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_attendance_event_scan ON attendance (event_id, scan_time DESC)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_notifications_user_unread ON notifications (user_id, is_read, type, created_at DESC)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_officer_roles_user_active ON officer_roles (user_id, is_active)")
+    cursor.execute('''
+        CREATE OR REPLACE FUNCTION digits_notify_change() RETURNS trigger AS $$
+        BEGIN
+            PERFORM pg_notify(
+                'digits_changes',
+                json_build_object(
+                    'kind', TG_TABLE_NAME,
+                    'operation', TG_OP,
+                    'id', COALESCE(NEW.id, OLD.id)
+                )::text
+            );
+            RETURN COALESCE(NEW, OLD);
+        END;
+        $$ LANGUAGE plpgsql;
+    ''')
+    cursor.execute('''
+        DROP TRIGGER IF EXISTS digits_events_change ON events;
+        CREATE TRIGGER digits_events_change
+        AFTER INSERT OR UPDATE OR DELETE ON events
+        FOR EACH ROW EXECUTE FUNCTION digits_notify_change();
+    ''')
+    cursor.execute('''
+        DROP TRIGGER IF EXISTS digits_officer_roles_change ON officer_roles;
+        CREATE TRIGGER digits_officer_roles_change
+        AFTER INSERT OR UPDATE OR DELETE ON officer_roles
+        FOR EACH ROW EXECUTE FUNCTION digits_notify_change();
+    ''')
     
     conn.commit()
     
@@ -435,6 +469,79 @@ def admin_required(f):
 
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
+def _broadcast_change(payload):
+    with _change_subscribers_lock:
+        subscribers = list(_change_subscribers)
+    for subscriber in subscribers:
+        try:
+            subscriber.put_nowait(payload)
+        except queue.Full:
+            pass
+
+def _change_listener():
+    """Listen for PostgreSQL changes and fan them out to connected browsers."""
+    global _change_listener_started
+    while True:
+        conn = None
+        try:
+            listener_url = DATABASE_URL
+            if 'sslmode' not in listener_url and listener_url.startswith(('postgres://', 'postgresql://')):
+                host = listener_url.split('@')[-1].split('?')[0].split(':')[0] if '@' in listener_url else ''
+                if host not in ('localhost', '127.0.0.1', '::1'):
+                    separator = '&' if '?' in listener_url else '?'
+                    listener_url = f'{listener_url}{separator}sslmode=require'
+            conn = psycopg2.connect(listener_url)
+            conn.set_isolation_level(psycopg2.extensions.ISOLATION_LEVEL_AUTOCOMMIT)
+            cursor = conn.cursor()
+            cursor.execute('LISTEN digits_changes')
+            while True:
+                if select.select([conn], [], [], 20)[0]:
+                    conn.poll()
+                    while conn.notifies:
+                        notification = conn.notifies.pop(0)
+                        _broadcast_change(json.loads(notification.payload))
+        except Exception:
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+            time.sleep(3)
+
+def _start_change_listener():
+    global _change_listener_started
+    if not _change_listener_started:
+        _change_listener_started = True
+        threading.Thread(target=_change_listener, name='digits-change-listener', daemon=True).start()
+
+@app.route('/api/changes')
+@login_required
+def changes_stream():
+    """Stream database change signals to the authenticated browser."""
+    subscriber = queue.Queue(maxsize=20)
+    with _change_subscribers_lock:
+        _change_subscribers.add(subscriber)
+    _start_change_listener()
+
+    def stream():
+        yield 'retry: 3000\n\n'
+        try:
+            while True:
+                try:
+                    payload = subscriber.get(timeout=20)
+                    yield f'event: change\ndata: {json.dumps(payload)}\n\n'
+                except queue.Empty:
+                    yield ': heartbeat\n\n'
+        finally:
+            with _change_subscribers_lock:
+                _change_subscribers.discard(subscriber)
+
+    return Response(
+        stream(),
+        mimetype='text/event-stream',
+        headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'}
+    )
 
 @app.route('/api/session-status')
 @login_required

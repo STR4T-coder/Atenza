@@ -486,9 +486,9 @@
         lastIds = newIds;
       }catch(e){}
     }
-    // poll every 15s, and also when tab becomes visible
-    setInterval(poll, 15000);
-    document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) poll(); });
+    window.addEventListener('digits-data-change', function(event){
+      if(event.detail && event.detail.kind === 'events') poll();
+    });
   })();
 </script>
 {% endblock %}

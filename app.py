@@ -1,4 +1,4 @@
-from flask import Flask, request, jsonify, render_template, session, redirect, url_for, flash, send_file, make_response
+from flask import Flask, request, jsonify, render_template, session, redirect, url_for, flash, send_file, make_response, g
 import qrcode
 import os
 import json
@@ -22,6 +22,7 @@ except ImportError:
 try:
     import psycopg2
     import psycopg2.extras
+    import psycopg2.pool
 except ImportError:
     psycopg2 = None
 
@@ -71,6 +72,7 @@ def _no_cache_dashboard(response):
 UPLOAD_FOLDER = 'static/uploads'
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif'}
 DATABASE_URL = os.environ.get('DATABASE_URL')
+_db_pool = None
 
 # Ensure directories exist
 os.makedirs('data', exist_ok=True)
@@ -112,7 +114,12 @@ class _QmarkConn:
     def commit(self):      return self._conn.commit()
     def rollback(self):    return self._conn.rollback()
     def close(self):
-        try: self._conn.close()
+        try:
+            if _db_pool is not None:
+                self._conn.rollback()
+                _db_pool.putconn(self._conn)
+            else:
+                self._conn.close()
         except Exception: pass
 
 def get_db():
@@ -131,8 +138,10 @@ def get_db():
         if _host not in ('localhost', '127.0.0.1', '::1'):
             _sep = '&' if '?' in _url else '?'
             _url = f"{_url}{_sep}sslmode=require"
-    conn = psycopg2.connect(_url)
-    return _QmarkConn(conn)
+    global _db_pool
+    if _db_pool is None:
+        _db_pool = psycopg2.pool.ThreadedConnectionPool(1, 5, dsn=_url)
+    return _QmarkConn(_db_pool.getconn())
 
 # SQLite '?' placeholders are translated by _QmarkCursor; booleans stay INTEGER 0/1
 # (SQLite stored booleans as ints too, so all `is_active = 1` queries are unchanged).
@@ -365,6 +374,8 @@ def refresh_session_user():
     """Refresh account and role state so permission changes take effect promptly."""
     if 'user_id' not in session:
         return None
+    if getattr(g, 'session_user_refreshed', False):
+        return getattr(g, 'session_user', None)
 
     conn = get_db()
     cursor = conn.cursor()
@@ -388,6 +399,8 @@ def refresh_session_user():
     else:
         session.clear()
     conn.close()
+    g.session_user_refreshed = True
+    g.session_user = user
     return user
 
 def login_required(f):

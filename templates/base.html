@@ -78,7 +78,7 @@
           <a href="{{ url_for('generate_qr_page') }}" class="nav-link"
             >🎫 QR Code</a
           >
-          {% if session.is_officer %}
+          {% if session.is_officer or session.is_admin %}
           <a href="{{ url_for('scan_qr_page') }}" class="nav-link">📷 Scan</a>
           <a href="{{ url_for('officer_dashboard') }}" class="nav-link"
             >👔 Officer</a
@@ -88,12 +88,14 @@
           <a href="{{ url_for('announcements_page') }}" class="nav-link"
             >📢 Announce</a
           >
+          {% if session.is_officer or session.is_admin %}
           <a href="{{ url_for('analytics_page') }}" class="nav-link"
             >📈 Analytics</a
           >
           <a href="{{ url_for('archive_page') }}" class="nav-link"
             >🗄️ Archive</a
           >
+          {% endif %}
           <a href="{{ url_for('settings') }}" class="nav-link">Settings</a>
           {% if session.is_admin %}
           <a

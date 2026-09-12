@@ -1692,12 +1692,14 @@ def api_scan_qr_batch():
         if not isinstance(scans, list) or not scans:
             return jsonify({'error': 'scans[] required'}), 400
         synced = 0
+        synced_indexes = []
         errors = []
         # Reuse api_scan_qr logic inline to avoid session overhead: we call helper
-        for item in scans:
+        for scan_index, item in enumerate(scans):
             qr_data = item.get('qr_data')
             event_id = item.get('event_id')
             session_type = item.get('session_type', 'am_in')
+            scan_time = item.get('scan_time')
             if not qr_data or not event_id:
                 errors.append('missing qr_data/event_id')
                 continue
@@ -1713,7 +1715,7 @@ def api_scan_qr_batch():
             cursor = conn.cursor()
             try:
                 user, event, attendance_date, status = _load_scan_context(
-                    cursor, info.get('studentId'), event_id, session_type
+                    cursor, info.get('studentId'), event_id, session_type, scan_time
                 )
             except (LookupError, ValueError) as error:
                 conn.close()
@@ -1737,18 +1739,19 @@ def api_scan_qr_batch():
                 ''', (
                     record_id, user['student_id'],
                     f"{user['first_name']} {user['last_name']}", user['section'],
-                    event_id, session_type, datetime.now().isoformat(),
+                    event_id, session_type, scan_time or datetime.now().isoformat(),
                     attendance_date, session['user_id'], status
                 ))
                 update_attendance_summary(cursor, user['student_id'], event_id)
                 conn.commit()
                 synced += 1
+                synced_indexes.append(scan_index)
             except Exception as error:
                 conn.rollback()
                 errors.append(f"{user['student_id']}: {error}")
             finally:
                 conn.close()
-        return jsonify({'success': True, 'synced': synced, 'failed': len(errors), 'errors': errors[:5]})
+        return jsonify({'success': True, 'synced': synced, 'failed': len(errors), 'synced_indexes': synced_indexes, 'errors': errors[:5]})
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
@@ -1873,7 +1876,7 @@ SCAN_WINDOWS = {
     'pm_out': ('has_pm_session', 'pm_timeout_start', 'pm_timeout_cutoff'),
 }
 
-def _load_scan_context(cursor, student_id, event_id, session_type):
+def _load_scan_context(cursor, student_id, event_id, session_type, scan_time=None):
     """Load authoritative attendance data and validate the scan context."""
     if session_type not in SCAN_WINDOWS:
         raise ValueError('Invalid session type')
@@ -1890,7 +1893,11 @@ def _load_scan_context(cursor, student_id, event_id, session_type):
     if event['status'] in ('cancelled', 'completed'):
         raise ValueError('Attendance is closed for this event')
 
-    attendance_date = datetime.now().date().isoformat()
+    try:
+        scanned_at = datetime.fromisoformat(scan_time) if scan_time else datetime.now()
+    except (TypeError, ValueError):
+        raise ValueError('Invalid scan timestamp')
+    attendance_date = scanned_at.date().isoformat()
     if event['event_date'] != attendance_date:
         raise ValueError('Attendance can only be recorded on the event date')
 
@@ -1898,7 +1905,7 @@ def _load_scan_context(cursor, student_id, event_id, session_type):
     if not event[enabled_field]:
         raise ValueError(f'{session_type} is not enabled for this event')
 
-    current_time = datetime.now().strftime('%H:%M')
+    current_time = scanned_at.strftime('%H:%M')
     start_time = event[start_field]
     cutoff_time = event[cutoff_field]
     if start_time and current_time < start_time:

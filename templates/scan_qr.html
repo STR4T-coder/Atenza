@@ -141,6 +141,7 @@
   let html5QrCode = null;
   let isScanning = false;
   let syncInProgress = false;
+  const SYNC_INTERVAL_MS = 10 * 60 * 1000;
 
   function connBadge(){
     const dot = document.getElementById('connDot');
@@ -216,8 +217,9 @@
     select?.addEventListener('change', ()=> { updateQueueBadge(); loadScanHistory(); });
     // auto refresh badge & history when coming online
     window.addEventListener('online', ()=> { updateQueueBadge(); loadScanHistory(); });
-      window.addEventListener('online', ()=> { syncOfflineQueue(); });
+    window.addEventListener('online', ()=> { syncOfflineQueue(); });
       document.addEventListener('visibilitychange', ()=> { if(!document.hidden) syncOfflineQueue(); });
+    setInterval(()=> { if(navigator.onLine) syncOfflineQueue(); }, SYNC_INTERVAL_MS);
   });
 
   async function exportOfflineExcel(){
@@ -394,30 +396,10 @@
       return;
     }
 
-    try{
-      const response = await fetch('/api/scan-qr', {method:'POST', headers:{'Content-Type':'application/json'}, credentials: 'same-origin', body: JSON.stringify(payload)});
-      const result = await response.json();
-      if(result.success){
-        showScanResult(result.message, 'success');
-        loadScanHistory();
-      }else if(result.already_scanned){
-        showScanResult(result.error||'Already scanned', 'error');
-      }else{
-        // if server says error but we are online, fallback to queue? No, show error
-        showScanResult(result.error||'Error recording attendance', 'error');
-        // Optional: queue if server unreachable?
-        if(response.status>=500){
-          await DigitsOffline.addScan(meta);
-          await updateQueueBadge();
-        }
-      }
-    }catch(e){
-      // network failure -> queue
-      await DigitsOffline.addScan(meta);
-      showScanResult(`📦 Queued offline (network): ${qrData.name}`, 'queued');
-      addScanToList(qrData.name, qrData.section, sessionType, 'Queued');
-      await updateQueueBadge();
-    }
+    await DigitsOffline.addScan(meta);
+    showScanResult(`📦 Queued for sync: ${qrData.name} (${sessionType})`, 'queued');
+    addScanToList(qrData.name, qrData.section, sessionType, 'Pending');
+    await updateQueueBadge();
     setTimeout(()=>stopScanner(), 2200);
   }
 

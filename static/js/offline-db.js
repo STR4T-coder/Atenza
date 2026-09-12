@@ -128,19 +128,19 @@
     // Try batch first
     if(batchedEndpoint){
       try{
-        const payload = all.map(r=>({qr_data:r.qr_data, event_id:r.event_id, session_type:r.session_type}));
+        const payload = all.map(r=>({qr_data:r.qr_data, event_id:r.event_id, session_type:r.session_type, scan_time:r.scan_time}));
         const res = await fetch('/api/scan-qr/batch', {method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin', body: JSON.stringify({scans: payload})});
         const j = await res.json();
-        if(j.success || j.synced){
-          const n = j.synced||payload.length;
-          await clearAll();
-          return {synced:n, failed:0, batch:true};
+        if(j.success){
+          const indexes = Array.isArray(j.synced_indexes) ? j.synced_indexes : [];
+          if(indexes.length) await removeIds(indexes.map(index=>all[index].id));
+          return {synced:indexes.length, failed:j.failed||0, batch:true};
         }
       }catch(e){ /* fallback to sequential */ }
     }
     for(const r of all){
       try{
-        const res = await fetch('/api/scan-qr', {method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin', body: JSON.stringify({qr_data:r.qr_data, event_id:r.event_id, session_type:r.session_type})});
+        const res = await fetch('/api/scan-qr', {method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin', body: JSON.stringify({qr_data:r.qr_data, event_id:r.event_id, session_type:r.session_type, scan_time:r.scan_time})});
         const j = await res.json();
         if(j.success){ syncedIds.push(r.id); }
         else { failed++; }

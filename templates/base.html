@@ -152,25 +152,6 @@
           }
         }
         setInterval(syncRoleState, 300000);
-        document.addEventListener('visibilitychange', function(){
-          if(!document.hidden) syncRoleState();
-        });
-      })();
-      {% endif %}
-      {% if session.user_id %}
-      (function(){
-        if(!window.EventSource) return;
-        const changes = new EventSource('/api/changes');
-        changes.addEventListener('change', function(event){
-          try {
-            const change = JSON.parse(event.data);
-            window.dispatchEvent(new CustomEvent('digits-data-change', {detail: change}));
-            if(change.kind === 'officer_roles') window.location.reload();
-            if(change.kind === 'events' && ['/dashboard', '/officer/dashboard', '/scan-qr', '/announcements'].includes(window.location.pathname)) {
-              window.location.reload();
-            }
-          } catch(e) {}
-        });
       })();
       {% endif %}
       // Register SW (maroon & gold shell)

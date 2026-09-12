@@ -1,29 +1,18 @@
-# Environment / secrets — NEVER commit these
-.env
-*.env
-!*.env.example
-.env.*
-!.env.example
-
-# Local SQLite contents (Postgres is the real DB now)
-data/digits_attendance.db
-data/.secret_key
-data/*.db
-
-# Python
 __pycache__/
-*.py[cod]
+*.pyc
 venv/
 .venv/
-*.egg-info/
-
-# Logs / temp
+.env
+.env.*
+!.env.example
+.agents/
+.claude/
+skills-lock.json
+data/.secret_key
+static/uploads/*
+!static/uploads/.gitkeep
 *.log
-*.pid
-
-# supabase
-.agent/
-d41d8cd9.env
-
-# AI models
-AGENTS.md
+.DS_Store
+qr_codes/
+*.pyo
+*.pyd

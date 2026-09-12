@@ -4,6 +4,22 @@ A complete, offline-capable QR Code Attendance Management System for organizatio
 ==============================================================================
 📋 Table of Contents
 
+Render + Supabase Deployment
+
+1. Push this repository to GitHub. Keep `.env` out of the repository.
+2. In Render, create a new Blueprint and select this repository. Render reads `render.yaml`.
+3. When prompted for `DATABASE_URL`, paste the Supabase pooler PostgreSQL URI with `sslmode=require`.
+4. Keep the generated `SECRET_KEY` value private and deploy the service.
+5. Open the Render URL after the deploy finishes. The app creates its PostgreSQL tables on startup.
+
+Required Render environment variable:
+
+	DATABASE_URL=postgresql://USER:PASSWORD@POOLER_HOST:5432/postgres?sslmode=require
+
+Do not commit `.env`, database passwords, or Supabase service-role keys.
+
+==============================================================================
+==============================================================================
 System Overview
 Features
 User Ro

@@ -266,6 +266,23 @@
       Excel: <strong>Date, Timestamp, Name, Section</strong> +
       Event/Session/Status — surname A-Z.
     </p>
+    <div id="savedReports" style="margin-top:14px; overflow-x:auto;">
+      <table class="data-table" style="width:100%; min-width:520px;">
+        <thead><tr><th>Saved report</th><th>Event</th><th>Created</th><th></th></tr></thead>
+        <tbody>
+          {% for report in saved_reports %}
+          <tr>
+            <td>{{ report.filename }}</td>
+            <td>{{ report.event_id or 'All events' }}</td>
+            <td>{{ report.created_at }}</td>
+            <td><a class="btn btn-sm btn-ghost" href="{{ url_for('download_saved_report', export_id=report.id) }}">Download</a></td>
+          </tr>
+          {% else %}
+          <tr><td colspan="4" class="small muted">No saved reports yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </section>
 
   <!-- Access -->

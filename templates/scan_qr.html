@@ -9,11 +9,13 @@
   <div id="offlineToolbar" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:10px 12px; margin-bottom:12px; box-shadow:var(--shadow-sm);">
     <span style="font-weight:700; color:var(--maroon); font-size:13px;">📴 Offline Queue</span>
     <span id="queueCount" class="badge badge-muted">0 queued</span>
+    <span id="syncStatus" class="small muted" role="status" aria-live="polite">Checking sync status…</span>
     <span id="queueEventLabel" class="small muted" style="margin-left:4px;"></span>
     <div style="flex:1;"></div>
     <button class="btn btn-sm btn-ghost" onclick="exportOfflineExcel()" title="Export queued scans to Excel (Date, Timestamp, Name, Section sorted A-Z by surname)">📊 Export Excel</button>
     <button class="btn btn-sm btn-primary" onclick="syncOfflineQueue()" title="Push queued scans to server when back online">🔄 Sync Now</button>
     <button class="btn btn-sm btn-ghost" onclick="syncToSheets()" title="Sync to Google Sheets (needs GOOGLE_SHEET_ID env)">☁️ Sheets Sync</button>
+    <a class="btn btn-sm btn-ghost" href="{{ url_for('officer_dashboard') }}#savedReports" title="Download reports saved in Supabase">⬇ Saved Reports</a>
     <button class="btn btn-sm btn-ghost" onclick="clearOfflineQueue()" title="Clear local queue">🗑 Clear</button>
   </div>
 
@@ -168,6 +170,9 @@
     const n = await DigitsOffline.count();
     const badge = document.getElementById('queueCount');
     if(badge) badge.textContent = n + ' queued';
+    const status = document.getElementById('syncStatus');
+    if(status && n === 0) status.textContent = navigator.onLine ? 'All scans synced' : 'Offline — no pending scans';
+    if(status && n > 0) status.textContent = navigator.onLine ? n + ' scan(s) pending sync' : n + ' scan(s) saved offline';
     const ev = document.getElementById('eventSelect')?.value || '';
     const label = document.getElementById('queueEventLabel');
     if(label) label.textContent = ev ? 'for ' + ev : '';
@@ -211,8 +216,17 @@
       document.getElementById('scanResult').textContent = '⚠️ No active events. Ask an officer to create one.';
       document.getElementById('scanResult').className = 'scan-result info';
     }
-    updateQueueBadge();
+    DigitsOffline.count().then(function(count){
+      updateQueueBadge();
+      if(count > 0 && navigator.onLine) syncOfflineQueue();
+    });
     loadScanHistory();
+    select?.addEventListener('change', ()=> { updateQueueBadge(); loadScanHistory(); });
+    // auto refresh badge & history when coming online
+    window.addEventListener('online', ()=> { updateQueueBadge(); loadScanHistory(); });
+    window.addEventListener('online', ()=> { syncOfflineQueue(); });
+      document.addEventListener('visibilitychange', ()=> { if(!document.hidden) syncOfflineQueue(); });
+    setInterval(()=> { if(navigator.onLine) syncOfflineQueue(); }, SYNC_INTERVAL_MS);
     window.__scanOnSelectChange = ()=> { updateQueueBadge(); loadScanHistory(); };
     select?.addEventListener('change', window.__scanOnSelectChange);
     // auto refresh badge & history when coming online (bound once in __scanBound)
@@ -230,12 +244,15 @@
   }
 
   async function syncOfflineQueue(){
-    if(!window.DigitsOffline) return;
+    if(!window.DigitsOffline || syncInProgress) return;
     const ev = document.getElementById('eventSelect')?.value;
     if(!navigator.onLine){ alert('You are offline — connect to internet to sync. You can still Export Excel.'); return; }
+    syncInProgress = true;
     const btn = document.querySelector('#offlineToolbar .btn-primary');
     const prev = btn ? btn.textContent : '';
     if(btn){ btn.disabled=true; btn.textContent='⏳ Syncing…'; }
+    const status = document.getElementById('syncStatus');
+    if(status) status.textContent = 'Syncing pending scans…';
     try{
       const res = await DigitsOffline.syncQueued(true);
       if(res.synced>0){
@@ -247,10 +264,13 @@
         showScanResult('No queued scans to sync', 'info');
       }
       await updateQueueBadge();
+      if(status && res.failed === 0) status.textContent = res.synced > 0 ? 'Synced successfully' : 'All scans synced';
+      if(status && res.failed > 0) status.textContent = res.failed + ' scan(s) still pending';
     }catch(e){
       showScanResult('Sync error: '+e.message, 'error');
     }finally{
       if(btn){ btn.disabled=false; btn.textContent=prev||'🔄 Sync Now'; }
+      syncInProgress = false;
     }
   }
 
@@ -390,30 +410,10 @@
       return;
     }
 
-    try{
-      const response = await fetch('/api/scan-qr', {method:'POST', headers:{'Content-Type':'application/json'}, credentials: 'same-origin', body: JSON.stringify(payload)});
-      const result = await response.json();
-      if(result.success){
-        showScanResult(result.message, 'success');
-        loadScanHistory();
-      }else if(result.already_scanned){
-        showScanResult(result.error||'Already scanned', 'error');
-      }else{
-        // if server says error but we are online, fallback to queue? No, show error
-        showScanResult(result.error||'Error recording attendance', 'error');
-        // Optional: queue if server unreachable?
-        if(response.status>=500){
-          await DigitsOffline.addScan(meta);
-          await updateQueueBadge();
-        }
-      }
-    }catch(e){
-      // network failure -> queue
-      await DigitsOffline.addScan(meta);
-      showScanResult(`📦 Queued offline (network): ${qrData.name}`, 'queued');
-      addScanToList(qrData.name, qrData.section, sessionType, 'Queued');
-      await updateQueueBadge();
-    }
+    await DigitsOffline.addScan(meta);
+    showScanResult(`📦 Queued for sync: ${qrData.name} (${sessionType})`, 'queued');
+    addScanToList(qrData.name, qrData.section, sessionType, 'Pending');
+    await updateQueueBadge();
     setTimeout(()=>stopScanner(), 2200);
   }
 

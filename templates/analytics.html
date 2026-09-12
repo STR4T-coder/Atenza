@@ -9,7 +9,7 @@
       <p class="welcome-sub">Offline-first • SQLite • Maroon & Gold • Multi-session aware</p>
     </div>
     <div class="header-actions">
-      <button class="btn btn-ghost" onclick="loadAnalytics()">🔄 Refresh</button>
+      <button id="analyticsRefresh" class="btn btn-ghost" onclick="loadAnalytics()">🔄 Load Analytics</button>
       <a href="/api/reports/attendance/excel" class="btn btn-primary">⬇ Excel Report</a>
       <a href="/api/reports/attendance/pdf" class="btn btn-ghost">⬇ PDF Report</a>
     </div>
@@ -20,7 +20,7 @@
     <div class="stat-card"><div class="stat-icon">📅</div><div class="stat-info"><span class="stat-value" id="kpiEvents">—</span><span class="stat-label">Events Tracked</span></div></div>
     <div class="stat-card"><div class="stat-icon">🟢</div><div class="stat-info"><span class="stat-value" id="kpiScans">—</span><span class="stat-label">Total Scans</span></div></div>
     <div class="stat-card"><div class="stat-icon">🔀</div><div class="stat-info"><span class="stat-value" id="kpiMulti">—</span><span class="stat-label">Multi-Session Events</span></div></div>
-    <div class="stat-card" style="border-color:var(--gold-border);"><div class="stat-icon" style="background:var(--gold-soft); border-color:var(--gold-border);">🤖</div><div class="stat-info"><span class="stat-value" id="kpiPred" style="font-size:15px;">Loading…</span><span class="stat-label">ML Prediction (next 3 days)</span></div></div>
+    <div class="stat-card" style="border-color:var(--gold-border);"><div class="stat-icon" style="background:var(--gold-soft); border-color:var(--gold-border);">🤖</div><div class="stat-info"><span class="stat-value" id="kpiPred" style="font-size:15px;">Not loaded</span><span class="stat-label">ML Prediction (next 3 days)</span></div></div>
   </section>
 
   <div style="display:grid; grid-template-columns: 1fr 1fr; gap:14px;">
@@ -66,8 +66,12 @@
 <script>
   var dailyChart, eventsChart, sectionChart;
   async function loadAnalytics(){
-    const res = await fetch('/api/analytics/data', {credentials:'same-origin'});
-    const j = await res.json();
+    const button = document.getElementById('analyticsRefresh');
+    if(button){ button.disabled = true; button.textContent = '⏳ Loading…'; }
+    try {
+      const res = await fetch('/api/analytics/data', {credentials:'same-origin', cache:'no-store'});
+      if(!res.ok) throw new Error('HTTP ' + res.status);
+      const j = await res.json();
     document.getElementById('kpiEvents').textContent = j.events?.length || 0;
     document.getElementById('kpiScans').textContent = j.events ? j.events.reduce((a,e)=>a+(e.scans||0),0) : 0;
     document.getElementById('kpiMulti').textContent = j.multi_session_events ?? 0;
@@ -121,8 +125,14 @@
     const multi = j.multi_session_events||0;
     mi.innerHTML = `<strong style="color:var(--maroon);">${multi}</strong> of <strong>${total}</strong> events are multi-session (AM + PM).<br>Each session has independent windows: <span class="session-pill am">AM Time-In/Cutoff</span> <span class="session-pill pm">PM Time-In/Cutoff</span>.<br>Exports include Date, Timestamp, Name, Section sorted by surname per session.`;
     // push notification if prediction stable?
-    if(window.Notification && Notification.permission==='granted' && pred && pred.trend==='increasing'){
-      try{ new Notification('DIGITS Analytics', {body: `Attendance trending up — predicted ${pred.next_3?.join(', ')} next 3 days`}); }catch(e){}
+      if(window.Notification && Notification.permission==='granted' && pred && pred.trend==='increasing'){
+        try{ new Notification('DIGITS Analytics', {body: `Attendance trending up — predicted ${pred.next_3?.join(', ')} next 3 days`}); }catch(e){}
+      }
+    } catch(error) {
+      document.getElementById('kpiPred').textContent = 'Unavailable';
+      document.getElementById('dailyNote').textContent = 'Could not load analytics: ' + error.message;
+    } finally {
+      if(button){ button.disabled = false; button.textContent = '🔄 Refresh'; }
     }
   }
   function exportChart(id){

@@ -2,12 +2,12 @@
   "name": "DIGITS Attendance — QR System",
   "short_name": "DIGITS",
   "description": "Offline-first QR attendance for DIGITS Organization — maroon & gold. Scan, queue, sync, export.",
-  "start_url": "/",
+  "start_url": "/dashboard",
   "scope": "/",
   "display": "standalone",
   "background_color": "#800020",
   "theme_color": "#800020",
-  "orientation": "portrait-primary",
+  "orientation": "any",
   "icons": [
     {
       "src": "/static/digits_logo.PNG",

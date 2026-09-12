@@ -24,7 +24,7 @@ venv\Scripts\python.exe check_db.py       # verify ADMIN001 exists / inspect use
 ## Default Credentials & Auth
 - Admin seeded on startup: `ADMIN001` / `admin123` (SHA256 via `hashlib`, not werkzeug — `hash_password()`).
 - Registration (`/register`) validates 7-digit numeric `student_id`, checks uniqueness, hashes password, sets `is_verified=1` immediately, AND validates `year_level` ∈ {1st..4th Year} and matching `section` codes (e.g. 1st Year → AI11–AI15). Photo upload converts to `data:<mimetype>;base64,...` string.
-- Session keys: `user_id`, `student_id`, `full_name`, `section`, `is_admin`, `is_officer`, `roles`. Re-login required after officer role changes to refresh `session['roles']`.
+- Session keys: `user_id`, `student_id`, `full_name`, `section`, `is_admin`, `is_officer`, `roles`. Authenticated requests refresh role state from the database, and the shared layout polls for changes every 5 seconds.
 - Decorators: `login_required`, `admin_required`. Officer check is inline (`session.get('is_officer') or is_admin`), not a decorator.
 
 ## Roles & Permissions

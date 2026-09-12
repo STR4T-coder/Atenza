@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#800020" />
     <meta name="description" content="DIGITS QR Attendance — offline-first, maroon & gold." />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="DIGITS" />
     <title>{% block title %}DIGITS Attendance System{% endblock %}</title>
     <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}" />
     <link rel="icon" href="{{ url_for('static', filename='digits_logo.PNG') }}" />
@@ -55,6 +58,7 @@
             {% if session.is_admin %}
               <a href="{{ url_for('admin_panel') }}" class="nav-link" style="color:var(--gold);">🛡️ Admin</a>
             {% endif %}
+            <button id="installAppButton" type="button" class="nav-link" style="display:none; border:0; background:none; cursor:pointer; color:var(--gold);" aria-label="Install DIGITS app">⬇ Install App</button>
             <span class="nav-user" title="{{ session.full_name }}">👋 {{ session.full_name }}</span>
             {% if session.is_officer %}<span class="nav-badge officer">Officer</span>{% endif %}
             {% if session.is_admin %}<span class="nav-badge admin">Admin</span>{% endif %}
@@ -83,6 +87,74 @@
     <script src="{{ url_for('static', filename='js/offline-db.js') }}"></script>
     <script src="{{ url_for('static', filename='js/fragment-nav.js') }}"></script>
     <script>
+      // Offer native PWA installation where supported, with an iOS fallback.
+      (function(){
+        const installButton = document.getElementById('installAppButton');
+        if(!installButton) return;
+        let deferredInstallPrompt = null;
+        const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
+        const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        if(isStandalone) return;
+        window.addEventListener('beforeinstallprompt', function(event){
+          event.preventDefault();
+          deferredInstallPrompt = event;
+          installButton.style.display = 'inline-flex';
+        });
+        if(isIos){
+          installButton.style.display = 'inline-flex';
+          installButton.textContent = '⬇ Add to Home Screen';
+        }
+        installButton.addEventListener('click', async function(){
+          if(deferredInstallPrompt){
+            deferredInstallPrompt.prompt();
+            await deferredInstallPrompt.userChoice;
+            deferredInstallPrompt = null;
+            installButton.style.display = 'none';
+            return;
+          }
+          if(isIos){
+            alert('In Safari, tap Share, then Add to Home Screen.');
+          }
+        });
+        window.addEventListener('appinstalled', function(){
+          installButton.style.display = 'none';
+          deferredInstallPrompt = null;
+        });
+      })();
+      // Keep navigation and server-side permissions in sync after role changes.
+      {% if session.user_id %}
+      (function(){
+        const initialRoleState = {{ {
+          'is_admin': session.get('is_admin', false),
+          'is_officer': session.get('is_officer', false),
+          'roles': session.get('roles', [])
+        } | tojson }};
+        let roleSyncInFlight = false;
+        function roleStateChanged(current){
+          return current.is_admin !== initialRoleState.is_admin ||
+            current.is_officer !== initialRoleState.is_officer ||
+            JSON.stringify(current.roles || []) !== JSON.stringify(initialRoleState.roles || []);
+        }
+        async function syncRoleState(){
+          if(roleSyncInFlight || document.hidden) return;
+          roleSyncInFlight = true;
+          try{
+            const response = await fetch('/api/session-status', {credentials:'same-origin', cache:'no-store'});
+            if(response.ok){
+              const current = await response.json();
+              if(roleStateChanged(current)) window.location.reload();
+            } else if(response.status === 401 || response.redirected){
+              window.location.href = '/login';
+            }
+          } catch(e) {
+            // A temporary network failure should not disrupt the current page.
+          } finally {
+            roleSyncInFlight = false;
+          }
+        }
+        setInterval(syncRoleState, 300000);
+      })();
+      {% endif %}
       // Register SW (maroon & gold shell)
       if('serviceWorker' in navigator){
         window.addEventListener('load', ()=>{

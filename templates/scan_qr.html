@@ -74,14 +74,17 @@
     <div id="offlineQueueList" style="margin-top:10px; max-height:220px; overflow:auto; border:1px solid var(--border); border-radius:10px;"></div>
   </div>
 
-  <!-- Recent Scans (server) -->
+  <!-- Scan History (server) -->
   <div class="recent-scans">
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
-      <h2 style="margin:0;">📋 Recent Scans</h2>
-      <button class="btn btn-sm btn-ghost" onclick="exportServerExcel()" title="Export server attendance for selected event">⬇ Server Excel</button>
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px; flex-wrap:wrap;">
+      <h2 style="margin:0;">📋 Scan History</h2>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-sm btn-ghost" onclick="loadScanHistory()" title="Refresh history">🔄 Refresh</button>
+        <button class="btn btn-sm btn-primary" onclick="exportServerExcel()" title="Export scan history (current event, or all events) to Excel">⬇ Export Excel</button>
+      </div>
     </div>
     <div id="scanList" class="scan-list">
-      <p class="empty-state">No scans yet — online scans appear here; offline ones are queued above.</p>
+      <p class="empty-state">Loading scan history…</p>
     </div>
   </div>
 
@@ -200,9 +203,10 @@
       document.getElementById('scanResult').className = 'scan-result info';
     }
     updateQueueBadge();
-    select?.addEventListener('change', updateQueueBadge);
-    // auto refresh badge when coming online
-    window.addEventListener('online', ()=> { updateQueueBadge(); });
+    loadScanHistory();
+    select?.addEventListener('change', ()=> { updateQueueBadge(); loadScanHistory(); });
+    // auto refresh badge & history when coming online
+    window.addEventListener('online', ()=> { updateQueueBadge(); loadScanHistory(); });
   });
 
   async function exportOfflineExcel(){
@@ -246,9 +250,48 @@
   }
 
   async function exportServerExcel(){
-    const ev = document.getElementById('eventSelect')?.value;
-    if(!ev){ alert('Select an event first'); return; }
-    window.location.href = '/api/reports/attendance/excel?event_id=' + encodeURIComponent(ev);
+    const ev = document.getElementById('eventSelect')?.value || '';
+    window.location.href = '/api/reports/attendance/excel' + (ev ? '?event_id=' + encodeURIComponent(ev) : '');
+  }
+
+  async function loadScanHistory(){
+    const list = document.getElementById('scanList');
+    if(!list) return;
+    list.innerHTML = '<p class="empty-state">Loading scan history…</p>';
+    const ev = document.getElementById('eventSelect')?.value || '';
+    const url = '/api/scan-history' + (ev ? '?event_id=' + encodeURIComponent(ev) : '?limit=200');
+    try{
+      const r = await fetch(url, {credentials:'same-origin', headers:{'Accept':'application/json'}});
+      if(!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json();
+      const records = j.records || [];
+      renderScanHistory(records);
+    }catch(e){
+      list.innerHTML = '<p class="empty-state">⚠️ Could not load history: ' + e.message + '</p>';
+    }
+  }
+
+  const SESSION_LABELS = { am_in:'AM Time-In', am_out:'AM Time-Out', pm_in:'PM Time-In', pm_out:'PM Time-Out' };
+  function renderScanHistory(records){
+    const list = document.getElementById('scanList');
+    if(!list) return;
+    if(!records.length){
+      list.innerHTML = '<p class="empty-state">No scans recorded yet.</p>';
+      return;
+    }
+    list.innerHTML = records.map(r=>{
+      const d = new Date(r.scan_time);
+      const date = isNaN(d) ? (r.scan_time||'').slice(0,10) : d.toISOString().slice(0,10);
+      const time = isNaN(d) ? '' : d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+      const evName = r.event_name ? ` • ${r.event_name}` : '';
+      return `<div class="scan-item">
+        <div>
+          <div class="student-name">${r.student_name}</div>
+          <div class="scan-details">${r.section||''} • ${SESSION_LABELS[r.session_type]||r.session_type}${evName} • ${date} ${time}</div>
+        </div>
+        <span class="scan-status ${(r.status||'present').toLowerCase()}">${r.status||'Present'}</span>
+      </div>`;
+    }).join('');
   }
   async function syncToSheets(){
     const ev = document.getElementById('eventSelect')?.value;
@@ -339,7 +382,7 @@
       const result = await response.json();
       if(result.success){
         showScanResult(result.message, 'success');
-        addScanToList(qrData.name, qrData.section, sessionType, result.status||'Present');
+        loadScanHistory();
       }else if(result.already_scanned){
         showScanResult(result.error||'Already scanned', 'error');
       }else{

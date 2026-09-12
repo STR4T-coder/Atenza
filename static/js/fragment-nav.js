@@ -52,6 +52,8 @@
   // so subsequent inline code sees the library (chart.js / xlsx / html5-qrcode).
   function reexecScripts(scripts, done) {
     ensurePageScriptsHost();
+    // Drop previously injected inline scripts; already-executed globals persist.
+    pageScriptsHost.querySelectorAll('script[data-swap]').forEach(function (s) { s.remove(); });
     var i = 0;
     (function next() {
       if (i >= scripts.length) { done(); return; }
@@ -87,6 +89,13 @@
     var main = document.getElementById('main');
     main.innerHTML = newMain.innerHTML;
     main.setAttribute('aria-busy', 'false');
+
+    // Release any modal scroll-lock from the previous page (a user can
+    // click away while a modal is open, leaving body overflow stuck).
+    document.body.style.overflow = '';
+    document.querySelectorAll('.modal.open').forEach(function (m) {
+      if (!m.contains(main)) { m.classList.remove('open'); m.style.display = 'none'; }
+    });
 
     // Carry over the page's own <style> blocks ({% block extra_css %}) —
     // remove ones from the previous fragment, then append the new page's.
@@ -166,6 +175,13 @@
   }
 
   document.addEventListener('click', onDocumentClick);
+
+  // Mark the initially-loaded page's <style> blocks as fragment-controlled so
+  // the first swap removes them (they come from {% block extra_css %} and would
+  // otherwise linger in <head> forever, colliding with other pages' rules).
+  document.querySelectorAll('head style').forEach(function (s) {
+    s.setAttribute('data-fragment-style', '1');
+  });
 
   window.addEventListener('popstate', function () {
     // Back/forward: swap to the restored URL without pushing history again.

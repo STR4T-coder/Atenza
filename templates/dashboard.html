@@ -374,7 +374,6 @@
       credentials: 'same-origin'
     }).catch(function(){});
   }
-  document.addEventListener('DOMContentLoaded', function(){
   runWhenReady(function(){
     const modal = document.getElementById('eventsPopup');
     if(!modal) return;
@@ -384,6 +383,7 @@
     const hasUnseen = currentIds.some(id=> !seen.includes(id));
     if(!hasUnseen) return; // all seen, don't pop
     setTimeout(()=>{
+      if(!document.body.contains(modal)) return; // navigated away before showing
       modal.classList.add('open'); modal.style.display='grid'; modal.setAttribute('aria-hidden','false'); document.body.style.overflow='hidden';
       markEventsSeen();
       markEventNotificationsRead();
@@ -391,7 +391,7 @@
       // Keep unseen logic: only mark when user checks "Don't show again" or clicks Generate QR
     }, 600);
     modal.addEventListener('click', function(e){ if(e.target===modal) closeEventsPopup(); });
-    document.addEventListener('keydown', function(e){ if(e.key==='Escape' && modal.classList.contains('open')) closeEventsPopup(); });
+    if(!window.__dashEscBound){ window.__dashEscBound = true; document.addEventListener('keydown', function(e){ if(e.key==='Escape') closeEventsPopup(); }); }
     // Mark seen when user clicks Generate QR inside popup
     modal.querySelectorAll('a[href*="generate_qr"], a[href*="generate-qr"], a[href*="event_id"]').forEach(a=> a.addEventListener('click', markEventsSeen));
     if(window.Notification && Notification.permission==='granted'){
@@ -490,14 +490,15 @@
         lastIds = newIds;
       }catch(e){}
     }
-    window.addEventListener('digits-data-change', function(event){
+    window.__dashOnDataChange = function(event){
       if(event.detail && event.detail.kind === 'events') poll();
-    });
+    };
+    window.addEventListener('digits-data-change', window.__dashOnDataChange);
   })();
 
   // Stop polling when a fragment swap navigates away from this page.
   window.__pageCleanup = function(){
-    if(window.__dashPollTimer) clearInterval(window.__dashPollTimer);
+    if(window.__dashOnDataChange){ window.removeEventListener('digits-data-change', window.__dashOnDataChange); window.__dashOnDataChange = null; }
     if(window.__dashPollOnVis) document.removeEventListener('visibilitychange', window.__dashPollOnVis);
     window.__dashPollStarted = false; // allow restart when dashboard is revisited
   };

@@ -157,11 +157,17 @@
     window.__scanBound = true;
     window.addEventListener('online', connBadge);
     window.addEventListener('offline', connBadge);
-    window.addEventListener('beforeunload', ()=>{ try{ stopScanner(); }catch(e){} });
+    window.__scanBeforeUnload = ()=>{ try{ stopScanner(); }catch(e){} };
+    window.addEventListener('beforeunload', window.__scanBeforeUnload);
   }
   // Stop camera when a fragment swap navigates away from this page.
   window.__pageCleanup = function(){
     try{ stopScanner(); }catch(e){}
+    if(window.__scanPollTimer){ clearInterval(window.__scanPollTimer); window.__scanPollTimer = null; }
+    if(window.__scanOnVisSync){ document.removeEventListener('visibilitychange', window.__scanOnVisSync); window.__scanOnVisSync = null; window.__scanVisBound = false; }
+    if(window.__scanBeforeUnload){ window.removeEventListener('beforeunload', window.__scanBeforeUnload); window.__scanBeforeUnload = null; }
+    if(window.__scanOnlineRefresh){ window.removeEventListener('online', window.__scanOnlineRefresh); window.__scanOnlineRefresh = null; }
+    window.__scanBound = false;
   };
   runWhenReady(connBadge);
 
@@ -221,20 +227,24 @@
       if(count > 0 && navigator.onLine) syncOfflineQueue();
     });
     loadScanHistory();
-    select?.addEventListener('change', ()=> { updateQueueBadge(); loadScanHistory(); });
-    // auto refresh badge & history when coming online
-    window.addEventListener('online', ()=> { updateQueueBadge(); loadScanHistory(); });
-    window.addEventListener('online', ()=> { syncOfflineQueue(); });
-      document.addEventListener('visibilitychange', ()=> { if(!document.hidden) syncOfflineQueue(); });
-    setInterval(()=> { if(navigator.onLine) syncOfflineQueue(); }, SYNC_INTERVAL_MS);
     window.__scanOnSelectChange = ()=> { updateQueueBadge(); loadScanHistory(); };
     select?.addEventListener('change', window.__scanOnSelectChange);
     // auto refresh badge & history when coming online (bound once in __scanBound)
     if(!window.__scanOnlineRefresh){
-      window.__scanOnlineRefresh = ()=> { updateQueueBadge(); loadScanHistory(); };
+      window.__scanOnlineRefresh = ()=> { updateQueueBadge(); loadScanHistory(); syncOfflineQueue(); };
       window.addEventListener('online', window.__scanOnlineRefresh);
     }
+    // Poll for queued scans once per minute (guarded; cleared by __pageCleanup)
+    if(!window.__scanPollTimer){
+      window.__scanPollTimer = setInterval(()=> { if(navigator.onLine) syncOfflineQueue(); }, 60000);
+    }
   });
+  // Sync queue when the tab becomes visible again (bound once; removed by __pageCleanup)
+  if(!window.__scanVisBound){
+    window.__scanVisBound = true;
+    window.__scanOnVisSync = ()=> { if(!document.hidden) syncOfflineQueue(); };
+    document.addEventListener('visibilitychange', window.__scanOnVisSync);
+  }
 
   async function exportOfflineExcel(){
     const ev = document.getElementById('eventSelect')?.value;

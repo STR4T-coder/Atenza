@@ -22,7 +22,7 @@ venv\Scripts\python.exe check_db.py       # verify ADMIN001 exists / inspect use
 - Local Postgres service: `postgresql-x64-18` (data dir `C:\Program Files\PostgreSQL\18\data`). Create the DB once: `psql -h localhost -U postgres -c "CREATE DATABASE digits_attendance;"`. Dropping + re-running the app recreates schema + default admin.
 
 ## Default Credentials & Auth
-- Admin seeded on startup: `ADMIN001` / `admin123` (SHA256 via `hashlib`, not werkzeug — `hash_password()`).
+- Admin seeded on startup: `ADMIN001` / `admin123` (PBKDF2 via `werkzeug.security.generate_password_hash` — `hash_password()`, 600k SHA-256 rounds).
 - Registration (`/register`) validates 7-digit numeric `student_id`, checks uniqueness, hashes password, sets `is_verified=1` immediately, AND validates `year_level` ∈ {1st..4th Year} and matching `section` codes (e.g. 1st Year → AI11–AI15). Photo upload converts to `data:<mimetype>;base64,...` string.
 - Session keys: `user_id`, `student_id`, `full_name`, `section`, `is_admin`, `is_officer`, `roles`. Authenticated requests refresh role state from the database, and the shared layout polls for changes every 5 seconds.
 - Decorators: `login_required`, `admin_required`. Officer check is inline (`session.get('is_officer') or is_admin`), not a decorator.
@@ -55,7 +55,7 @@ venv\Scripts\python.exe check_db.py       # verify ADMIN001 exists / inspect use
 - **Encoding**: `app.py` + `check_db.py` contain emoji; read/write with UTF-8 (`Read` tool or `Get-Content -Encoding utf8`). Running `check_db.py` needs `$env:PYTHONIOENCODING="utf-8"` or it crashes with `UnicodeEncodeError: charmap`.
 - **No test/lint/CI config** in repo. Manual verification only — see **Verification** below (a local Postgres is REQUIRED now).
 - **No migration tooling**: schema changes require editing `init_db()` and dropping the DB or writing manual SQL (`ALTER TABLE ... ADD COLUMN IF NOT EXISTS`).
-- **Hash**: `hashlib.sha256` hex digest, no salt. Changing to werkzeug/bcrypt breaks existing logins.
+- **Hash**: `hash_password()` uses PBKDF2-SHA256 (600k rounds, salted) via werkzeug. Legacy SHA-256 hashes (64-hex) are still verifiable — `verify_password()` returns `(matched, needs_upgrade)` and upgrade-on-login transparently rehashes old accounts. `debug` is only on when `FLASK_DEBUG=1` (never hardcoded).
 - **`gunicorn` won't run on Windows** dev; use `python app.py`. Render uses `gunicorn` + `DATABASE_URL` env on the dashboard.
 - **Don't commit** `venv/`, `.env`, `data/digits_attendance.db` (all gitignored or untracked). `exports` file is empty placeholder. `DATABASE_URL` in `.env` contains the local password — never push it.
 - **`UPLOAD_FOLDER` is unused** beyond `os.makedirs`; photos go to DB as base64.

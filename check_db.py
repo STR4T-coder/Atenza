@@ -1,7 +1,7 @@
 import os
-import hashlib
 import psycopg2
 import psycopg2.extras
+from werkzeug.security import generate_password_hash
 
 try:
     from dotenv import load_dotenv
@@ -80,7 +80,7 @@ def check_admin():
 
 def create_admin(cursor):
     """Create admin account manually"""
-    password_hash = hashlib.sha256('admin123'.encode()).hexdigest()
+    password_hash = generate_password_hash('admin123', method='pbkdf2:sha256:600000')
     cursor.execute('''
         INSERT INTO users (student_id, last_name, first_name, section, year_level, gender, password_hash, is_admin, is_verified, is_active)
         VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)

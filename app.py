@@ -1,8 +1,10 @@
 from flask import Flask, request, jsonify, render_template, session, redirect, url_for, flash, send_file, make_response, g, Response
+from werkzeug.security import generate_password_hash, check_password_hash
 import qrcode
 import os
 import json
 import hashlib
+import hmac
 import secrets
 import base64
 from io import BytesIO
@@ -379,7 +381,7 @@ def init_db():
             print("Creating default admin account...")
         except Exception:
             pass
-        password_hash = hashlib.sha256('admin123'.encode()).hexdigest()
+        password_hash = hash_password('admin123')
         cursor.execute('''
             INSERT INTO users (
                 student_id, last_name, first_name, section, year_level, gender, 
@@ -399,11 +401,32 @@ def init_db():
         pass
     
 # Initialize database on startup
+# Password helpers MUST be defined before init_db() runs (it seeds the admin hash).
+_LEGACY_SHA256_RE = re.compile(r'^[0-9a-f]{64}$')
+
+def hash_password(password):
+    """Hash a password with a salted, iterated KDF (PBKDF2-SHA256, 600k rounds)."""
+    return generate_password_hash(password, method='pbkdf2:sha256:600000')
+
+def is_legacy_hash(stored_hash):
+    """True if the stored value is the old unsalted SHA-256 format."""
+    return bool(stored_hash) and _LEGACY_SHA256_RE.fullmatch(stored_hash) is not None
+
+def verify_password(password, stored_hash):
+    """Verify a password against stored hash. Returns (matched, needs_upgrade).
+    Upgrades legacy SHA-256 hashes to PBKDF2 on successful login."""
+    if is_legacy_hash(stored_hash):
+        digest = hashlib.sha256(password.encode()).hexdigest()
+        matched = hmac.compare_digest(digest, stored_hash)
+        return matched, matched
+    matched = check_password_hash(stored_hash, password)
+    return matched, False
+
 init_db()
 
 # ===== HELPERS =====
-def hash_password(password):
-    return hashlib.sha256(password.encode()).hexdigest()
+# Legacy pre-migration hashes were unsalted SHA-256 hex digests (64 chars).
+# Keep recognizing them so existing users can still log in and get upgraded.
 
 def generate_id(prefix):
     """Generate unique ID with timestamp"""
@@ -748,9 +771,19 @@ def login():
         conn.close()
         
         if user:
-            # Check password
-            password_hash = hash_password(password)
-            if user['password_hash'] == password_hash:
+            # Check password (supports legacy SHA-256 + current PBKDF2)
+            matched, needs_upgrade = verify_password(password, user['password_hash'])
+            if matched:
+                # Transparently upgrade legacy hashes after a successful login
+                if needs_upgrade:
+                    conn = get_db()
+                    cursor = conn.cursor()
+                    cursor.execute('''
+                        UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP::text
+                        WHERE id = ?
+                    ''', (hash_password(password), user['id']))
+                    conn.commit()
+                    conn.close()
                 # Login successful
                 session['user_id'] = user['id']
                 session['student_id'] = user['student_id']
@@ -1018,9 +1051,9 @@ def settings():
                 flash('Password must be at least 6 characters', 'danger')
                 return render_template('settings.html', user=user)
             
-            # Verify current password
-            current_hash = hash_password(current_password)
-            if current_hash != user['password_hash']:
+            # Verify current password (supports legacy + current hashes)
+            matched, _ = verify_password(current_password, user['password_hash'])
+            if not matched:
                 flash('Current password is incorrect', 'danger')
                 return render_template('settings.html', user=user)
             
@@ -2686,4 +2719,4 @@ if __name__ == '__main__':
         print("=" * 60)
     except Exception:
         pass
-    app.run(host='0.0.0.0', port=port, debug=True)
+    app.run(host='0.0.0.0', port=port, debug=os.environ.get('FLASK_DEBUG') == '1')

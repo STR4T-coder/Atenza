@@ -151,7 +151,7 @@
             roleSyncInFlight = false;
           }
         }
-        setInterval(syncRoleState, 5000);
+        setInterval(syncRoleState, 30000);
         document.addEventListener('visibilitychange', function(){
           if(!document.hidden) syncRoleState();
         });

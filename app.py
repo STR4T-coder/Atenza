@@ -64,6 +64,8 @@ def _no_cache_dashboard(response):
             response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
             response.headers['Pragma'] = 'no-cache'
             response.headers['Expires'] = '0'
+        elif p.startswith('/static/'):
+            response.headers['Cache-Control'] = 'public, max-age=86400, stale-while-revalidate=604800'
     except Exception:
         pass
     return response

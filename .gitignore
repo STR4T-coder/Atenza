@@ -1,0 +1,29 @@
+# Environment / secrets — NEVER commit these
+.env
+*.env
+!*.env.example
+.env.*
+!.env.example
+
+# Local SQLite contents (Postgres is the real DB now)
+data/digits_attendance.db
+data/.secret_key
+data/*.db
+
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+*.egg-info/
+
+# Logs / temp
+*.log
+*.pid
+
+# supabase
+.agent/
+d41d8cd9.env
+
+# AI models
+AGENTS.md

@@ -585,6 +585,8 @@ def send_notification(user_id, title, message, type='info', link=None):
 def index():
     """Landing page"""
     if 'user_id' in session:
+        if session.get('is_officer') or session.get('is_admin'):
+            return redirect(url_for('dashboard_picker'))
         return redirect(url_for('dashboard'))
     return render_template('index.html')
 
@@ -737,6 +739,9 @@ def login():
                 log_action(user['id'], 'login', f"User logged in")
                 
                 flash(f'Welcome back, {user["first_name"]}!', 'success')
+                # Officers/admins pick which dashboard after login; students go straight in.
+                if session.get('is_officer') or session.get('is_admin'):
+                    return redirect(url_for('dashboard_picker'))
                 return redirect(url_for('dashboard'))
             else:
                 flash('Invalid password. Default password is your last name (lowercase).', 'danger')
@@ -927,6 +932,25 @@ def dashboard():
                          recent_attendance=recent_attendance,
                          stats=stats)
 
+# ===== DASHBOARD PICKER (officers pick which dashboard after login) =====
+@app.route('/dashboard-picker')
+@login_required
+def dashboard_picker():
+    """Officers/admins choose between the student dashboard and the officer dashboard."""
+    is_officer_like = session.get('is_officer') or session.get('is_admin')
+    roles = session.get('roles', [])
+    # Class Representatives are a special kind of officer — their main tool is the scanner.
+    full_access_roles = ['President', 'Vice President', 'Secretary',
+                         'Deputy Secretary', 'Treasurer', 'Deputy Treasurer',
+                         'Auditor', 'Deputy Auditor', 'PIO', 'Deputy PIO']
+    is_full_access = any(role in full_access_roles for role in roles) or session.get('is_admin')
+    only_class_rep = bool(roles) and all(role == 'Class Representative' for role in roles)
+    return render_template('dashboard_picker.html',
+                           is_officer_like=is_officer_like,
+                           is_full_access=is_full_access,
+                           only_class_rep=only_class_rep,
+                           roles=roles)
+
 # ===== SETTINGS =====
 @app.route('/settings', methods=['GET', 'POST'])
 @login_required
@@ -1081,10 +1105,14 @@ def api_assign_officer():
             conn.close()
             return jsonify({'error': 'User already has this role'}), 400
         
-        # Assign role
+        # Assign role — reactivate if it was soft-removed (is_active = 0), else insert
         cursor.execute('''
-            INSERT INTO officer_roles (user_id, role, assigned_by)
-            VALUES (?, ?, ?)
+            INSERT INTO officer_roles (user_id, role, assigned_by, is_active)
+            VALUES (?, ?, ?, 1)
+            ON CONFLICT (user_id, role) DO UPDATE SET
+                is_active = 1,
+                assigned_by = EXCLUDED.assigned_by,
+                assigned_at = CURRENT_TIMESTAMP::text
         ''', (user_id, role, session['user_id']))
         conn.commit()
         conn.close()
@@ -1252,6 +1280,12 @@ def officer_dashboard():
     
     is_full_access = any(role in full_access_roles for role in roles) or session.get('is_admin')
     
+    # Class Representatives: their main duty is scanning, so send them straight
+    # to the scanner (camera auto-opens). If they only hold that role, skip the dashboard.
+    only_class_rep = bool(roles) and all(role == 'Class Representative' for role in roles)
+    if only_class_rep and not session.get('is_admin'):
+        return redirect(url_for('scan_qr_page', autostart=1))
+    
     return render_template('officer_dashboard.html',
                          user=user,
                          events=events,
@@ -1286,16 +1320,19 @@ def admin_panel():
     
     # Get recent users — arranged by year level for easy access (1st→4th)
     cursor.execute('''
-        SELECT * FROM users 
+        SELECT u.*, STRING_AGG(o.role, ',') as roles
+        FROM users u
+        LEFT JOIN officer_roles o ON u.id = o.user_id AND o.is_active = 1
+        GROUP BY u.id
         ORDER BY 
-            CASE year_level
+            CASE u.year_level
                 WHEN '1st Year' THEN 1
                 WHEN '2nd Year' THEN 2
                 WHEN '3rd Year' THEN 3
                 WHEN '4th Year' THEN 4
                 ELSE 5
             END ASC,
-            last_name ASC, first_name ASC
+            u.last_name ASC, u.first_name ASC
         LIMIT 20
     ''')
     recent_users = cursor.fetchall()

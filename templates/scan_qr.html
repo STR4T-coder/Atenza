@@ -168,6 +168,7 @@
     if(window.__scanBeforeUnload){ window.removeEventListener('beforeunload', window.__scanBeforeUnload); window.__scanBeforeUnload = null; }
     if(window.__scanOnlineRefresh){ window.removeEventListener('online', window.__scanOnlineRefresh); window.__scanOnlineRefresh = null; }
     window.__scanBound = false;
+    window.__scanAutoStarted = false;
   };
   runWhenReady(connBadge);
 
@@ -237,6 +238,14 @@
     // Poll for queued scans once per minute (guarded; cleared by __pageCleanup)
     if(!window.__scanPollTimer){
       window.__scanPollTimer = setInterval(()=> { if(navigator.onLine) syncOfflineQueue(); }, 60000);
+    }
+    // Class Representative entry: auto-select the newest event and open the camera.
+    if(!window.__scanAutoStarted && new URLSearchParams(location.search).get('autostart') === '1'){
+      window.__scanAutoStarted = true;
+      if(select && select.options.length > 1 && !select.value){
+        select.selectedIndex = 1; // first real event (index 0 is the placeholder)
+      }
+      setTimeout(()=>{ try{ startScanner(); }catch(e){} }, 500);
     }
   });
   // Sync queue when the tab becomes visible again (bound once; removed by __pageCleanup)

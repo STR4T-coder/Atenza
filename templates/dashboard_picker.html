@@ -1,0 +1,113 @@
+{% extends "base.html" %} {% block title %}Choose Dashboard - DIGITS{%
+endblock %} {% block content %}
+<div class="picker-container">
+  <div class="picker-header">
+    <div class="kicker">DIGITS Attendance</div>
+    <h1>Welcome, {{ session.full_name }}</h1>
+    <p class="welcome-text">Which dashboard would you like to open?</p>
+  </div>
+
+  <div class="picker-grid">
+    <a href="{{ url_for('dashboard') }}" class="picker-card">
+      <span class="picker-icon">🎓</span>
+      <span class="picker-title">Student Dashboard</span>
+      <span class="picker-desc">
+        Your attendance stats, event schedules, QR codes, announcements and
+        settings.
+      </span>
+      <span class="picker-cta">Open Student Dashboard →</span>
+    </a>
+
+    {% if is_officer_like %}
+    <a
+      href="{% if only_class_rep %}{{ url_for('scan_qr_page', autostart=1) }}{% else %}{{ url_for('officer_dashboard') }}{% endif %}"
+      class="picker-card picker-officer"
+    >
+      <span class="picker-icon">👔</span>
+      <span class="picker-title">Officer Dashboard</span>
+      <span class="picker-desc"
+        >{% if only_class_rep %}Class Representative — the QR scanner opens
+        automatically.{% elif is_full_access %}Full access — manage events,
+        scan QR codes, announcements, analytics and reports.{% else %}Officer
+        tools — scan attendance and view reports.{%
+      endif %}</span>
+      <span class="picker-cta"
+        >{% if only_class_rep %}Open Scanner →{% else %}Open Officer Dashboard
+        →{% endif %}</span
+      >
+    </a>
+    {% endif %}
+  </div>
+
+  {% if not is_officer_like %}
+  <p class="small muted" style="text-align: center; margin-top: 16px">
+    Officer view unavailable — you have no officer role assigned.
+  </p>
+  {% endif %}
+</div>
+{% endblock %} {% block extra_css %}
+<style>
+  .picker-container {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 24px 0;
+  }
+  .picker-header {
+    text-align: center;
+    margin-bottom: 28px;
+  }
+  .picker-header h1 {
+    color: var(--maroon-900);
+    font-size: 26px;
+    font-weight: 800;
+    margin: 6px 0 4px;
+  }
+  .picker-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 18px;
+  }
+  .picker-card {
+    background: var(--surface);
+    border: 2px solid var(--border);
+    border-radius: 18px;
+    padding: 28px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    text-decoration: none;
+    color: inherit;
+    box-shadow: var(--shadow-sm);
+    transition: transform 0.18s ease, box-shadow 0.18s ease,
+      border-color 0.18s ease;
+  }
+  .picker-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.12);
+    border-color: var(--gold);
+  }
+  .picker-officer {
+    border-color: var(--gold-border);
+    background: linear-gradient(180deg, #fffdf5 0%, var(--surface) 100%);
+  }
+  .picker-icon {
+    font-size: 40px;
+  }
+  .picker-title {
+    font-size: 19px;
+    font-weight: 800;
+    color: var(--maroon-900);
+  }
+  .picker-desc {
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+  .picker-cta {
+    margin-top: auto;
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--maroon);
+  }
+</style>
+{% endblock %}

@@ -211,6 +211,8 @@ endblock %} {% block content %}
             <td>
               {% if user.is_admin %}
               <span class="badge badge-admin">Admin</span>
+              {% elif user.roles %}
+              <span class="badge badge-officer">Officer — {{ user.roles.split(',')|join(', ') }}</span>
               {% else %}
               <span class="badge badge-student">Student</span>
               {% endif %}

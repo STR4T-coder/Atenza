@@ -341,11 +341,7 @@
     if (dismissBtn && banner) {
       dismissBtn.addEventListener('click', function () {
         banner.style.display = 'none';
-        fetch('/api/notifications/read', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'same-origin'
-        }).catch(function(){});
+        markEventNotificationsRead();
       });
     }
   });
@@ -367,11 +363,16 @@
   function closeEventsPopup(){
     const modal = document.getElementById('eventsPopup');
     if(!modal) return;
-    const dont = document.getElementById('dontShowAgain')?.checked;
-    if(dont){
-      markEventsSeen();
-    }
+    markEventsSeen();
     modal.classList.remove('open'); modal.style.display='none'; modal.setAttribute('aria-hidden','true'); document.body.style.overflow='';
+  }
+  function markEventNotificationsRead(){
+    fetch('/api/notifications/read', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({type:'event'}),
+      credentials: 'same-origin'
+    }).catch(function(){});
   }
   document.addEventListener('DOMContentLoaded', function(){
     const modal = document.getElementById('eventsPopup');
@@ -383,6 +384,8 @@
     if(!hasUnseen) return; // all seen, don't pop
     setTimeout(()=>{
       modal.classList.add('open'); modal.style.display='grid'; modal.setAttribute('aria-hidden','false'); document.body.style.overflow='hidden';
+      markEventsSeen();
+      markEventNotificationsRead();
       // auto-mark as seen after shown (unless user unchecked? we mark on close if checked, but also mark after show so next load won't re-show same events)
       // Keep unseen logic: only mark when user checks "Don't show again" or clicks Generate QR
     }, 600);
@@ -473,6 +476,8 @@
           const hasUnseenNow = unseen.some(id=> !seen.includes(id));
           if(hasUnseenNow){
             modal.classList.add('open'); modal.style.display='grid'; modal.setAttribute('aria-hidden','false'); document.body.style.overflow='hidden';
+            markEventsSeen();
+            markEventNotificationsRead();
             if(window.Notification && Notification.permission==='granted'){
               try{ new Notification('DIGITS: New Events', {body: unseen.length+' new event(s) — generate your QR now.'}); }catch(e){}
             }

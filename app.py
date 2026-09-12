@@ -224,6 +224,7 @@ def init_db():
             event_id TEXT NOT NULL,
             session_type TEXT NOT NULL,
             scan_time TEXT NOT NULL,
+            attendance_date DATE,
             scanned_by INTEGER,
             status TEXT DEFAULT 'Present',
             is_verified INTEGER DEFAULT 0,
@@ -233,6 +234,9 @@ def init_db():
             FOREIGN KEY (scanned_by) REFERENCES users(id)
         )
     ''')
+    cursor.execute("ALTER TABLE attendance ADD COLUMN IF NOT EXISTS attendance_date DATE")
+    cursor.execute("UPDATE attendance SET attendance_date = scan_time::timestamp::date WHERE attendance_date IS NULL")
+    cursor.execute("CREATE UNIQUE INDEX IF NOT EXISTS attendance_scan_unique ON attendance (student_id, event_id, session_type, attendance_date)")
     
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS attendance_summary (
@@ -293,6 +297,26 @@ def init_db():
             FOREIGN KEY (user_id) REFERENCES users(id)
         )
     ''')
+
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS report_exports (
+            id SERIAL PRIMARY KEY,
+            filename TEXT NOT NULL,
+            mime_type TEXT NOT NULL,
+            content BYTEA NOT NULL,
+            event_id TEXT,
+            section TEXT,
+            generated_by INTEGER NOT NULL,
+            size_bytes INTEGER NOT NULL,
+            created_at TEXT DEFAULT (CURRENT_TIMESTAMP::text),
+            FOREIGN KEY (event_id) REFERENCES events(event_id),
+            FOREIGN KEY (generated_by) REFERENCES users(id)
+        )
+    ''')
+    cursor.execute('''
+        CREATE INDEX IF NOT EXISTS idx_report_exports_created
+        ON report_exports (generated_by, created_at DESC)
+    ''')
     
     conn.commit()
     
@@ -337,12 +361,44 @@ def generate_id(prefix):
     random_part = secrets.token_hex(3).upper()
     return f"{prefix}-{timestamp}-{random_part}"
 
+def refresh_session_user():
+    """Refresh account and role state so permission changes take effect promptly."""
+    if 'user_id' not in session:
+        return None
+
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT id, student_id, first_name, last_name, section, is_admin, is_active FROM users WHERE id = ?",
+        (session['user_id'],)
+    )
+    user = cursor.fetchone()
+    if user and user['is_active']:
+        cursor.execute(
+            "SELECT role FROM officer_roles WHERE user_id = ? AND is_active = 1 ORDER BY role",
+            (user['id'],)
+        )
+        roles = [row['role'] for row in cursor.fetchall()]
+        session['student_id'] = user['student_id']
+        session['full_name'] = f"{user['first_name']} {user['last_name']}"
+        session['section'] = user['section']
+        session['is_admin'] = bool(user['is_admin'])
+        session['is_officer'] = bool(roles)
+        session['roles'] = roles
+    else:
+        session.clear()
+    conn.close()
+    return user
+
 def login_required(f):
     """Decorator to require login"""
     @wraps(f)
     def decorated_function(*args, **kwargs):
         if 'user_id' not in session:
             flash('Please login first', 'warning')
+            return redirect(url_for('login'))
+        if refresh_session_user() is None:
+            flash('Your account is no longer active. Please contact an administrator.', 'warning')
             return redirect(url_for('login'))
         return f(*args, **kwargs)
     return decorated_function
@@ -360,6 +416,16 @@ def admin_required(f):
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
+@app.route('/api/session-status')
+@login_required
+def session_status():
+    """Return current account roles for live browser synchronization."""
+    return jsonify({
+        'user_id': session['user_id'],
+        'is_admin': bool(session.get('is_admin')),
+        'is_officer': bool(session.get('is_officer')),
+        'roles': session.get('roles', [])
+    })
 def log_action(user_id, action, details=None):
     """Log user action for audit"""
     conn = get_db()
@@ -1039,6 +1105,14 @@ def officer_dashboard():
         WHERE scan_time::timestamp::date = %s::date
     ''', (today,))
     today_attendance = cursor.fetchone()[0]
+
+    cursor.execute('''
+        SELECT id, filename, event_id, size_bytes, created_at
+        FROM report_exports
+        ORDER BY created_at DESC
+        LIMIT 20
+    ''')
+    saved_reports = cursor.fetchall()
     
     conn.close()
     
@@ -1053,6 +1127,7 @@ def officer_dashboard():
                          user=user,
                          events=events,
                          today_attendance=today_attendance,
+                         saved_reports=saved_reports,
                          is_full_access=is_full_access,
                          roles=roles)
 
@@ -1403,89 +1478,72 @@ def api_scan_qr():
         if student_info.get('eventId') != event_id:
             return jsonify({'error': 'QR code is for a different event'}), 400
         
-        # Check if student exists
         conn = get_db()
         cursor = conn.cursor()
-        cursor.execute("SELECT * FROM users WHERE student_id = ?", (student_info['studentId'],))
-        user = cursor.fetchone()
-        
-        if not user:
+        try:
+            user, event, attendance_date, status = _load_scan_context(
+                cursor, student_info.get('studentId'), event_id, session_type
+            )
+        except LookupError as error:
             conn.close()
-            return jsonify({'error': 'Student not found'}), 404
+            return jsonify({'error': str(error)}), 404
+        except ValueError as error:
+            conn.close()
+            return jsonify({'error': str(error)}), 400
         
         # Check if already scanned for this session
         record_id = f"ATT-{datetime.now().strftime('%Y%m%d%H%M%S')}-{student_info['studentId']}-{secrets.token_hex(2).upper()}"
         
         cursor.execute('''
-            SELECT * FROM attendance 
-            WHERE student_id = ? AND event_id = ? AND session_type = ?
-            AND scan_time::timestamp::date = %s::timestamp::date
-        ''', (student_info['studentId'], event_id, session_type, datetime.now().isoformat()))
+            SELECT 1 FROM attendance
+            WHERE student_id = ? AND event_id = ? AND session_type = ? AND attendance_date = ?
+        ''', (user['student_id'], event_id, session_type, attendance_date))
         
         existing = cursor.fetchone()
         
         if existing:
             conn.close()
             return jsonify({
-                'error': f"{student_info['name']} already scanned for {session_type}",
+                'error': f"{user['first_name']} {user['last_name']} already scanned for {session_type}",
                 'already_scanned': True
             }), 400
         
-        # Get event to check cutoff times
-        cursor.execute("SELECT * FROM events WHERE event_id = ?", (event_id,))
-        event = cursor.fetchone()
-        
-        if not event:
-            conn.close()
-            return jsonify({'error': 'Event not found'}), 404
-        
-        # Determine if late
-        current_time = datetime.now().strftime('%H:%M')
-        is_late = False
-        
-        if session_type == 'am_in' and event['am_timein_cutoff']:
-            is_late = current_time > event['am_timein_cutoff']
-        elif session_type == 'am_out' and event['am_timeout_cutoff']:
-            is_late = current_time > event['am_timeout_cutoff']
-        elif session_type == 'pm_in' and event['pm_timein_cutoff']:
-            is_late = current_time > event['pm_timein_cutoff']
-        elif session_type == 'pm_out' and event['pm_timeout_cutoff']:
-            is_late = current_time > event['pm_timeout_cutoff']
-        
-        status = 'Late' if is_late else 'Present'
-        
         # Record attendance
-        cursor.execute('''
-            INSERT INTO attendance (
-                record_id, student_id, student_name, section, 
-                event_id, session_type, scan_time, scanned_by, status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ''', (
-            record_id,
-            student_info['studentId'],
-            student_info['name'],
-            student_info['section'],
-            event_id,
-            session_type,
-            datetime.now().isoformat(),
-            session['user_id'],
-            status
-        ))
-        
-        conn.commit()
-        
-        # Update attendance summary
-        update_attendance_summary(cursor, student_info['studentId'], event_id)
-        
-        conn.commit()
+        try:
+            cursor.execute('''
+                INSERT INTO attendance (
+                    record_id, student_id, student_name, section,
+                    event_id, session_type, scan_time, attendance_date, scanned_by, status
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', (
+                record_id,
+                user['student_id'],
+                f"{user['first_name']} {user['last_name']}",
+                user['section'],
+                event_id,
+                session_type,
+                datetime.now().isoformat(),
+                attendance_date,
+                session['user_id'],
+                status
+            ))
+            update_attendance_summary(cursor, user['student_id'], event_id)
+            conn.commit()
+        except Exception as error:
+            conn.rollback()
+            if isinstance(error, psycopg2.errors.UniqueViolation):
+                conn.close()
+                return jsonify({'error': 'This student already has a scan for this session today', 'already_scanned': True}), 409
+            raise
         conn.close()
         
         # Log action
-        log_action(session['user_id'], 'scan_qr', f"Scanned {student_info['name']} for {session_type}")
+        official_name = f"{user['first_name']} {user['last_name']}"
+        log_action(session['user_id'], 'scan_qr', f"Scanned {official_name} for {session_type}")
         
         return jsonify({
             'success': True,
-            'message': f"✅ {student_info['name']} recorded: {session_type}",
+            'message': f"✅ {official_name} recorded: {session_type}",
             'status': status,
             'record_id': record_id
         })
@@ -1522,47 +1580,45 @@ def api_scan_qr_batch():
             if info.get('eventId') != event_id:
                 errors.append(f"event mismatch {info.get('eventId')}")
                 continue
-            # need user lookup
             conn = get_db()
             cursor = conn.cursor()
-            cursor.execute("SELECT * FROM users WHERE student_id = ?", (info['studentId'],))
-            user = cursor.fetchone()
-            if not user:
+            try:
+                user, event, attendance_date, status = _load_scan_context(
+                    cursor, info.get('studentId'), event_id, session_type
+                )
+            except (LookupError, ValueError) as error:
                 conn.close()
-                errors.append(f"student {info['studentId']} not found")
+                errors.append(str(error))
                 continue
-            # dedup check
-            cursor.execute('''SELECT 1 FROM attendance WHERE student_id=? AND event_id=? AND session_type=? AND scan_time::timestamp::date = %s::timestamp::date''',
-                           (info['studentId'], event_id, session_type, datetime.now().isoformat()))
+            cursor.execute('''
+                SELECT 1 FROM attendance
+                WHERE student_id=? AND event_id=? AND session_type=? AND attendance_date=?
+            ''', (user['student_id'], event_id, session_type, attendance_date))
             if cursor.fetchone():
                 conn.close()
-                errors.append(f"{info['name']} already scanned {session_type}")
+                errors.append(f"{user['first_name']} {user['last_name']} already scanned {session_type}")
                 continue
-            cursor.execute("SELECT * FROM events WHERE event_id=?", (event_id,))
-            event = cursor.fetchone()
-            if not event:
+            try:
+                record_id = f"ATT-{datetime.now().strftime('%Y%m%d%H%M%S')}-{user['student_id']}-{secrets.token_hex(2).upper()}"
+                cursor.execute('''
+                    INSERT INTO attendance (
+                        record_id, student_id, student_name, section, event_id,
+                        session_type, scan_time, attendance_date, scanned_by, status
+                    ) VALUES (?,?,?,?,?,?,?,?,?,?)
+                ''', (
+                    record_id, user['student_id'],
+                    f"{user['first_name']} {user['last_name']}", user['section'],
+                    event_id, session_type, datetime.now().isoformat(),
+                    attendance_date, session['user_id'], status
+                ))
+                update_attendance_summary(cursor, user['student_id'], event_id)
+                conn.commit()
+                synced += 1
+            except Exception as error:
+                conn.rollback()
+                errors.append(f"{user['student_id']}: {error}")
+            finally:
                 conn.close()
-                errors.append('event not found')
-                continue
-            cur_time = datetime.now().strftime('%H:%M')
-            is_late = False
-            if session_type=='am_in' and event['am_timein_cutoff']:
-                is_late = cur_time > event['am_timein_cutoff']
-            elif session_type=='am_out' and event['am_timeout_cutoff']:
-                is_late = cur_time > event['am_timeout_cutoff']
-            elif session_type=='pm_in' and event['pm_timein_cutoff']:
-                is_late = cur_time > event['pm_timein_cutoff']
-            elif session_type=='pm_out' and event['pm_timeout_cutoff']:
-                is_late = cur_time > event['pm_timeout_cutoff']
-            status = 'Late' if is_late else 'Present'
-            record_id = f"ATT-{datetime.now().strftime('%Y%m%d%H%M%S')}-{info['studentId']}-{secrets.token_hex(2).upper()}"
-            cursor.execute('''INSERT INTO attendance (record_id, student_id, student_name, section, event_id, session_type, scan_time, scanned_by, status) VALUES (?,?,?,?,?,?,?,?,?)''',
-                           (record_id, info['studentId'], info['name'], info['section'], event_id, session_type, datetime.now().isoformat(), session['user_id'], status))
-            conn.commit()
-            update_attendance_summary(cursor, info['studentId'], event_id)
-            conn.commit()
-            conn.close()
-            synced += 1
         return jsonify({'success': True, 'synced': synced, 'failed': len(errors), 'errors': errors[:5]})
     except Exception as e:
         return jsonify({'error': str(e)}), 500
@@ -1658,7 +1714,15 @@ def api_notifications():
 def api_notifications_read():
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("UPDATE notifications SET is_read=1 WHERE user_id=?", (session['user_id'],))
+    data = request.get_json(silent=True) or {}
+    notification_type = data.get('type')
+    if notification_type:
+        cursor.execute(
+            "UPDATE notifications SET is_read=1 WHERE user_id=? AND type=?",
+            (session['user_id'], notification_type)
+        )
+    else:
+        cursor.execute("UPDATE notifications SET is_read=1 WHERE user_id=?", (session['user_id'],))
     conn.commit()
     conn.close()
     return jsonify({'success': True})
@@ -1672,6 +1736,107 @@ def _surname_key(name):
         return name.split(',')[0].strip().lower()
     parts = name.strip().split()
     return parts[-1].lower() if parts else ''
+
+SCAN_WINDOWS = {
+    'am_in': ('has_am_session', 'am_timein_start', 'am_timein_cutoff'),
+    'am_out': ('has_am_session', 'am_timeout_start', 'am_timeout_cutoff'),
+    'pm_in': ('has_pm_session', 'pm_timein_start', 'pm_timein_cutoff'),
+    'pm_out': ('has_pm_session', 'pm_timeout_start', 'pm_timeout_cutoff'),
+}
+
+def _load_scan_context(cursor, student_id, event_id, session_type):
+    """Load authoritative attendance data and validate the scan context."""
+    if session_type not in SCAN_WINDOWS:
+        raise ValueError('Invalid session type')
+
+    cursor.execute("SELECT * FROM users WHERE student_id = ? AND is_active = 1", (student_id,))
+    user = cursor.fetchone()
+    if not user:
+        raise LookupError('Student not found')
+
+    cursor.execute("SELECT * FROM events WHERE event_id = ?", (event_id,))
+    event = cursor.fetchone()
+    if not event:
+        raise LookupError('Event not found')
+    if event['status'] in ('cancelled', 'completed'):
+        raise ValueError('Attendance is closed for this event')
+
+    attendance_date = datetime.now().date().isoformat()
+    if event['event_date'] != attendance_date:
+        raise ValueError('Attendance can only be recorded on the event date')
+
+    enabled_field, start_field, cutoff_field = SCAN_WINDOWS[session_type]
+    if not event[enabled_field]:
+        raise ValueError(f'{session_type} is not enabled for this event')
+
+    current_time = datetime.now().strftime('%H:%M')
+    start_time = event[start_field]
+    cutoff_time = event[cutoff_field]
+    if start_time and current_time < start_time:
+        raise ValueError(f'{session_type} has not started yet')
+    status = 'Late' if cutoff_time and current_time > cutoff_time else 'Present'
+    return user, event, attendance_date, status
+
+def _store_report_export(content, filename, mime_type, event_id=None, section=None):
+    """Persist a generated report in PostgreSQL so it is available on any device."""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        INSERT INTO report_exports
+            (filename, mime_type, content, event_id, section, generated_by, size_bytes)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        RETURNING id
+    ''', (
+        filename,
+        mime_type,
+        psycopg2.Binary(content),
+        event_id,
+        section,
+        session['user_id'],
+        len(content)
+    ))
+    export_id = cursor.fetchone()[0]
+    conn.commit()
+    conn.close()
+    return export_id
+
+@app.route('/api/reports/saved')
+@login_required
+def saved_reports():
+    conn = get_db()
+    cursor = conn.cursor()
+    query = '''
+        SELECT id, filename, mime_type, event_id, section, size_bytes, created_at
+        FROM report_exports
+    '''
+    params = []
+    if not session.get('is_officer') and not session.get('is_admin'):
+        query += ' WHERE generated_by = ?'
+        params.append(session['user_id'])
+    query += ' ORDER BY created_at DESC LIMIT 50'
+    cursor.execute(query, params)
+    reports = [dict(row) for row in cursor.fetchall()]
+    conn.close()
+    return jsonify({'reports': reports})
+
+@app.route('/api/reports/saved/<int:export_id>')
+@login_required
+def download_saved_report(export_id):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('SELECT * FROM report_exports WHERE id = ?', (export_id,))
+    report = cursor.fetchone()
+    conn.close()
+    if not report:
+        return jsonify({'error': 'Report not found'}), 404
+    if not session.get('is_officer') and not session.get('is_admin') and report['generated_by'] != session['user_id']:
+        return jsonify({'error': 'Access denied'}), 403
+    return send_file(
+        BytesIO(bytes(report['content'])),
+        as_attachment=True,
+        download_name=report['filename'],
+        mimetype=report['mime_type']
+    )
 
 @app.route('/api/reports/attendance/excel')
 @login_required
@@ -1762,6 +1927,14 @@ def report_excel():
                 meta.to_excel(writer, sheet_name='Meta', index=False, header=False)
             output.seek(0)
             fname = f"DIGITS_Attendance_{event_id or 'All'}_{datetime.now().strftime('%Y%m%d')}.xlsx"
+            _store_report_export(
+                output.getvalue(),
+                fname,
+                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                event_id,
+                section
+            )
+            output.seek(0)
             return send_file(output, as_attachment=True, download_name=fname, mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
         except Exception as e:
             # fallback to CSV if excel engine fails (e.g., missing openpyxl)
@@ -1781,6 +1954,8 @@ def report_excel():
     output.write(sio.getvalue().encode('utf-8'))
     output.seek(0)
     fname = f"DIGITS_Attendance_{datetime.now().strftime('%Y%m%d')}.csv"
+    _store_report_export(output.getvalue(), fname, 'text/csv', event_id, section)
+    output.seek(0)
     return send_file(output, as_attachment=True, download_name=fname, mimetype='text/csv')
 
 @app.route('/api/reports/attendance/pdf')

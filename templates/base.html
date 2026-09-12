@@ -82,6 +82,43 @@
     <script src="{{ url_for('static', filename='js/script.js') }}"></script>
     <script src="{{ url_for('static', filename='js/offline-db.js') }}"></script>
     <script>
+      // Keep navigation and server-side permissions in sync after role changes.
+      {% if session.user_id %}
+      (function(){
+        const initialRoleState = {{ {
+          'is_admin': session.get('is_admin', false),
+          'is_officer': session.get('is_officer', false),
+          'roles': session.get('roles', [])
+        } | tojson }};
+        let roleSyncInFlight = false;
+        function roleStateChanged(current){
+          return current.is_admin !== initialRoleState.is_admin ||
+            current.is_officer !== initialRoleState.is_officer ||
+            JSON.stringify(current.roles || []) !== JSON.stringify(initialRoleState.roles || []);
+        }
+        async function syncRoleState(){
+          if(roleSyncInFlight || document.hidden) return;
+          roleSyncInFlight = true;
+          try{
+            const response = await fetch('/api/session-status', {credentials:'same-origin', cache:'no-store'});
+            if(response.ok){
+              const current = await response.json();
+              if(roleStateChanged(current)) window.location.reload();
+            } else if(response.status === 401 || response.redirected){
+              window.location.href = '/login';
+            }
+          } catch(e) {
+            // A temporary network failure should not disrupt the current page.
+          } finally {
+            roleSyncInFlight = false;
+          }
+        }
+        setInterval(syncRoleState, 5000);
+        document.addEventListener('visibilitychange', function(){
+          if(!document.hidden) syncRoleState();
+        });
+      })();
+      {% endif %}
       // Register SW (maroon & gold shell)
       if('serviceWorker' in navigator){
         window.addEventListener('load', ()=>{

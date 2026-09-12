@@ -64,7 +64,7 @@
 {% block extra_js %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
-  let dailyChart, eventsChart, sectionChart;
+  var dailyChart, eventsChart, sectionChart;
   async function loadAnalytics(){
     const button = document.getElementById('analyticsRefresh');
     if(button){ button.disabled = true; button.textContent = '⏳ Loading…'; }
@@ -143,5 +143,6 @@
     a.download = 'DIGITS_' + id + '.png';
     a.click();
   }
+  runWhenReady(loadAnalytics);
 </script>
 {% endblock %}

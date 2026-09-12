@@ -188,15 +188,15 @@ endblock %} {% block content %}
 {% endblock %} {% block extra_js %}
 <script>
   // Year → Section mapping (clean, concise)
-  const yearSections = {
+  var yearSections = {
     "1st Year": ["AI11","AI12","AI13","AI14","AI15"],
     "2nd Year": ["AI21","AI22","AI23","AI24","AI25"],
     "3rd Year": ["AI31","AI32","AI33","AI34","AI35"],
     "4th Year": ["AI41","AI42","AI43","AI44","AI45"]
   };
-  const yearEl = document.getElementById("year_level");
-  const sectionEl = document.getElementById("section");
-  const hintEl = document.getElementById("sectionHint");
+  var yearEl = document.getElementById("year_level");
+  var sectionEl = document.getElementById("section");
+  var hintEl = document.getElementById("sectionHint");
   function populateSections(){
     const y = yearEl.value;
     const list = yearSections[y] || [];

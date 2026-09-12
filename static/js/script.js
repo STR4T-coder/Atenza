@@ -1,43 +1,81 @@
-// Auto-hide flash messages after 5 seconds
-document.addEventListener("DOMContentLoaded", function () {
-  const flashMessages = document.querySelectorAll(".flash-message");
-  flashMessages.forEach(function (msg) {
+// ============================================================
+// DIGITS base scripts — runs on every page.
+// Page-specific scripts live in {% block extra_js %} (below).
+// ============================================================
+
+// runWhenReady(fn): run fn now if the DOM is already interactive/complete
+// (i.e. after a fragment swap re-injected the page scripts), otherwise wait
+// for the real DOMContentLoaded event. Page scripts should use this instead
+// of a raw DOMContentLoaded listener so they also fire after a swap.
+function runWhenReady(fn) {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', fn);
+  } else {
+    fn();
+  }
+}
+window.runWhenReady = runWhenReady;
+
+// runWhenAllReady(fn): like runWhenReady but runs fn twice — once now (or on
+// DOMContentLoaded) AND once more after every fragment navigation, so
+// document-level bindings (flash auto-hide, password validation) are re-applied
+// to freshly swapped-in content. Keeps its own guard so we never double-bind
+// the exact same element twice.
+function runWhenAllReady(fn) {
+  runWhenReady(fn);
+  document.addEventListener('fragment:navigated', fn);
+}
+window.runWhenAllReady = runWhenAllReady;
+
+// ============================================================
+// Flash auto-hide (re-bound on every fragment navigation)
+// ============================================================
+function autoHideFlashMessages() {
+  document.querySelectorAll('.flash-message').forEach(function (msg) {
+    if (msg.dataset.flashArmed) return; // already had a timer from a prior swap
+    msg.dataset.flashArmed = '1';
     setTimeout(function () {
-      msg.style.opacity = "0";
-      msg.style.transition = "opacity 0.5s, transform 0.5s";
-      msg.style.transform = "translateY(-6px)";
+      msg.style.opacity = '0';
+      msg.style.transition = 'opacity 0.5s, transform 0.5s';
+      msg.style.transform = 'translateY(-6px)';
       setTimeout(function () {
         if (msg.parentNode) msg.remove();
       }, 500);
     }, 5000);
   });
-});
+}
+runWhenAllReady(autoHideFlashMessages);
 
-// Password confirmation validation
-document.addEventListener("DOMContentLoaded", function () {
-  document.querySelectorAll("form").forEach(function (form) {
-    const passwordField = form.querySelector("#password, #new_password");
-    const confirmField = form.querySelector("#confirm_password");
+// ============================================================
+// Password confirmation validation (re-bound after swaps)
+// ============================================================
+function bindPasswordValidation() {
+  document.querySelectorAll('form').forEach(function (form) {
+    if (form.dataset.pwdBound) return;
+    const passwordField = form.querySelector('#password, #new_password');
+    const confirmField = form.querySelector('#confirm_password');
     if (passwordField && confirmField) {
-      form.addEventListener("submit", function (e) {
+      form.dataset.pwdBound = '1';
+      form.addEventListener('submit', function (e) {
         if (passwordField.value !== confirmField.value) {
           e.preventDefault();
-          alert("Passwords do not match!");
+          alert('Passwords do not match!');
           confirmField.focus();
         }
       });
     }
   });
-});
+}
+runWhenAllReady(bindPasswordValidation);
 
 // Lightweight focus trap for modals with .open
-document.addEventListener("keydown", function (e) {
-  if (e.key === "Escape") {
-    document.querySelectorAll(".modal.open").forEach(function (m) {
-      m.classList.remove("open");
-      m.style.display = "none";
-      m.setAttribute("aria-hidden", "true");
-      document.body.style.overflow = "";
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') {
+    document.querySelectorAll('.modal.open').forEach(function (m) {
+      m.classList.remove('open');
+      m.style.display = 'none';
+      m.setAttribute('aria-hidden', 'true');
+      document.body.style.overflow = '';
     });
   }
 });

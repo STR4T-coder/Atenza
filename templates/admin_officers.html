@@ -374,10 +374,10 @@ endblock %} {% block content %}
 </style>
 {% endblock %} {% block extra_js %}
 <script>
-  let selectedUserId = null;
-  let selectedUserName = "";
-  let selectedStudentId = "";
-  let currentYear = 'all';
+  var selectedUserId = null;
+  var selectedUserName = "";
+  var selectedStudentId = "";
+  var currentYear = 'all';
 
   function setYearTab(year, btn){
     currentYear = year;
@@ -510,7 +510,7 @@ endblock %} {% block content %}
   }
 
   // Init year filter count
-  document.addEventListener('DOMContentLoaded', ()=>{ try{ filterUsers(); }catch(e){} });
+  runWhenReady(()=>{ try{ filterUsers(); }catch(e){} });
   // Close modal on click outside
   window.onclick = function (event) {
     const modal = document.getElementById("assignModal");

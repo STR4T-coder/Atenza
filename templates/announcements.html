@@ -107,7 +107,7 @@
       alert('✅ Announcement published — notifications queued');
     } else alert('Error: '+(j.error||'unknown'));
   }
-  document.addEventListener('DOMContentLoaded', ()=>{ loadAnns(); loadNotifications(); });
+  runWhenReady(()=>{ loadAnns(); loadNotifications(); });
   // allow closing modal on backdrop
   document.getElementById('annModal')?.addEventListener('click', e=>{ if(e.target.id==='annModal') closeAnnModal(); });
 </script>

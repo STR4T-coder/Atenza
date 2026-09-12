@@ -39,7 +39,7 @@
 
       <div class="form-actions">
         <button type="submit" class="btn btn-primary btn-block">Login</button>
-        <a href="{{ url_for('register') }}" class="btn btn-link"
+        <a href="{{ url_for('register_email') }}" class="btn btn-link"
           >Don't have an account? Register</a
         >
       </div>
@@ -50,7 +50,7 @@
       <a href="{{ url_for('reset_password') }}" class="btn btn-ghost btn-block" style="border-style:dashed;">
         🔑 Forgot password? Reset it
       </a>
-      <p class="small muted" style="text-align:center; margin:0;">Reset works offline — verifies via Student ID + email/DOB on file.</p>
+      <p class="small muted" style="text-align:center; margin:0;">Reset works offline — verifies via Student ID + email/last name on file.</p>
     </div>
 
     <p class="small muted" style="text-align:center; margin-top:12px;">Need help? Contact your DIGITS officer.</p>

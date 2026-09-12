@@ -591,10 +591,46 @@ def index():
     return render_template('index.html')
 
 # ===== REGISTRATION =====
+@app.route('/register/email', methods=['GET', 'POST'])
+def register_email():
+    """Step 1 of registration: collect the email before showing the full form.
+    The registration form already has many inputs, so email is grabbed first."""
+    if request.method == 'POST':
+        email = request.form.get('email', '').strip().lower()
+        
+        if not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]+$', email):
+            flash('Please enter a valid email address.', 'danger')
+            return render_template('register_email.html', email=email)
+        
+        # Check email uniqueness
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute('SELECT id FROM users WHERE LOWER(email) = ?', (email,))
+        if cursor.fetchone():
+            conn.close()
+            flash('That email is already registered. Please login instead.', 'danger')
+            return render_template('register_email.html', email=email)
+        conn.close()
+        
+        # Carry it forward to the full registration form
+        session['pending_email'] = email
+        return redirect(url_for('register'))
+    
+    return render_template('register_email.html')
+
 @app.route('/register', methods=['GET', 'POST'])
 def register():
-    """Student registration"""
+    """Student registration (step 2) — email is collected first at /register/email"""
+    # Safety: keep the two-step flow intact if someone deep-links to /register
+    if request.method == 'GET' and not session.get('pending_email'):
+        return redirect(url_for('register_email'))
+    
     if request.method == 'POST':
+        email = session.get('pending_email', '').strip().lower()
+        if not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]+$', email):
+            flash('Please start with your email first.', 'danger')
+            return redirect(url_for('register_email'))
+        
         # Get form data
         student_id = request.form.get('student_id', '').strip()
         last_name = request.form.get('last_name', '').strip()
@@ -603,8 +639,6 @@ def register():
         section = request.form.get('section', '').strip().upper()
         year_level = request.form.get('year_level', '').strip()
         gender = request.form.get('gender', '').strip()
-        date_of_birth = request.form.get('date_of_birth', '').strip()
-        email = request.form.get('email', '').strip()
         contact = request.form.get('contact', '').strip()
         password = request.form.get('password', '').strip()
         confirm_password = request.form.get('confirm_password', '').strip()
@@ -648,35 +682,37 @@ def register():
             conn.close()
             return render_template('register.html')
         
-        # Handle photo upload
-        photo_data = None
-        if 'photo' in request.files:
-            photo = request.files['photo']
-            if photo and allowed_file(photo.filename):
-                # Convert image to base64
-                photo_data = base64.b64encode(photo.read()).decode('utf-8')
-                photo_data = f"data:{photo.content_type};base64,{photo_data}"
+        # Check email uniqueness again (in case it was taken between the two steps)
+        cursor.execute('SELECT id FROM users WHERE LOWER(email) = ?', (email,))
+        if cursor.fetchone():
+            conn.close()
+            flash('That email is already registered on another account.', 'danger')
+            return redirect(url_for('register_email'))
         
         # Hash password (default: last name, but use provided password)
         password_hash = hash_password(password)
         
         # Insert user (returning the new auto id — Postgres has no lastrowid)
+        # NOTE: photo is uploaded later from Settings; DOB is no longer collected.
         cursor.execute('''
             INSERT INTO users (
                 student_id, last_name, first_name, middle_initial,
-                section, year_level, gender, date_of_birth, email, contact,
-                photo, password_hash, is_verified
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                section, year_level, gender, email, contact,
+                password_hash, is_verified
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             RETURNING id
         ''', (
             student_id, last_name, first_name, middle_initial,
-            section, year_level, gender, date_of_birth, email, contact,
-            photo_data, password_hash, 1
+            section, year_level, gender, email, contact,
+            password_hash, 1
         ))
         
         conn.commit()
         user_id = cursor.fetchone()[0]
         conn.close()
+        
+        # Clear the one-shot email so a fresh /register starts clean
+        session.pop('pending_email', None)
         
         # Log registration
         log_action(user_id, 'register', f"Student {student_id} registered")
@@ -1025,6 +1061,36 @@ def settings():
             
             log_action(session['user_id'], 'update_profile', f"Updated email/contact")
             flash('Profile updated successfully!', 'success')
+        
+        elif action == 'update_photo':
+            # Profile photo upload — stored as a base64 data URI in the DB
+            photo_data = None
+            if 'photo' in request.files:
+                photo = request.files['photo']
+                if photo and allowed_file(photo.filename):
+                    photo_data = base64.b64encode(photo.read()).decode('utf-8')
+                    photo_data = f"data:{photo.content_type};base64,{photo_data}"
+            
+            if not photo_data:
+                flash('Please choose a valid image file (PNG/JPG/GIF).', 'danger')
+                return render_template('settings.html', user=user)
+            
+            # Guard against oversized uploads (base64 inflates ~33%)
+            if len(photo_data) > 3 * 1024 * 1024:
+                flash('Image is too large. Please upload a smaller photo.', 'danger')
+                return render_template('settings.html', user=user)
+            
+            conn = get_db()
+            cursor = conn.cursor()
+            cursor.execute('''
+                UPDATE users SET photo = ?, updated_at = CURRENT_TIMESTAMP::text
+                WHERE id = ?
+            ''', (photo_data, session['user_id']))
+            conn.commit()
+            conn.close()
+            
+            log_action(session['user_id'], 'update_photo', "Profile photo updated")
+            flash('Profile photo updated successfully!', 'success')
         
         return redirect(url_for('settings'))
     

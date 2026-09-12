@@ -7,7 +7,25 @@ endblock %} {% block content %}
       <p>Register as a DIGITS member</p>
     </div>
 
-    <form method="POST" enctype="multipart/form-data" class="auth-form">
+    <form method="POST" class="auth-form">
+      <!-- Account Email (confirmed in the previous step) -->
+      <div class="form-section">
+        <h3>Account Email</h3>
+        <div class="form-group">
+          <input
+            type="email"
+            id="email"
+            name="email"
+            value="{{ session.pending_email }}"
+            readonly
+            tabindex="-1"
+          />
+          <small>
+            <a href="{{ url_for('register_email') }}">Change email</a>
+          </small>
+        </div>
+      </div>
+
       <!-- Personal Information -->
       <div class="form-section">
         <h3>Personal Information</h3>
@@ -79,8 +97,7 @@ endblock %} {% block content %}
           </div>
         </div>
 
-        <div class="form-row">
-          <div class="form-group">
+        <div class="form-group">
             <label for="gender">Gender *</label>
             <select id="gender" name="gender" required>
               <option value="">Select Gender</option>
@@ -89,11 +106,6 @@ endblock %} {% block content %}
               <option value="Prefer not to say">Prefer not to say</option>
             </select>
           </div>
-          <div class="form-group">
-            <label for="date_of_birth">Date of Birth</label>
-            <input type="date" id="date_of_birth" name="date_of_birth" />
-          </div>
-        </div>
       </div>
 
       <!-- Contact Information -->
@@ -101,15 +113,6 @@ endblock %} {% block content %}
         <h3>Contact Information</h3>
 
         <div class="form-row">
-          <div class="form-group">
-            <label for="email">Email Address</label>
-            <input
-              type="email"
-              id="email"
-              name="email"
-              placeholder="juan.delacruz@example.com"
-            />
-          </div>
           <div class="form-group">
             <label for="contact">Contact Number</label>
             <input
@@ -122,22 +125,14 @@ endblock %} {% block content %}
         </div>
       </div>
 
-      <!-- Photo Upload -->
+      <!-- Photo Note -->
       <div class="form-section">
         <h3>Profile Photo</h3>
-        <div class="form-group">
-          <label for="photo">Upload ID Picture</label>
-          <div class="photo-upload">
-            <input type="file" id="photo" name="photo" accept="image/*" />
-            <div class="photo-preview" id="photoPreview">
-              <span>No photo selected</span>
-            </div>
-          </div>
-          <small
-            >Please upload a clear photo of your face (ID picture
-            preferred)</small
-          >
-        </div>
+        <p class="small muted">
+          Skip this for now — you can upload your photo later from
+          <strong>Settings</strong> on your dashboard. Until then, your initials
+          will be shown as your profile picture.
+        </p>
       </div>
 
       <!-- Security -->
@@ -229,18 +224,5 @@ endblock %} {% block content %}
     btn.setAttribute("aria-label", isPwd?"Hide password":"Show password");
   }
   window.togglePwd = togglePwd;
-
-  document.getElementById("photo").addEventListener("change", function (e) {
-    const preview = document.getElementById("photoPreview");
-    if (this.files && this.files[0]) {
-      const reader = new FileReader();
-      reader.onload = function (event) {
-        preview.innerHTML = `<img src="${event.target.result}" alt="Preview">`;
-      };
-      reader.readAsDataURL(this.files[0]);
-    } else {
-      preview.innerHTML = "<span>No photo selected</span>";
-    }
-  });
 </script>
 {% endblock %}

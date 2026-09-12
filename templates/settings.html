@@ -93,6 +93,37 @@ endblock %} {% block content %}
     </div>
 
     <div class="settings-card">
+      <h2>🖼️ Profile Photo</h2>
+      <p class="small muted" style="margin-bottom:12px;">
+        Upload a photo of yourself. Until then your initials are used.
+      </p>
+      <div style="display:flex; align-items:center; gap:16px; margin-bottom:14px;">
+        <div class="profile-photo" id="photoPreviewWrap">
+          {% if user.photo %}
+          <img src="{{ user.photo }}" alt="Profile Photo" style="width:96px; height:96px; border-radius:50%; object-fit:cover; border:2px solid var(--gold);" />
+          {% else %}
+          <div style="width:96px; height:96px; border-radius:50%; background:var(--maroon); color:var(--gold); display:flex; align-items:center; justify-content:center; font-weight:800; font-size:28px; border:2px solid var(--gold);">{{ user.first_name[0]|upper }}{{ user.last_name[0]|upper }}</div>
+          {% endif %}
+        </div>
+        <div class="small muted" id="photoPreviewName" style="line-height:1.5;">
+          {{ user.first_name }} {{ user.last_name }}<br />
+          {{ user.student_id }}
+        </div>
+      </div>
+      <form method="POST" enctype="multipart/form-data" class="settings-form">
+        <input type="hidden" name="action" value="update_photo" />
+        <div class="form-group">
+          <label for="photo">Choose Photo</label>
+          <input type="file" id="photo" name="photo" accept="image/*" />
+          <div class="photo-preview" id="photoPreview" style="margin-top:8px; display:none;">
+            <img id="photoPreviewImg" alt="">
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary">Upload Photo</button>
+      </form>
+    </div>
+
+    <div class="settings-card">
       <h2>📋 Profile Information</h2>
       <div class="profile-info">
         <div class="profile-row">
@@ -118,11 +149,6 @@ endblock %} {% block content %}
           <span class="profile-value">{{ user.gender }}</span>
         </div>
       </div>
-      {% if user.photo %}
-      <div class="profile-photo">
-        <img src="{{ user.photo }}" alt="Profile Photo" />
-      </div>
-      {% endif %}
     </div>
   </div>
 </div>
@@ -136,6 +162,21 @@ endblock %} {% block content %}
     el.type=isPwd?"text":"password";
     btn.textContent=isPwd?"🙈":"👁️";
   }
+  var preview = document.getElementById('photoPreview');
+  var previewImg = document.getElementById('photoPreviewImg');
+  var photoInput = document.getElementById('photo');
+  function handlePhotoChange(){
+    if(this.files && this.files[0]){
+      var reader = new FileReader();
+      reader.onload = function(e){
+        previewImg.src = e.target.result;
+        preview.style.display = 'block';
+        document.getElementById('photoPreviewWrap').innerHTML = '<img src="' + e.target.result + '" alt="Profile Photo" style="width:96px; height:96px; border-radius:50%; object-fit:cover; border:2px solid var(--gold);" />';
+      };
+      reader.readAsDataURL(this.files[0]);
+    }
+  }
+  if(photoInput){ photoInput.addEventListener('change', handlePhotoChange); }
   // Clean, concise UX: confirm before submit if email looks invalid
   document.getElementById('profileForm')?.addEventListener('submit', function(e){
     const email=document.getElementById('email').value.trim();

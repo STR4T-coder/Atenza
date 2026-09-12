@@ -9,7 +9,7 @@ Attendance{% endblock %} {% block content %}
         {% if user.photo %}
         <img src="{{ user.photo }}" alt="Profile Photo" />
         {% else %}
-        <div class="avatar-placeholder">📷</div>
+        <div class="avatar-placeholder" style="font-weight:800;">{{ user.first_name[0]|upper }}{{ user.last_name[0]|upper }}</div>
         {% endif %}
       </div>
       <div class="student-details">
@@ -66,7 +66,7 @@ Attendance{% endblock %} {% block content %}
     <ul>
       <li>Select an event from the dropdown</li>
       <li>Click "Generate QR Code"</li>
-      <li>Your QR code will appear with your photo</li>
+      <li>Your QR code will appear with your name, section and profile</li>
       <li>Download and save your QR code</li>
       <li>Present this QR code to the officer at the event</li>
     </ul>

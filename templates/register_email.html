@@ -1,0 +1,36 @@
+{% extends "base.html" %} {% block title %}Register - DIGITS Attendance{%
+endblock %} {% block content %}
+<div class="auth-container">
+  <div class="auth-card">
+    <div class="auth-header">
+      <h1>📧 Start Registration</h1>
+      <p>First, let's confirm your email address</p>
+    </div>
+
+    <form method="POST" class="auth-form" id="emailForm">
+      <div class="form-group">
+        <label for="email">Email Address *</label>
+        <input
+          type="email"
+          id="email"
+          name="email"
+          placeholder="juan.delacruz@example.com"
+          value="{{ email or '' }}"
+          required
+          autocomplete="email"
+        />
+        <small>We'll use this for your account and password recovery.</small>
+      </div>
+
+      <div class="form-actions" style="margin-top: 4px;">
+        <button type="submit" class="btn btn-primary btn-block">
+          Continue →
+        </button>
+        <a href="{{ url_for('login') }}" class="btn btn-link"
+          >Already have an account? Login</a
+        >
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -4,6 +4,7 @@ import RouteGuard, { AdminGuard } from './components/RouteGuard'
 import Layout from './components/Layout'
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
+import LinkProfilePage from './pages/LinkProfilePage'
 import DashboardPage from './pages/DashboardPage'
 import SettingsPage from './pages/SettingsPage'
 import AdminPage from './pages/AdminPage'
@@ -24,6 +25,7 @@ function App() {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/link-profile" element={<LinkProfilePage />} />
           <Route
             path="/"
             element={

@@ -25,6 +25,7 @@ interface AuthContextValue {
   recovery: boolean
   signIn: (email: string, password: string) => Promise<string | null>
   signUp: (email: string, password: string) => Promise<SignUpResult>
+  googleSignIn: () => Promise<string | null>
   signOut: () => Promise<void>
   refreshProfile: () => Promise<void>
 }
@@ -109,6 +110,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const googleSignIn = useCallback(async () => {
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: `${window.location.origin}` },
+    })
+    return error?.message ?? null
+  }, [])
+
   const signOut = useCallback(async () => {
     await supabase.auth.signOut()
     setRecovery(false)
@@ -122,7 +131,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ session, user, profile, roles, loading, recovery, signIn, signUp, signOut, refreshProfile }}
+      value={{ session, user, profile, roles, loading, recovery, signIn, signUp, googleSignIn, signOut, refreshProfile }}
     >
       {children}
     </AuthContext.Provider>

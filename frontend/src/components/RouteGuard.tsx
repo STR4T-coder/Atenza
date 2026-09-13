@@ -18,7 +18,7 @@ export default function RouteGuard({ children }: { children: ReactNode }) {
   }
   if (profile === null && session) {
     // Signed in to Supabase but no local profile yet.
-    return <Navigate to="/register" replace />
+    return <Navigate to="/link-profile" replace />
   }
   return <>{children}</>
 }

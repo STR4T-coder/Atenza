@@ -1,6 +1,6 @@
 {% extends "base.html" %} {% block title %}Register - DIGITS Attendance{%
 endblock %} {% block content %}
-<div class="auth-container">
+<div class="auth-container register-page">
   <div class="auth-card">
     <div class="auth-header">
       <h1>📝 Create Account</h1>
@@ -12,14 +12,10 @@ endblock %} {% block content %}
       <div class="form-section">
         <h3>Account Email</h3>
         <div class="form-group">
-          <input
-            type="email"
-            id="email"
-            name="email"
-            value="{{ session.pending_email }}"
-            readonly
-            tabindex="-1"
-          />
+          <div class="static-email" aria-label="Confirmed account email">
+            {{ session.pending_email }}
+          </div>
+          <input type="hidden" name="email" value="{{ session.pending_email }}" />
           <small>
             <a href="{{ url_for('register_email') }}">Change email</a>
           </small>

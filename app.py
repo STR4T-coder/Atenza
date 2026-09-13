@@ -490,6 +490,34 @@ def admin_required(f):
         return f(*args, **kwargs)
     return decorated_function
 
+# Counterparts: full-access officers can also manage events/analytics.
+FULL_ACCESS_ROLES = ['President', 'Vice President', 'Secretary', 'Deputy Secretary',
+                     'Treasurer', 'Deputy Treasurer', 'Auditor', 'Deputy Auditor',
+                     'PIO', 'Deputy PIO']
+
+def is_class_rep_only():
+    """True when the current user's only officer role is Class Representative.
+    Class reps can scan attendance but have no officer dashboard/analytics access."""
+    if session.get('is_admin'):
+        return False
+    roles = session.get('roles', [])
+
+    for role in roles:
+        if role != 'Class Representative':
+            return False
+    return bool(roles)
+
+@app.context_processor
+def inject_role_helpers():
+    """Expose role helpers to all templates (base.html nav gating)."""
+    return {
+        'is_class_rep_only': is_class_rep_only(),
+        'is_full_access_officer': bool(
+            session.get('is_admin') or (session.get('roles') and
+            any(r in FULL_ACCESS_ROLES for r in session.get('roles', [])))
+        ),
+    }
+
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
@@ -608,6 +636,9 @@ def send_notification(user_id, title, message, type='info', link=None):
 def index():
     """Landing page"""
     if 'user_id' in session:
+        if is_class_rep_only():
+            # Class reps log in as officers → their only tool is the scanner.
+            return redirect(url_for('scan_qr_page', autostart=1))
         if session.get('is_officer') or session.get('is_admin'):
             return redirect(url_for('dashboard_picker'))
         return redirect(url_for('dashboard'))
@@ -808,6 +839,9 @@ def login():
                 log_action(user['id'], 'login', f"User logged in")
                 
                 flash(f'Welcome back, {user["first_name"]}!', 'success')
+                # Class reps log in as officers → straight to the scanner.
+                if is_class_rep_only():
+                    return redirect(url_for('scan_qr_page', autostart=1))
                 # Officers/admins pick which dashboard after login; students go straight in.
                 if session.get('is_officer') or session.get('is_admin'):
                     return redirect(url_for('dashboard_picker'))
@@ -947,6 +981,9 @@ def logout():
 @login_required
 def dashboard():
     """User dashboard"""
+    # Class reps have no dashboard — the scanner is their only page.
+    if is_class_rep_only():
+        return redirect(url_for('scan_qr_page', autostart=1))
     conn = get_db()
     cursor = conn.cursor()
     
@@ -1006,6 +1043,9 @@ def dashboard():
 @login_required
 def dashboard_picker():
     """Officers/admins choose between the student dashboard and the officer dashboard."""
+    # Class reps don't get a dashboard — the scanner is their only officer tool.
+    if is_class_rep_only():
+        return redirect(url_for('scan_qr_page', autostart=1))
     is_officer_like = session.get('is_officer') or session.get('is_admin')
     roles = session.get('roles', [])
     # Class Representatives are a special kind of officer — their main tool is the scanner.
@@ -1025,6 +1065,9 @@ def dashboard_picker():
 @login_required
 def settings():
     """User settings - change password, update profile"""
+    # Class reps only have the scanner.
+    if is_class_rep_only():
+        return redirect(url_for('scan_qr_page', autostart=1), code=303)
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM users WHERE id = ?", (session['user_id'],))
@@ -1381,8 +1424,7 @@ def officer_dashboard():
     
     # Class Representatives: their main duty is scanning, so send them straight
     # to the scanner (camera auto-opens). If they only hold that role, skip the dashboard.
-    only_class_rep = bool(roles) and all(role == 'Class Representative' for role in roles)
-    if only_class_rep and not session.get('is_admin'):
+    if is_class_rep_only():
         return redirect(url_for('scan_qr_page', autostart=1))
     
     return render_template('officer_dashboard.html',
@@ -1571,6 +1613,10 @@ def update_event_status(event_id):
 @app.route('/archive')
 @login_required
 def archive_page():
+    # Class reps only have the scanner — no dashboard/analytics/archive.
+    if is_class_rep_only():
+        flash('Class Representatives can only use the scanner.', 'warning')
+        return redirect(url_for('scan_qr_page'))
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("""
@@ -1586,6 +1632,8 @@ def archive_page():
 @app.route('/api/events/archive')
 @login_required
 def api_events_archive():
+    if is_class_rep_only():
+        return jsonify({'error': 'Class Representatives only have scanner access'}), 403
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM events WHERE status IN ('completed','cancelled') ORDER BY event_date DESC LIMIT 50")
@@ -1599,6 +1647,9 @@ def api_events_archive():
 @login_required
 def generate_qr_page():
     """Page for students to generate their QR code"""
+    # Class reps only have the scanner.
+    if is_class_rep_only():
+        return redirect(url_for('scan_qr_page', autostart=1))
     conn = get_db()
     cursor = conn.cursor()
     
@@ -1623,6 +1674,9 @@ def generate_qr_page():
 def api_generate_qr():
     """Generate QR code for student"""
     try:
+        # Class reps only have the scanner.
+        if is_class_rep_only():
+            return jsonify({'error': 'Class Representatives only have scanner access'}), 403
         data = request.get_json()
         event_id = data.get('event_id')
         
@@ -1929,6 +1983,9 @@ def api_scan_history():
 @app.route('/api/announcements', methods=['GET','POST'])
 @login_required
 def api_announcements():
+    # Class reps only have the scanner.
+    if is_class_rep_only():
+        return jsonify({'error': 'Class Representatives only have scanner access'}), 403
     conn = get_db()
     cursor = conn.cursor()
     if request.method == 'GET':
@@ -2075,6 +2132,9 @@ def _store_report_export(content, filename, mime_type, event_id=None, section=No
 @app.route('/api/reports/saved')
 @login_required
 def saved_reports():
+    # Class reps only have the scanner.
+    if is_class_rep_only():
+        return jsonify({'error': 'Class Representatives only have scanner access'}), 403
     conn = get_db()
     cursor = conn.cursor()
     query = '''
@@ -2094,6 +2154,9 @@ def saved_reports():
 @app.route('/api/reports/saved/<int:export_id>')
 @login_required
 def download_saved_report(export_id):
+    # Class reps only have the scanner.
+    if is_class_rep_only():
+        return jsonify({'error': 'Class Representatives only have scanner access'}), 403
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute('SELECT * FROM report_exports WHERE id = ?', (export_id,))
@@ -2114,6 +2177,10 @@ def download_saved_report(export_id):
 @login_required
 def report_excel():
     """Excel export sorted alphabetically by surname — columns Date, Timestamp, Name, Section (plus event/session/status)."""
+    # Class reps only have the scanner.
+    if is_class_rep_only():
+        flash('Class Representatives can only use the scanner.', 'warning')
+        return redirect(url_for('scan_qr_page'))
     event_id = request.args.get('event_id')
     section = request.args.get('section')
     # officer/admin can export any; student can export own event?
@@ -2234,6 +2301,10 @@ def report_excel():
 @login_required
 def report_pdf():
     """PDF export — simple table sorted by surname."""
+    # Class reps only have the scanner.
+    if is_class_rep_only():
+        flash('Class Representatives can only use the scanner.', 'warning')
+        return redirect(url_for('scan_qr_page'))
     event_id = request.args.get('event_id')
     conn = get_db()
     cursor = conn.cursor()
@@ -2388,6 +2459,9 @@ def bulk_import():
 @login_required
 def sync_google_sheet():
     """Mockable Google Sheets sync — if GOOGLE_SHEET_ID and credentials exist, would push; otherwise returns CSV payload for manual import."""
+    # Class reps only have the scanner.
+    if is_class_rep_only():
+        return jsonify({'error': 'Class Representatives only have scanner access'}), 403
     try:
         data = request.get_json() or {}
         event_id = data.get('event_id')
@@ -2438,6 +2512,9 @@ def sync_google_sheet():
 @app.route('/announcements')
 @login_required
 def announcements_page():
+    # Class reps only have the scanner.
+    if is_class_rep_only():
+        return redirect(url_for('scan_qr_page', autostart=1))
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM events ORDER BY created_at DESC LIMIT 50")
@@ -2449,12 +2526,18 @@ def announcements_page():
 @app.route('/analytics')
 @login_required
 def analytics_page():
+    # Class reps only have the scanner — no dashboard/analytics/archive.
+    if is_class_rep_only():
+        flash('Class Representatives can only use the scanner.', 'warning')
+        return redirect(url_for('scan_qr_page'))
     # officer/admin sees all, student sees own
     return render_template('analytics.html')
 
 @app.route('/api/analytics/data')
 @login_required
 def api_analytics_data():
+    if is_class_rep_only():
+        return jsonify({'error': 'Class Representatives only have scanner access'}), 403
     conn = get_db()
     cursor = conn.cursor()
     # Overall trend per event

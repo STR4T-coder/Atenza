@@ -211,8 +211,6 @@ endblock %} {% block content %}
             <td>
               {% if user.is_admin %}
               <span class="badge badge-admin">Admin</span>
-              {% elif user.roles %}
-              <span class="badge badge-officer">Officer — {{ user.roles.split(',')|join(', ') }}</span>
               {% else %}
               <span class="badge badge-student">Student</span>
               {% endif %}
@@ -277,7 +275,7 @@ endblock %} {% block content %}
       </button>
     </div>
     <div class="modal-body">
-      <form id="createEventForm" onsubmit="submitCreateEvent(event)">
+      <form id="createEventForm" onsubmit="createEvent(event)">
         <div class="form-row">
           <div class="form-group">
             <label for="eventName">Event Name *</label>
@@ -406,7 +404,8 @@ endblock %} {% block content %}
     </div>
   </div>
 </div>
-{% endblock %} {% block extra_js %}<script>
+{% endblock %} {% block extra_js %}
+<script>
   function toggleAM() {
     const el = document.getElementById("amFields");
     el.style.display = document.getElementById("hasAM").checked
@@ -461,7 +460,7 @@ endblock %} {% block content %}
       el.textContent = "";
     }
   }
-  async function submitCreateEvent(e) {
+  async function createEvent(e) {
     e.preventDefault();
     clearCreateError();
     const data = {
@@ -524,7 +523,7 @@ endblock %} {% block content %}
       }
       console.log("[DIGITS] Create result", result);
       if (response.ok && result.success) {
-        showCreateError("✅ Created " + result.event_id + " — notification sent to " + (result.notified || 0) + " dashboards — reloading...");
+        showCreateError("✅ Created " + result.event_id + " — reloading...");
         const errEl = document.getElementById("createEventError");
         if (errEl) {
           errEl.style.background = "#e6f4ea";

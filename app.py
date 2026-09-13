@@ -1611,6 +1611,10 @@ def archive_page():
     if is_class_rep_only():
         flash('Class Representatives can only use the scanner.', 'warning')
         return redirect(url_for('scan_qr_page'))
+    # Analytics/Archive are officer views — students only get settings/announcements/QR.
+    if not (session.get('is_officer') or session.get('is_admin')):
+        flash('This section is for officers only.', 'warning')
+        return redirect(url_for('dashboard'))
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("""
@@ -2515,6 +2519,10 @@ def analytics_page():
     if is_class_rep_only():
         flash('Class Representatives can only use the scanner.', 'warning')
         return redirect(url_for('scan_qr_page'))
+    # Analytics/Archive are officer views — students only get settings/announcements/QR.
+    if not (session.get('is_officer') or session.get('is_admin')):
+        flash('This section is for officers only.', 'warning')
+        return redirect(url_for('dashboard'))
     # officer/admin sees all, student sees own
     return render_template('analytics.html')
 

@@ -127,8 +127,8 @@ function bindPasswordValidation() {
 }
 runWhenAllReady(bindPasswordValidation);
 
-// Auth submit loader: appear immediately when the user clicks Login/Register,
-// before the form navigation or submission starts to throw a new page.
+// Auth submit loader: reveal the loader immediately on the same click,
+// before the browser continues to the next page or route.
 function bindAuthSubmitLoading() {
   document.querySelectorAll('button.auth-submit-button').forEach(function (button) {
     if (button.dataset.authLoaderBound === '1') return;
@@ -140,14 +140,13 @@ function bindAuthSubmitLoading() {
 
       const text = button.querySelector('.auth-submit-text');
       const loader = button.querySelector('.auth-loader-shell');
+      const label = (button.textContent || '').trim();
+
       if (text) text.style.display = 'none';
       if (loader) loader.classList.remove('auth-loader-hidden');
 
       button.classList.add('auth-loading-button');
-    });
-
-    button.addEventListener('submit', function () {
-      // no-op, kept to stay compatible with any submit-event based form path
+      button.setAttribute('aria-label', label + ' loading');
     });
   });
 

@@ -15,6 +15,7 @@ import csv
 import queue
 import threading
 import time
+import concurrent.futures
 import select
 import smtplib
 from email.mime.text import MIMEText
@@ -503,19 +504,37 @@ def hash_password(password):
     """Hash a password with a salted, iterated KDF (PBKDF2-SHA256, 600k rounds)."""
     return generate_password_hash(password, method='pbkdf2:sha256:600000')
 
+# Rounds used only for bulk-import default passwords. Verification still works
+# against any werkzeug-formatted hash and login transparently re-hashes these
+# cheap defaults up to 600k rounds on first successful login.
+_FAST_HASH_ROUNDS = 1000
+
+def hash_password_fast(password):
+    """Cheap PBKDF2 hash for bulk-import defaults only — upgraded on first login."""
+    return generate_password_hash(password, method=f'pbkdf2:sha256:{_FAST_HASH_ROUNDS}')
+
 def is_legacy_hash(stored_hash):
     """True if the stored value is the old unsalted SHA-256 format."""
     return bool(stored_hash) and _LEGACY_SHA256_RE.fullmatch(stored_hash) is not None
 
+def _hash_rounds(stored_hash):
+    """Iterations embedded in a werkzeug hash (e.g. 'pbkdf2:sha256:600000$salt$dig')."""
+    try:
+        return int(stored_hash.split('$')[0].split(':')[-1])
+    except (TypeError, ValueError, IndexError):
+        return 600000
+
 def verify_password(password, stored_hash):
     """Verify a password against stored hash. Returns (matched, needs_upgrade).
-    Upgrades legacy SHA-256 hashes to PBKDF2 on successful login."""
+    Upgrades unsalted SHA-256 hashes AND cheap default hashes to the full PBKDF2
+    rounds on successful login."""
     if is_legacy_hash(stored_hash):
         digest = hashlib.sha256(password.encode()).hexdigest()
         matched = hmac.compare_digest(digest, stored_hash)
         return matched, matched
     matched = check_password_hash(stored_hash, password)
-    return matched, False
+    needs_upgrade = matched and _hash_rounds(stored_hash) < 600000
+    return matched, needs_upgrade
 
 init_db()
 
@@ -2818,43 +2837,91 @@ def bulk_import():
         inserted = 0
         skipped = 0
         errors = []
-        conn = get_db()
-        cursor = conn.cursor()
+        valid = []          # (sid,last,first,section,year,gender,dob,email,contact,password)
+        seen_ids = set()
+        email_count = 0
+
+        def _txt(v):
+            """Coerce a cell to a plain string, '' for None/NaN."""
+            if v is None or (isinstance(v, float) and pd.isna(v)):
+                return ''
+            return str(v).strip()
+
         for idx, row in df.iterrows():
             try:
-                sid = str(row.get('student_id','')).strip()
+                raw = row.get('student_id')
+                if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+                    sid = str(int(raw))
+                else:
+                    sid = _txt(raw)
                 if not re.match(r'^\d{7}$', sid):
-                    skipped+=1
-                    errors.append(f"Row {idx+2}: bad student_id {sid}")
+                    skipped += 1
+                    errors.append(f"Row {idx+2}: bad student_id {sid!r}")
                     continue
-                cursor.execute("SELECT 1 FROM users WHERE student_id=?", (sid,))
-                if cursor.fetchone():
-                    skipped+=1
-                    continue
-                last = str(row.get('last_name','')).strip()
-                first = str(row.get('first_name','')).strip()
+                last = _txt(row.get('last_name'))
+                first = _txt(row.get('first_name'))
                 if not last or not first:
-                    skipped+=1
+                    skipped += 1
+                    errors.append(f"Row {idx+2}: missing name for {sid}")
                     continue
-                section = str(row.get('section','')).strip().upper() or 'UNKNOWN'
-                year = str(row.get('year_level','')).strip() or 'N/A'
-                gender = str(row.get('gender','')).strip() or 'N/A'
-                email = str(row.get('email','')).strip() if pd.notna(row.get('email')) else ''
-                contact = str(row.get('contact','')).strip() if pd.notna(row.get('contact')) else ''
-                dob = str(row.get('date_of_birth','')).strip() if 'date_of_birth' in df.columns and pd.notna(row.get('date_of_birth')) else ''
-                # default password = last name lowercase
-                pw = hash_password(last.lower())
-                cursor.execute('''INSERT INTO users (student_id,last_name,first_name,section,year_level,gender,date_of_birth,email,contact,password_hash,is_verified,is_active) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
-                               (sid, last, first, section, year, gender, dob, email, contact, pw, 1, 1))
-                inserted+=1
-                # email hook: would send welcome email if email present
+                if sid in seen_ids:
+                    skipped += 1
+                    continue
+                seen_ids.add(sid)
+                section = _txt(row.get('section')).upper() or 'UNKNOWN'
+                year = _txt(row.get('year_level')) or 'N/A'
+                gender = _txt(row.get('gender')) or 'N/A'
+                email = _txt(row.get('email'))
+                contact = _txt(row.get('contact'))
+                dob = _txt(row.get('date_of_birth')) if 'date_of_birth' in df.columns else ''
                 if email:
-                    log_action(session['user_id'], 'email_queued', f"Welcome email queued for {email} (bulk)")
+                    email_count += 1
+                # default password = last name lowercase (cheap hash; upgraded on login)
+                valid.append((sid, last, first, section, year, gender, dob, email, contact, last.lower()))
             except Exception as e:
-                skipped+=1
+                skipped += 1
                 errors.append(f"Row {idx+2}: {e}")
-        conn.commit()
-        conn.close()
+
+        if valid:
+            conn = get_db()
+            cursor = conn.cursor()
+            # Single query instead of one round-trip per row — existing IDs only.
+            existing = set()
+            for batch_start in range(0, len(valid), 400):
+                batch = valid[batch_start:batch_start+400]
+                placeholders = ','.join('?' for _ in batch)
+                cursor.execute(
+                    f"SELECT student_id FROM users WHERE student_id IN ({placeholders})",
+                    [r[0] for r in batch])
+                existing.update(r['student_id'] for r in cursor.fetchall())
+
+            db_dup = 0
+            to_insert = []
+            for r in valid:
+                if r[0] in existing:
+                    db_dup += 1
+                    continue
+                to_insert.append(r)
+            skipped += db_dup
+
+            if to_insert:
+                # Parallel fast-hash defaults (PBKDF2-SHA256 releases the GIL).
+                with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, len(to_insert))) as ex:
+                    hashes = list(ex.map(lambda r: hash_password_fast(r[9]), to_insert))
+                params = [(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], h, 1, 1)
+                          for r, h in zip(to_insert, hashes)]
+                # Single batched multi-row INSERT (one round-trip via the pooler).
+                psycopg2.extras.execute_values(
+                    conn._conn.cursor(),
+                    '''INSERT INTO users (student_id,last_name,first_name,section,year_level,gender,date_of_birth,email,contact,password_hash,is_verified,is_active) VALUES %s''',
+                    params, page_size=500)
+                inserted = len(to_insert)
+            conn.commit()
+            conn.close()
+            if email_count:
+                log_action(session['user_id'], 'bulk_import',
+                           f"Bulk import inserted {inserted}; {email_count} welcome emails queued (not sent — no SMTP)")
+
         flash(f"Bulk import done — inserted {inserted}, skipped {skipped}. " + (" Errors: " + "; ".join(errors[:3]) if errors else ""), 'success' if inserted else 'warning')
         return redirect(url_for('bulk_import'))
     except Exception as e:

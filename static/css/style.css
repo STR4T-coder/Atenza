@@ -136,6 +136,8 @@ h1, h2, h3, h4 { font-family: var(--font-display); text-transform: uppercase; le
 }
 .sidebar-brand { display: flex; align-items: center; justify-content: space-between; padding: 0 8px 22px; border-bottom: 2px dashed rgba(255,215,0,.35); }
 .sidebar-brand a { display: flex; align-items: center; gap: 10px; color: var(--gold); text-decoration: none; font-family: var(--font-display); font-size: 13px; }
+.sidebar-brand .brand-logo { width: 24px; height: 24px; flex-basis: 24px; }
+.sidebar-brand .brand-logo img { width: 24px; height: 24px; max-width: 24px; }
 .sidebar-close { display: none; }
 .sidebar-profile { display: grid; gap: 4px; margin: 18px 8px; padding: 12px; color: #fff; border: 2px solid rgba(255,215,0,.35); background: rgba(255,215,0,.08); }
 .sidebar-profile-label { color: var(--gold); font-family: var(--font-display); font-size: 8px; }

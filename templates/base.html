@@ -31,12 +31,12 @@
     />
     <link
       rel="stylesheet"
-      href="../static/css/style.css"
+      href="{{ url_for('static', filename='css/style.css', v='sidebar-20260914') }}"
     />
     {% block extra_css %}{% endblock %}
     <link
       rel="stylesheet"
-      href="../static/css/pixel-theme.css"
+      href="{{ url_for('static', filename='css/pixel-theme.css', v='sidebar-20260914') }}"
     />
   </head>
   <body data-button-click-sound="{{ url_for('static', filename='sound/UI sfx/BUTTON  CLICK.mp3') }}">
@@ -225,7 +225,7 @@
       📴 Offline — scans will be queued locally
     </div>
     <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="true"></div>
-    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/script.js', v='sidebar-20260914') }}"></script>
     <script src="{{ url_for('static', filename='js/offline-db.js') }}"></script>
     <script src="{{ url_for('static', filename='js/fragment-nav.js') }}"></script>
     <script>

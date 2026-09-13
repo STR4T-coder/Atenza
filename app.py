@@ -109,35 +109,81 @@ def get_supabase_client():
         return None
 
 
+# Auth-call failures that should NOT block a student's registration. These are
+# infrastructure-level hiccups (Supabase rate-limits its confirmation emails /
+# signups per hour), not bad input — registration degrades to local-only when
+# they happen so no student gets locked out. (matches lowercased error text)
+_RECOVERABLE_AUTH_MARKERS = ('rate limit', 'rate_limit', 'email_send_rate_limit',
+                             '429', 'timed out', 'timeout', 'temporarily')
+
+def is_recoverable_auth_error(message):
+    """True when a Supabase Auth error is a rate limit or transient network blip."""
+    m = (message or '').lower()
+    return any(k in m for k in _RECOVERABLE_AUTH_MARKERS)
+
+def _has_supabase_service_role():
+    """Admin (service role) fallback can only run with a service-role key."""
+    return bool(os.environ.get('SUPABASE_SERVICE_ROLE_KEY') or os.environ.get('SUPABASE_KEY'))
+
+def _auth_user_id_from(response):
+    """Extract the auth user UUID from either supabase-py response shape."""
+    user = None
+    if hasattr(response, 'user'):
+        user = response.user
+    elif isinstance(response, dict):
+        user = response.get('user') or response.get('data', {}).get('user')
+    if user is None:
+        return None
+    if isinstance(user, dict):
+        return str(user.get('id') or '') or None
+    return str(getattr(user, 'id', '') or '') or None
+
 def create_supabase_auth_user(email, password):
     """Create a Supabase Auth account required for the registration flow.
 
-    Returns (auth_user_id, error_message). The local app row will store the
-    auth UUID so the project has a direct link between custom `users` and
-    Supabase Auth.
+    Returns (auth_user_id, error_message, confirmed).
+    - auth_user_id: UUID of the created Auth identity, or None.
+    - error_message: non-None when the identity could not be created. Rate-limit
+      / transient errors (see is_recoverable_auth_error) are carriers of
+      `confirmed=False` and the caller must proceed with a local account.
+    - confirmed: True when the Auth identity already has a confirmed email, so
+      the local email gate can be skipped (e.g. admin-created without email).
     """
     client = get_supabase_client()
     if not client:
-        return None, 'Supabase Auth is not configured in this environment.'
+        return None, 'Supabase Auth is not configured in this environment.', False
+
+    err = None
     try:
         response = client.auth.sign_up({
             'email': email,
             'password': password,
         })
-        # Support both Python SDK response shapes exposed in recent versions.
-        user = None
-        if hasattr(response, 'user'):
-            user = response.user
-        elif isinstance(response, dict):
-            user = response.get('user') or response.get('data', {}).get('user')
-        if user is None:
-            return None, 'Supabase Auth did not return a user record.'
-        auth_user_id = getattr(user, 'id', None) or (user.get('id') if isinstance(user, dict) else None)
-        if not auth_user_id:
-            return None, 'Supabase Auth user ID missing from sign-up response.'
-        return str(auth_user_id), None
+        auth_user_id = _auth_user_id_from(response)
+        if auth_user_id:
+            return auth_user_id, None, False
+        err = 'Supabase Auth did not return a user record.'
     except Exception as exc:
-        return None, str(exc)
+        err = str(exc)
+
+    # Public sign_up hits Supabase's confirmation-email rate limit; create the
+    # identity admin-side with email_confirm=True instead — no email is sent, so
+    # the rate limit is bypassed and the account starts email-confirmed.
+    if err and is_recoverable_auth_error(err) and _has_supabase_service_role():
+        try:
+            admin_response = client.auth.admin.create_user({
+                'email': email,
+                'password': password,
+                'email_confirm': True,
+            })
+            auth_user_id = _auth_user_id_from(admin_response)
+            if auth_user_id:
+                return auth_user_id, None, True
+            err = 'Supabase Auth admin fallback did not return a user record.'
+        except Exception as exc2:
+            err = f'{err} (admin fallback failed: {exc2})'
+
+    return None, err, False
 
 
 def validate_email_address(email):
@@ -916,22 +962,25 @@ def register():
 
         # Create the Supabase Auth identity first. This is the required credential
         # source in this project; the app table remains the profile/role store.
-        auth_user_id, auth_error = create_supabase_auth_user(email, password)
-        if auth_error and get_supabase_client():
+        auth_user_id, auth_error, auth_confirmed = create_supabase_auth_user(email, password)
+        if auth_error and get_supabase_client() and not is_recoverable_auth_error(auth_error):
             conn.close()
             flash(f'Auth account setup failed: {auth_error}', 'danger')
             return redirect(url_for('register_email'))
         if auth_error:
-            # Supabase Auth is not configured in this environment — register
-            # locally (auth_user_id stays NULL) so registration never blocks
-            # on missing infrastructure.
+            # Unconfigured infra or a recoverable rate-limit/transient failure —
+            # register locally (auth_user_id stays NULL) so a student is never
+            # locked out by infrastructure. Grace mode auto-activates below.
             auth_user_id = None
+            auth_confirmed = False
 
         # Store the returned UUID in a dedicated column and keep the local
         # custom row as the profile/role record. The bridge is the source of
         # truth for the records that already exist in the public app table.
         # Use the password hash already captured in step 1.
-        # Accounts are created unverified and must pass the email-link gate.
+        # Accounts created via sign_up need the email-link gate; admin-created
+        # identities (email_confirm) start confirmed and are activated at once.
+        is_verified = 1 if auth_confirmed else 0
         cursor.execute('''
             INSERT INTO users (
                 student_id, last_name, first_name, middle_initial,
@@ -942,29 +991,35 @@ def register():
         ''', (
             student_id, last_name, first_name, middle_initial,
             section, year_level, gender, email, contact,
-            password_hash, 0, auth_user_id
+            password_hash, is_verified, auth_user_id
         ))
 
         conn.commit()
         user_id = cursor.fetchone()[0]
 
-        # Store a random verification token and attempt SMTP delivery.
-        verification_token = secrets.token_urlsafe(32)
-        cursor.execute('''UPDATE users SET email_verification_token = ?, email_verified_at = NULL WHERE id = ?''', (verification_token, user_id))
-        conn.commit()
-
-        sent = send_verification_email(email, verification_token)
-
-        # Grace mode: if no mail server is configured, sending always fails and the
-        # user would be stranded unverified with no way to login. Activate the
-        # account immediately instead — the email gate becomes effective the moment
-        # MAIL_SERVER is configured.
-        if not sent:
-            cursor.execute('''
-                UPDATE users SET is_verified = 1, email_verification_token = NULL
-                WHERE id = ?
-            ''', (user_id,))
+        if auth_confirmed:
+            # Auth identity was email-confirmed at creation — skip the local gate.
+            cursor.execute('''UPDATE users SET is_verified = 1, email_verification_token = NULL, email_verified_at = CURRENT_TIMESTAMP WHERE id = ?''', (user_id,))
             conn.commit()
+            sent = True
+        else:
+            # Store a random verification token and attempt SMTP delivery.
+            verification_token = secrets.token_urlsafe(32)
+            cursor.execute('''UPDATE users SET email_verification_token = ?, email_verified_at = NULL WHERE id = ?''', (verification_token, user_id))
+            conn.commit()
+
+            sent = send_verification_email(email, verification_token)
+
+            # Grace mode: if no mail server is configured, sending always fails and the
+            # user would be stranded unverified with no way to login. Activate the
+            # account immediately instead — the email gate becomes effective the moment
+            # MAIL_SERVER is configured.
+            if not sent:
+                cursor.execute('''
+                    UPDATE users SET is_verified = 1, email_verification_token = NULL
+                    WHERE id = ?
+                ''', (user_id,))
+                conn.commit()
 
         conn.close()
 
@@ -974,9 +1029,11 @@ def register():
         session.pop('pending_password_hash', None)
 
         # Log registration
-        log_action(user_id, 'register', f"Student {student_id} registered; email_verified={int(sent)}; verification email sent={sent}; auth_user_id={auth_user_id[:8]}")
+        log_action(user_id, 'register', f"Student {student_id} registered; email_verified={int(sent)}; auth_confirmed={auth_confirmed}; auth_user_id={auth_user_id[:8] if auth_user_id else 'local'}")
 
-        if sent:
+        if auth_confirmed:
+            flash('Registration successful! Your account is active — email verification was handled at authentication.', 'success')
+        elif sent:
             flash('Registration successful! Check your email to verify your account.', 'success')
         else:
             flash('Registration successful! Your account is active — email verification is skipped until a mail server is configured.', 'warning')

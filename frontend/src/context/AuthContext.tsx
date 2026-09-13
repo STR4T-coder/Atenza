@@ -50,7 +50,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setRoles([])
       return
     }
-    setProfile(data)
+
+    // When Supabase Auth confirms the email (confirmation link clicked), mirror
+    // that into the local profile so the Admin "pending" filter stays accurate.
+    const { data: me } = await supabase.auth.getUser()
+    if (data.is_verified !== 1 && me.user?.email_confirmed_at) {
+      await supabase
+        .from('users')
+        .update({ is_verified: 1, is_active: 1 })
+        .eq('id', data.id)
+      setProfile({ ...data, is_verified: 1 })
+    } else {
+      setProfile(data)
+    }
 
     const { data: rolesData } = await supabase
       .from('officer_roles')

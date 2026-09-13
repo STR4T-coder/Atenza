@@ -14,6 +14,8 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [info, setInfo] = useState<string | null>(null)
+  const [unconfirmedEmail, setUnconfirmedEmail] = useState<string | null>(null)
+  const [resendSent, setResendSent] = useState(false)
 
   useEffect(() => {
     if (recovery) navigate('/settings', { replace: true })
@@ -27,16 +29,34 @@ export default function LoginPage() {
     const err = await signIn(email, password)
     setLoading(false)
     if (err) {
+      if (/not confirmed/i.test(err)) setUnconfirmedEmail(email)
       setError(err)
     } else {
+      setUnconfirmedEmail(null)
       navigate('/')
     }
+  }
+
+  async function resendConfirmation() {
+    if (!unconfirmedEmail) return
+    setError(null)
+    setResendSent(false)
+    setLoading(true)
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email: unconfirmedEmail,
+      options: { emailRedirectTo: `${window.location.origin}/login` },
+    })
+    setLoading(false)
+    if (error) setError(error.message)
+    else setResendSent(true)
   }
 
   async function forgot(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
     setInfo(null)
+    setUnconfirmedEmail(null)
     setLoading(true)
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: `${window.location.origin}/login`,
@@ -80,6 +100,20 @@ export default function LoginPage() {
           <button className="btn btn-primary" type="submit" disabled={loading}>
             {loading ? <span className="spinner" /> : 'Sign in'}
           </button>
+          {unconfirmedEmail && (
+            <div className="flash flash-warning" style={{ marginTop: '0.75rem' }}>
+              <p style={{ margin: 0 }}>Your email isn&apos;t confirmed yet. Check your inbox for a
+              confirmation link, or resend it:</p>
+              <button
+                className="btn btn-link"
+                type="button"
+                onClick={resendConfirmation}
+                disabled={loading}
+              >
+                {resendSent ? '✓ Resent — check your inbox' : 'Resend confirmation email'}
+              </button>
+            </div>
+          )}
         </form>
       ) : (
         <form onSubmit={forgot}>

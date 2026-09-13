@@ -27,6 +27,21 @@ function runWhenAllReady(fn) {
 }
 window.runWhenAllReady = runWhenAllReady;
 
+// Play the shared click effect for buttons, including dynamically rendered ones.
+document.addEventListener('click', function (event) {
+  const button = event.target.closest('button');
+  if (!button || button.disabled) return;
+
+  const soundUrl = document.body.dataset.buttonClickSound;
+  if (!soundUrl) return;
+
+  const clickSound = new Audio(soundUrl);
+  clickSound.volume = 0.7;
+  clickSound.play().catch(function () {
+    // Browsers may reject playback when audio has not been unlocked yet.
+  });
+});
+
 // ============================================================
 // Flash auto-hide (re-bound on every fragment navigation)
 // ============================================================

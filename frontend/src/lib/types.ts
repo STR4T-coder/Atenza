@@ -1,0 +1,153 @@
+// Types mirror the public schema (snake_case columns returned by PostgREST).
+
+export interface UserProfile {
+  id: number
+  student_id: string
+  last_name: string
+  first_name: string
+  middle_initial: string | null
+  section: string
+  year_level: string
+  gender: string
+  date_of_birth: string | null
+  email: string | null
+  contact: string | null
+  photo: string | null
+  password_hash: string | null
+  is_verified: number
+  is_active: number
+  is_admin: number
+  email_verification_token: string | null
+  email_verified_at: string | null
+  auth_user_id: string | null
+  created_at: string | null
+  updated_at: string | null
+  roles?: string[]
+}
+
+export interface OfficerRole {
+  id: number
+  user_id: number
+  role: string
+  assigned_by: number | null
+  assigned_at: string | null
+  is_active: number
+}
+
+export interface AttendanceEvent {
+  id: number
+  event_id: string
+  event_name: string
+  description: string | null
+  event_date: string
+  venue: string | null
+  has_am_session: number
+  am_timein_start: string | null
+  am_timein_cutoff: string | null
+  am_timeout_start: string | null
+  am_timeout_cutoff: string | null
+  has_pm_session: number
+  pm_timein_start: string | null
+  pm_timein_cutoff: string | null
+  pm_timeout_start: string | null
+  pm_timeout_cutoff: string | null
+  created_by: number | null
+  status: string | null
+  created_at: string | null
+}
+
+export interface AttendanceRecord {
+  id: number
+  record_id: string
+  student_id: string
+  student_name: string
+  section: string
+  event_id: string
+  session_type: string
+  scan_time: string
+  attendance_date: string | null
+  scanned_by: number | null
+  status: string
+  is_verified: number
+  created_at: string | null
+}
+
+export interface AttendanceSummary {
+  id: number
+  student_id: string
+  event_id: string
+  am_status: string | null
+  pm_status: string | null
+  overall_status: string | null
+  am_time_in: string | null
+  am_time_out: string | null
+  pm_time_in: string | null
+  pm_time_out: string | null
+  updated_at: string | null
+}
+
+export interface Announcement {
+  id: number
+  announcement_id: string
+  event_id: string
+  title: string
+  message: string | null
+  priority: string
+  created_by: number | null
+  created_at: string | null
+}
+
+export interface Notification {
+  id: number
+  user_id: number
+  type: string
+  title: string
+  message: string | null
+  link: string | null
+  is_read: number
+  created_at: string | null
+}
+
+// -- role helpers -----------------------------------------------------------
+
+export const SESSION_TYPES = ['am_in', 'am_out', 'pm_in', 'pm_out'] as const
+export type SessionType = (typeof SESSION_TYPES)[number]
+
+export const FULL_ACCESS_ROLES = [
+  'President',
+  'Vice President',
+  'Secretary',
+  'Deputy Secretary',
+  'Treasurer',
+  'Deputy Treasurer',
+  'Auditor',
+  'Deputy Auditor',
+  'PIO',
+  'Deputy PIO',
+]
+
+export const ALL_OFFICER_ROLES = [
+  ...FULL_ACCESS_ROLES,
+  'Year Representative',
+  'Class Representative',
+]
+
+export function isAdmin(p: UserProfile | null): boolean {
+  return !!p && p.is_admin === 1
+}
+
+export function isOfficer(roles: string[]): boolean {
+  return roles.length > 0
+}
+
+export function canCreateEvents(p: UserProfile | null, roles: string[]): boolean {
+  return isAdmin(p) || roles.some((r) => FULL_ACCESS_ROLES.includes(r))
+}
+
+export function canPostAnnouncements(roles: string[]): boolean {
+  return roles.length > 0 && !(roles.length === 1 && roles[0] === 'Class Representative')
+}
+
+export function fullName(p: UserProfile | null): string {
+  return p ? `${p.first_name} ${p.last_name}`.trim() : ''
+}

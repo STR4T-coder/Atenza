@@ -15,7 +15,11 @@ import csv
 import queue
 import threading
 import time
+import concurrent.futures
 import select
+import smtplib
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
 
 # Load .env for local dev (Render/Supabase inject real env vars in production)
 try:
@@ -31,6 +35,11 @@ try:
     import psycopg2.pool
 except ImportError:
     psycopg2 = None
+
+try:
+    from supabase import create_client
+except Exception:
+    create_client = None
 
 # Optional heavy deps — graceful fallback if not installed
 try:
@@ -84,6 +93,261 @@ _db_pool = None
 _change_subscribers = set()
 _change_subscribers_lock = threading.Lock()
 _change_listener_started = False
+
+# State for the admin-triggered bulk verification-email sender. Only one job may
+# run at a time; the worker runs in a background thread and clients poll the
+# status endpoint for progress.
+_bulk_mail_job = {'running': False, 'total': 0, 'done': 0, 'failed': 0, 'message': ''}
+_bulk_mail_lock = threading.Lock()
+
+def _run_bulk_verification_emails():
+    """Throttled background sender for pending verification emails."""
+    try:
+        if not (os.environ.get('MAIL_SERVER') or '').strip():
+            with _bulk_mail_lock:
+                _bulk_mail_job['message'] = (
+                    "No mail server configured (MAIL_SERVER is empty) — nothing was sent. "
+                    "Accounts stay pending email verification. Configure SMTP, or verify them "
+                    "manually with the buttons in the list above.")
+                _bulk_mail_job['running'] = False
+            return
+
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute('''
+            SELECT id, email, first_name, email_verification_token
+            FROM users
+            WHERE is_verified = 0 AND is_active = 1
+              AND email IS NOT NULL AND email <> ''
+              AND email_verification_token IS NOT NULL
+            ORDER BY id
+        ''')
+        pending = cursor.fetchall()
+        conn.close()
+
+        with _bulk_mail_lock:
+            _bulk_mail_job['total'] = len(pending)
+            _bulk_mail_job['done'] = 0
+            _bulk_mail_job['failed'] = 0
+
+        interval = float(os.environ.get('MAIL_BULK_INTERVAL') or '1.0')
+        for row in pending:
+            sent = send_verification_email(row['email'], row['email_verification_token'])
+            with _bulk_mail_lock:
+                if sent:
+                    _bulk_mail_job['done'] += 1
+                else:
+                    _bulk_mail_job['failed'] += 1
+            if interval > 0:
+                time.sleep(interval)
+
+        with _bulk_mail_lock:
+            _bulk_mail_job['running'] = False
+            _bulk_mail_job['message'] = (
+                f"Finished — sent {_bulk_mail_job['done']} of {_bulk_mail_job['total']} "
+                f"verification emails, {_bulk_mail_job['failed']} failed. "
+                "Students click the link in the email to activate.")
+    except Exception as exc:
+        with _bulk_mail_lock:
+            _bulk_mail_job['running'] = False
+            _bulk_mail_job['message'] = f'Bulk send failed: {exc}'
+
+
+def get_supabase_client():
+    """Return the required Supabase Auth client when URL + service key are configured."""
+    if create_client is None:
+        return None
+    url = os.environ.get('SUPABASE_URL') or os.environ.get('SUPABASE_PROJECT_URL')
+    key = os.environ.get('SUPABASE_SERVICE_ROLE_KEY') or os.environ.get('SUPABASE_KEY') or os.environ.get('SUPABASE_ANON_KEY')
+    if not url or not key:
+        return None
+    try:
+        return create_client(url, key)
+    except Exception:
+        return None
+
+
+# Auth-call failures that should NOT block a student's registration. These are
+# infrastructure-level hiccups (Supabase rate-limits its confirmation emails /
+# signups per hour), not bad input — registration degrades to local-only when
+# they happen so no student gets locked out. (matches lowercased error text)
+_RECOVERABLE_AUTH_MARKERS = ('rate limit', 'rate_limit', 'email_send_rate_limit',
+                             '429', 'timed out', 'timeout', 'temporarily')
+
+def is_recoverable_auth_error(message):
+    """True when a Supabase Auth error is a rate limit or transient network blip."""
+    m = (message or '').lower()
+    return any(k in m for k in _RECOVERABLE_AUTH_MARKERS)
+
+def _has_supabase_service_role():
+    """Admin (service role) fallback can only run with a service-role key."""
+    return bool(os.environ.get('SUPABASE_SERVICE_ROLE_KEY') or os.environ.get('SUPABASE_KEY'))
+
+def _auth_user_id_from(response):
+    """Extract the auth user UUID from either supabase-py response shape."""
+    user = None
+    if hasattr(response, 'user'):
+        user = response.user
+    elif isinstance(response, dict):
+        user = response.get('user') or response.get('data', {}).get('user')
+    if user is None:
+        return None
+    if isinstance(user, dict):
+        return str(user.get('id') or '') or None
+    return str(getattr(user, 'id', '') or '') or None
+
+
+def _auth_user_email_confirmed(response):
+    """True when the response's auth user has already confirmed their email
+    (email_confirmed_at set). Happens when Supabase 'Confirm email' is OFF or
+    the account was created via the admin API with email_confirm."""
+    user = None
+    if hasattr(response, 'user'):
+        user = response.user
+    elif isinstance(response, dict):
+        user = response.get('user') or response.get('data', {}).get('user')
+    if user is None:
+        return False
+    if isinstance(user, dict):
+        return bool(user.get('email_confirmed_at'))
+    return bool(getattr(user, 'email_confirmed_at', None))
+
+def create_supabase_auth_user(email, password):
+    """Create a Supabase Auth account required for the registration flow.
+
+    Returns (auth_user_id, error_message, confirmed).
+    - auth_user_id: UUID of the created Auth identity, or None.
+    - error_message: non-None when the identity could not be created. Rate-limit
+      / transient errors (see is_recoverable_auth_error) are carriers of
+      `confirmed=False` and the caller must proceed with a local account.
+    - confirmed: True when the Auth identity already has a confirmed email, so
+      the local email gate can be skipped (e.g. admin-created without email).
+    """
+    client = get_supabase_client()
+    if not client:
+        return None, 'Supabase Auth is not configured in this environment.', False
+
+    err = None
+    try:
+        response = client.auth.sign_up({
+            'email': email,
+            'password': password,
+        })
+        auth_user_id = _auth_user_id_from(response)
+        if auth_user_id:
+            # Confirmed when Supabase "Confirm email" is OFF (or this
+            # environment treats sign-up as confirmed) — reflected in
+            # email_confirmed_at on the returned user.
+            return auth_user_id, None, _auth_user_email_confirmed(response)
+        err = 'Supabase Auth did not return a user record.'
+    except Exception as exc:
+        err = str(exc)
+
+    # Public sign_up hits Supabase's confirmation-email rate limit; create the
+    # identity admin-side with email_confirm=True instead — no email is sent, so
+    # the rate limit is bypassed and the account starts email-confirmed.
+    if err and is_recoverable_auth_error(err) and _has_supabase_service_role():
+        try:
+            admin_response = client.auth.admin.create_user({
+                'email': email,
+                'password': password,
+                'email_confirm': True,
+            })
+            auth_user_id = _auth_user_id_from(admin_response)
+            if auth_user_id:
+                return auth_user_id, None, True
+            err = 'Supabase Auth admin fallback did not return a user record.'
+        except Exception as exc2:
+            err = f'{err} (admin fallback failed: {exc2})'
+
+    return None, err, False
+
+
+def validate_email_address(email):
+    """Validate email scanner shape and optional allow-list domain rule."""
+    if not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]+$', email or ''):
+        return False
+    allowed = os.environ.get('ALLOWED_EMAIL_DOMAINS') or ''
+    if allowed:
+        domains = {d.strip().lower() for d in allowed.split(',') if d.strip()}
+        if domains:
+            domain = (email or '').rsplit('@', 1)[1].lower()
+            if domain not in domains:
+                return False
+    return True
+
+
+def send_supabase_reset_email(email, redirect_to=None):
+    """Send the required Supabase Auth password-reset email when configured.
+
+    The current application keeps the local database as the source of truth,
+    but the email reset path is now routed through Supabase Auth instead of
+    being treated as silent optional infrastructure.
+    """
+    client = get_supabase_client()
+    if not client or not email:
+        return False
+    try:
+        target = redirect_to or os.environ.get('SUPABASE_RESET_REDIRECT_URL') or request.url_root.rstrip('/') + '/login'
+        response = client.auth.reset_password_for_email(email, redirect_to=target)
+        return True
+    except Exception:
+        return False
+
+
+def send_supabase_verification_email(email):
+    """Ask Supabase Auth to (re)send its own confirmation email.
+    Returns True on success; respects Supabase's rate limits (throws on hit)."""
+    client = get_supabase_client()
+    if not client or not email:
+        return False
+    try:
+        client.auth.resend({'type': 'signup', 'email': email})
+        return True
+    except Exception:
+        return False
+
+
+def is_supabase_confirmed(auth_user_id):
+    """Poll Supabase Auth for the user's current email-confirmation status.
+    Returns True when confirmed, False when not / unreachable."""
+    client = get_supabase_client()
+    if not client or not auth_user_id:
+        return False
+    try:
+        response = client.auth.admin.get_user_by_id(auth_user_id)
+        user = getattr(response, 'user', None)
+        if user is None and isinstance(response, dict):
+            user = response.get('user') or response.get('data', {}).get('user')
+        if user is None:
+            return False
+        if isinstance(user, dict):
+            return bool(user.get('email_confirmed_at'))
+        return bool(getattr(user, 'email_confirmed_at', None))
+    except Exception:
+        return False
+
+
+def sync_supabase_confirmation(user_id, auth_user_id):
+    """If the Supabase Auth identity for this local user is now email-confirmed,
+    activate the local account (source of truth for access) and return True."""
+    if not auth_user_id or not is_supabase_confirmed(auth_user_id):
+        return False
+    try:
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute('''
+            UPDATE users
+            SET is_verified = 1,
+                email_verification_token = NULL,
+                email_verified_at = CURRENT_TIMESTAMP::text
+            WHERE id = ?
+        ''', (user_id,))
+        conn.commit()
+        conn.close()
+        return True
+    except Exception:
+        return False
 
 # Ensure directories exist
 os.makedirs('data', exist_ok=True)
@@ -183,10 +447,17 @@ def init_db():
             is_verified INTEGER DEFAULT 0,
             is_active INTEGER DEFAULT 1,
             is_admin INTEGER DEFAULT 0,
+            email_verification_token TEXT,
+            email_verified_at TEXT,
             created_at TEXT DEFAULT (CURRENT_TIMESTAMP::text),
             updated_at TEXT
         )
     ''')
+
+    cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verification_token TEXT")
+    cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TEXT")
+    cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_user_id TEXT")
+    cursor.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_auth_user_id ON users(auth_user_id) WHERE auth_user_id IS NOT NULL")
     
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS officer_roles (
@@ -373,22 +644,25 @@ def init_db():
     conn.commit()
     
     # ===== CREATE DEFAULT ADMIN =====
-    cursor.execute("SELECT COUNT(*) FROM users WHERE student_id = 'ADMIN001'")
-    admin_exists = cursor.fetchone()[0]
-    
-    if not admin_exists:
-        try:
-            print("Creating default admin account...")
-        except Exception:
-            pass
-        password_hash = hash_password('admin123')
+    try:
+        print("Creating default admin account...")
+    except Exception:
+        pass
+    password_hash = hash_password('admin123')
+    try:
         cursor.execute('''
             INSERT INTO users (
-                student_id, last_name, first_name, section, year_level, gender, 
+                student_id, last_name, first_name, section, year_level, gender,
                 password_hash, is_admin, is_verified, is_active
             ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (student_id) DO NOTHING
         ''', ('ADMIN001', 'Admin', 'System', 'ADMIN', 'N/A', 'N/A', password_hash, 1, 1, 1))
         conn.commit()
+        print("Admin seed ensured: ADMIN001 / admin123")
+    except Exception:
+        # Be non-fatal on repeated imports if the database already contains ADMIN001.
+        conn.rollback()
+        print("Admin seed already available or skipped.")
         try:
             print("Admin created: ADMIN001 / admin123")
         except Exception:
@@ -408,19 +682,37 @@ def hash_password(password):
     """Hash a password with a salted, iterated KDF (PBKDF2-SHA256, 600k rounds)."""
     return generate_password_hash(password, method='pbkdf2:sha256:600000')
 
+# Rounds used only for bulk-import default passwords. Verification still works
+# against any werkzeug-formatted hash and login transparently re-hashes these
+# cheap defaults up to 600k rounds on first successful login.
+_FAST_HASH_ROUNDS = 1000
+
+def hash_password_fast(password):
+    """Cheap PBKDF2 hash for bulk-import defaults only — upgraded on first login."""
+    return generate_password_hash(password, method=f'pbkdf2:sha256:{_FAST_HASH_ROUNDS}')
+
 def is_legacy_hash(stored_hash):
     """True if the stored value is the old unsalted SHA-256 format."""
     return bool(stored_hash) and _LEGACY_SHA256_RE.fullmatch(stored_hash) is not None
 
+def _hash_rounds(stored_hash):
+    """Iterations embedded in a werkzeug hash (e.g. 'pbkdf2:sha256:600000$salt$dig')."""
+    try:
+        return int(stored_hash.split('$')[0].split(':')[-1])
+    except (TypeError, ValueError, IndexError):
+        return 600000
+
 def verify_password(password, stored_hash):
     """Verify a password against stored hash. Returns (matched, needs_upgrade).
-    Upgrades legacy SHA-256 hashes to PBKDF2 on successful login."""
+    Upgrades unsalted SHA-256 hashes AND cheap default hashes to the full PBKDF2
+    rounds on successful login."""
     if is_legacy_hash(stored_hash):
         digest = hashlib.sha256(password.encode()).hexdigest()
         matched = hmac.compare_digest(digest, stored_hash)
         return matched, matched
     matched = check_password_hash(stored_hash, password)
-    return matched, False
+    needs_upgrade = matched and _hash_rounds(stored_hash) < 600000
+    return matched, needs_upgrade
 
 init_db()
 
@@ -489,6 +781,34 @@ def admin_required(f):
             return redirect(url_for('dashboard'))
         return f(*args, **kwargs)
     return decorated_function
+
+# Counterparts: full-access officers can also manage events/analytics.
+FULL_ACCESS_ROLES = ['President', 'Vice President', 'Secretary', 'Deputy Secretary',
+                     'Treasurer', 'Deputy Treasurer', 'Auditor', 'Deputy Auditor',
+                     'PIO', 'Deputy PIO']
+
+def is_class_rep_only():
+    """True when the current user's only officer role is Class Representative.
+    Class reps can scan attendance but have no officer dashboard/analytics access."""
+    if session.get('is_admin'):
+        return False
+    roles = session.get('roles', [])
+
+    for role in roles:
+        if role != 'Class Representative':
+            return False
+    return bool(roles)
+
+@app.context_processor
+def inject_role_helpers():
+    """Expose role helpers to all templates (base.html nav gating)."""
+    return {
+        'is_class_rep_only': is_class_rep_only(),
+        'is_full_access_officer': bool(
+            session.get('is_admin') or (session.get('roles') and
+            any(r in FULL_ACCESS_ROLES for r in session.get('roles', [])))
+        ),
+    }
 
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
@@ -601,6 +921,51 @@ def send_notification(user_id, title, message, type='info', link=None):
     conn.commit()
     conn.close()
 
+
+def send_verification_email(email, token):
+    """Best-effort SMTP delivery for an email-verification link."""
+    host = os.environ.get('MAIL_SERVER') or ''
+    port = int(os.environ.get('MAIL_PORT') or '587')
+    username = os.environ.get('MAIL_USERNAME') or ''
+    password = os.environ.get('MAIL_PASSWORD') or ''
+    use_tls = (os.environ.get('MAIL_USE_TLS') or 'true').lower() in {'1', 'true', 'yes', 'on'}
+    use_ssl = (os.environ.get('MAIL_USE_SSL') or 'false').lower() in {'1', 'true', 'yes', 'on'}
+    from_email = os.environ.get('MAIL_FROM') or username or 'noreply@digits.local'
+
+    if not host or not email:
+        return False
+
+    try:
+        msg = MIMEMultipart('alternative')
+        msg['Subject'] = 'Verify your DIGITS Attendance email'
+        msg['From'] = from_email
+        msg['To'] = email
+
+        base_url = request.url_root.rstrip('/')
+        verify_url = f"{base_url}/verify-email/{token}"
+        body = (
+            f"Hello,\n\n"
+            f"Please verify your email by opening this link:\n{verify_url}\n\n"
+            f"If you did not create this account, ignore this message."
+        )
+        msg.attach(MIMEText(body, 'plain'))
+
+        if use_ssl:
+            server = smtplib.SMTP_SSL(host, port)
+        else:
+            server = smtplib.SMTP(host, port)
+            if use_tls:
+                server.starttls()
+
+        if username and password:
+            server.login(username, password)
+
+        server.send_message(msg)
+        server.quit()
+        return True
+    except Exception:
+        return False
+
 # ===== ROUTES =====
 
 # ===== HOME PAGE =====
@@ -608,6 +973,9 @@ def send_notification(user_id, title, message, type='info', link=None):
 def index():
     """Landing page"""
     if 'user_id' in session:
+        if is_class_rep_only():
+            # Class reps log in as officers → their only tool is the scanner.
+            return redirect(url_for('scan_qr_page', autostart=1))
         if session.get('is_officer') or session.get('is_admin'):
             return redirect(url_for('dashboard_picker'))
         return redirect(url_for('dashboard'))
@@ -616,15 +984,24 @@ def index():
 # ===== REGISTRATION =====
 @app.route('/register/email', methods=['GET', 'POST'])
 def register_email():
-    """Step 1 of registration: collect the email before showing the full form.
-    The registration form already has many inputs, so email is grabbed first."""
+    """Step 1 of registration: collect email + password before the full form."""
     if request.method == 'POST':
         email = request.form.get('email', '').strip().lower()
-        
-        if not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]+$', email):
+        password = request.form.get('password', '')
+        confirm_password = request.form.get('confirm_password', '')
+
+        if not validate_email_address(email):
             flash('Please enter a valid email address.', 'danger')
             return render_template('register_email.html', email=email)
-        
+
+        if len(password) < 6:
+            flash('Password must be at least 6 characters.', 'danger')
+            return render_template('register_email.html', email=email)
+
+        if password != confirm_password:
+            flash('Passwords do not match.', 'danger')
+            return render_template('register_email.html', email=email)
+
         # Check email uniqueness
         conn = get_db()
         cursor = conn.cursor()
@@ -634,11 +1011,15 @@ def register_email():
             flash('That email is already registered. Please login instead.', 'danger')
             return render_template('register_email.html', email=email)
         conn.close()
-        
-        # Carry it forward to the full registration form
+
+        # Carry email + the plaintext password and a PBKDF2 hash forward to the
+        # full registration form. The Supabase Auth account needs the original
+        # password for sign-up; the local database stores only the hash.
         session['pending_email'] = email
+        session['pending_password'] = password
+        session['pending_password_hash'] = hash_password(password)
         return redirect(url_for('register'))
-    
+
     return render_template('register_email.html')
 
 @app.route('/register', methods=['GET', 'POST'])
@@ -650,8 +1031,14 @@ def register():
     
     if request.method == 'POST':
         email = session.get('pending_email', '').strip().lower()
-        if not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]+$', email):
+        password = session.get('pending_password', '')
+        password_hash = session.get('pending_password_hash', '')
+        if not validate_email_address(email):
             flash('Please start with your email first.', 'danger')
+            return redirect(url_for('register_email'))
+
+        if not password or not password_hash:
+            flash('Please start with your email and password first.', 'danger')
             return redirect(url_for('register_email'))
         
         # Get form data
@@ -663,17 +1050,10 @@ def register():
         year_level = request.form.get('year_level', '').strip()
         gender = request.form.get('gender', '').strip()
         contact = request.form.get('contact', '').strip()
-        password = request.form.get('password', '').strip()
-        confirm_password = request.form.get('confirm_password', '').strip()
         
         # Validate required fields
-        if not all([student_id, last_name, first_name, section, year_level, gender, password]):
+        if not all([student_id, last_name, first_name, section, year_level, gender]):
             flash('Please fill in all required fields', 'danger')
-            return render_template('register.html')
-        
-        # Validate password match
-        if password != confirm_password:
-            flash('Passwords do not match', 'danger')
             return render_template('register.html')
         
         # Validate student ID format (e.g., 2402417)
@@ -711,39 +1091,198 @@ def register():
             conn.close()
             flash('That email is already registered on another account.', 'danger')
             return redirect(url_for('register_email'))
-        
-        # Hash password (default: last name, but use provided password)
-        password_hash = hash_password(password)
-        
-        # Insert user (returning the new auto id — Postgres has no lastrowid)
-        # NOTE: photo is uploaded later from Settings; DOB is no longer collected.
+
+        # Create the Supabase Auth identity first. This is the required credential
+        # source in this project; the app table remains the profile/role store.
+        auth_user_id, auth_error, auth_confirmed = create_supabase_auth_user(email, password)
+        if auth_error and get_supabase_client() and not is_recoverable_auth_error(auth_error):
+            conn.close()
+            flash(f'Auth account setup failed: {auth_error}', 'danger')
+            return redirect(url_for('register_email'))
+        if auth_error:
+            # Unconfigured infra or a recoverable rate-limit/transient failure —
+            # register locally (auth_user_id stays NULL) so a student is never
+            # locked out by infrastructure. Grace mode auto-activates below.
+            auth_user_id = None
+            auth_confirmed = False
+
+        # Store the returned UUID in a dedicated column and keep the local
+        # custom row as the profile/role record. The bridge is the source of
+        # truth for the records that already exist in the public app table.
+        # Use the password hash already captured in step 1.
+        # Accounts created via sign_up need the email-link gate; admin-created
+        # identities (email_confirm) start confirmed and are activated at once.
+        is_verified = 1 if auth_confirmed else 0
         cursor.execute('''
             INSERT INTO users (
                 student_id, last_name, first_name, middle_initial,
                 section, year_level, gender, email, contact,
-                password_hash, is_verified
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                password_hash, is_verified, auth_user_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             RETURNING id
         ''', (
             student_id, last_name, first_name, middle_initial,
             section, year_level, gender, email, contact,
-            password_hash, 1
+            password_hash, is_verified, auth_user_id
         ))
-        
+
         conn.commit()
         user_id = cursor.fetchone()[0]
+
+        if auth_confirmed:
+            # Auth identity was email-confirmed at creation (Confirm-email OFF in
+            # Supabase, or admin-created identity) — skip the local gate.
+            cursor.execute('''UPDATE users SET is_verified = 1, email_verification_token = NULL, email_verified_at = CURRENT_TIMESTAMP WHERE id = ?''', (user_id,))
+            conn.commit()
+            sent = True
+        elif auth_user_id:
+            # Supabase Auth owns the email gate: sign_up already dispatched (or is
+            # queued to dispatch) Supabase's own confirmation email because "Confirm
+            # email" is ON. Do NOT fabricate a local token/email — the account stays
+            # pending here until login syncs the confirmed flag from Supabase.
+            cursor.execute('''UPDATE users SET email_verification_token = NULL, email_verified_at = NULL WHERE id = ?''', (user_id,))
+            conn.commit()
+            sent = False
+        else:
+            # No Supabase identity (unconfigured or recoverable fallback) — use the
+            # app's own SMTP. Grace mode: if no mail server is configured, sending
+            # always fails and the user would be stranded unverified with no way to
+            # login. Activate the account immediately instead — the email gate
+            # becomes effective the moment MAIL_SERVER is configured.
+            verification_token = secrets.token_urlsafe(32)
+            cursor.execute('''UPDATE users SET email_verification_token = ?, email_verified_at = NULL WHERE id = ?''', (verification_token, user_id))
+            conn.commit()
+
+            sent = send_verification_email(email, verification_token)
+
+            if not sent:
+                cursor.execute('''
+                    UPDATE users SET is_verified = 1, email_verification_token = NULL
+                    WHERE id = ?
+                ''', (user_id,))
+                conn.commit()
+
         conn.close()
-        
-        # Clear the one-shot email so a fresh /register starts clean
+
+        # Clear one-shot email/session so a fresh /register starts clean.
         session.pop('pending_email', None)
-        
+        session.pop('pending_password', None)
+        session.pop('pending_password_hash', None)
+
         # Log registration
-        log_action(user_id, 'register', f"Student {student_id} registered")
-        
-        flash(f'Registration successful! Welcome {first_name} {last_name}!', 'success')
+        log_action(user_id, 'register', f"Student {student_id} registered; email_verified={int(auth_confirmed)}; source={'supabase' if auth_user_id else 'local'}; auth_user_id={auth_user_id[:8] if auth_user_id else 'local'}")
+
+        if auth_confirmed:
+            flash('Registration successful! Your account is active — email verification was handled at authentication.', 'success')
+        elif auth_user_id:
+            flash(f'Registration successful! Check your email — Supabase sent a verification link to {email}. You will be able to log in once it is confirmed.', 'success')
+        elif sent:
+            flash('Registration successful! Check your email to verify your account.', 'success')
+        else:
+            flash('Registration successful! Your account is active — email verification is skipped until a mail server is configured.', 'warning')
         return redirect(url_for('login'))
     
     return render_template('register.html')
+
+@app.route('/verify-email/<token>', methods=['GET'])
+def verify_email(token):
+    """Verify the user against a stored one-time token and activate the account."""
+    if not token:
+        flash('Missing verification token.', 'danger')
+        return redirect(url_for('login'))
+
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("SELECT id, email, first_name, is_verified FROM users WHERE email_verification_token = ? AND is_active = 1", (token,))
+    user = cursor.fetchone()
+    if not user:
+        conn.close()
+        flash('The verification link is invalid or expired.', 'danger')
+        return redirect(url_for('login'))
+
+    if user['is_verified']:
+        conn.close()
+        flash('This email is already verified.', 'success')
+        return redirect(url_for('login'))
+
+    cursor.execute("UPDATE users SET is_verified = 1, email_verification_token = NULL, email_verified_at = CURRENT_TIMESTAMP::text WHERE id = ?", (user['id'],))
+    conn.commit()
+    conn.close()
+
+    log_action(user['id'], 'email_verified', f"Email verified for {user['email']}")
+    flash(f'Thank you, {user["first_name"]}! Your email is now verified.', 'success')
+    return redirect(url_for('login'))
+
+@app.route('/verify-email/resend/<student_id>', methods=['GET'])
+def resend_verification(student_id):
+    """Resend the verification email for an unverified account. Supabase-managed
+    accounts (auth_user_id present) resend through Supabase Auth so the email
+    comes from Supabase. Local-only accounts use the app's own SMTP; in grace
+    mode (no mail server configured) the account is activated immediately
+    instead of stranding the user."""
+    if not student_id:
+        flash('Missing student ID.', 'danger')
+        return redirect(url_for('login'))
+
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        SELECT id, email, first_name, is_verified, auth_user_id
+        FROM users
+        WHERE student_id = ? AND is_active = 1
+    ''', (student_id,))
+    user = cursor.fetchone()
+    if not user:
+        conn.close()
+        flash('Account not found.', 'danger')
+        return redirect(url_for('login'))
+
+    if user['is_verified']:
+        conn.close()
+        flash('This account is already verified. You can login now.', 'success')
+        return redirect(url_for('login'))
+
+    # Supabase-managed account: ask Supabase Auth to resend its own
+    # confirmation email. Never auto-activate here — the email gate is owned by
+    # Supabase and login will sync the confirmed flag when it lands.
+    if user['auth_user_id']:
+        conn.close()
+        if send_supabase_verification_email(user['email']):
+            log_action(user['id'], 'verification_resent',
+                       f"Supabase confirmation email resent to {user['email']}")
+            flash('Verification email resent (sent by Supabase). Check your inbox, including spam.', 'success')
+        else:
+            log_action(user['id'], 'verification_resent_failed',
+                       f"Supabase resend failed for {user['email']}")
+            flash('Verification email could not be resent (Supabase may be rate-limiting). Try again in a few minutes.', 'danger')
+        return redirect(url_for('login'))
+
+    # Issue a fresh one-time token so no stale link is reused.
+    token = secrets.token_urlsafe(32)
+    cursor.execute('''
+        UPDATE users SET email_verification_token = ?, email_verified_at = NULL
+        WHERE id = ?
+    ''', (token, user['id']))
+    conn.commit()
+
+    sent = send_verification_email(user['email'], token)
+    if not sent:
+        # Grace mode — no mail server, so verify directly instead of failing.
+        cursor.execute('''
+            UPDATE users SET is_verified = 1, email_verification_token = NULL
+            WHERE id = ?
+        ''', (user['id'],))
+        conn.commit()
+        conn.close()
+        log_action(user['id'], 'verify_manual',
+                   f"Account {student_id} auto-activated (mail delivery not configured)")
+        flash(f'{user["first_name"]}, your account is now active. Email verification is skipped because no mail server is configured.', 'success')
+        return redirect(url_for('login'))
+
+    conn.close()
+    log_action(user['id'], 'verification_resent', f"Verification email resent to {user['email']}")
+    flash('Verification email resent. Check your inbox.', 'success')
+    return redirect(url_for('login'))
 
 # ===== LOGIN =====
 @app.route('/login', methods=['GET', 'POST'])
@@ -771,34 +1310,36 @@ def login():
         conn.close()
         
         if user:
-            # Check password (supports legacy SHA-256 + current PBKDF2)
+            # Verify the credential first — for accounts with no email on file,
+            # a correct password is the only proof of identity available.
             matched, needs_upgrade = verify_password(password, user['password_hash'])
-            if matched:
-                # Transparently upgrade legacy hashes after a successful login
-                if needs_upgrade:
-                    conn = get_db()
-                    cursor = conn.cursor()
-                    cursor.execute('''
-                        UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP::text
-                        WHERE id = ?
-                    ''', (hash_password(password), user['id']))
-                    conn.commit()
-                    conn.close()
-                # Login successful
-                session['user_id'] = user['id']
-                session['student_id'] = user['student_id']
-                session['full_name'] = f"{user['first_name']} {user['last_name']}"
-                session['section'] = user['section']
-                session['is_admin'] = user['is_admin']
-                
-                # Check if user is officer
+
+            if matched and not user['is_verified'] and not user['email']:
+                # Bulk-imported row without an email address: first successful
+                # login with the assigned (default) password is the proof.
                 conn = get_db()
                 cursor = conn.cursor()
                 cursor.execute('''
-                    SELECT role FROM officer_roles 
-                    WHERE user_id = ? AND is_active = 1
+                    UPDATE users SET is_verified = 1, email_verification_token = NULL,
+                        email_verified_at = CURRENT_TIMESTAMP::text
+                    WHERE id = ?
                 ''', (user['id'],))
-                roles = cursor.fetchall()
+                conn.commit()
+                conn.close()
+                log_action(user['id'], 'verify_first_login',
+                           f"Account {student_id} verified on first login (no email on file)")
+                user = dict(user); user['is_verified'] = 1
+
+            if matched and not user['is_verified'] and user['auth_user_id']:
+                # Supabase owns the email gate: the student clicked Supabase's
+                # confirmation link, so the auth identity is now confirmed —
+                # mirror that into the local account (source of truth for access).
+                if sync_supabase_confirmation(user['id'], user['auth_user_id']):
+                    log_action(user['id'], 'verify_supabase_sync',
+                               f"Account {student_id} auto-activated via Supabase email confirmation")
+                    user = dict(user); user['is_verified'] = 1
+
+            if not matched:
                 conn.close()
                 
                 session['is_officer'] = len(roles) > 0
@@ -814,6 +1355,55 @@ def login():
                 return redirect(url_for('dashboard'))
             else:
                 flash('Invalid password. Default password is your last name (lowercase).', 'danger')
+                return render_template('login.html')
+
+            if not user['is_verified']:
+                conn.close()
+                flash('Email is not verified yet. Check your email for a verification link, or resend it below.', 'warning')
+                return render_template('login.html', unverified_student_id=user['student_id'])
+
+            # Transparently upgrade legacy/cheap hashes after a successful login
+            if needs_upgrade:
+                conn = get_db()
+                cursor = conn.cursor()
+                cursor.execute('''
+                    UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP::text
+                    WHERE id = ?
+                ''', (hash_password(password), user['id']))
+                conn.commit()
+                conn.close()
+
+            # Login successful
+            session['user_id'] = user['id']
+            session['student_id'] = user['student_id']
+            session['full_name'] = f"{user['first_name']} {user['last_name']}"
+            session['section'] = user['section']
+            session['is_admin'] = user['is_admin']
+
+            # Check if user is officer
+            conn = get_db()
+            cursor = conn.cursor()
+            cursor.execute('''
+                SELECT role FROM officer_roles 
+                WHERE user_id = ? AND is_active = 1
+            ''', (user['id'],))
+            roles = cursor.fetchall()
+            conn.close()
+
+            session['is_officer'] = len(roles) > 0
+            session['roles'] = [r['role'] for r in roles]
+
+            # Log login
+            log_action(user['id'], 'login', f"User logged in")
+
+            flash(f'Welcome back, {user["first_name"]}!', 'success')
+            # Class reps log in as officers → straight to the scanner.
+            if is_class_rep_only():
+                return redirect(url_for('scan_qr_page', autostart=1))
+            # Officers/admins pick which dashboard after login; students go straight in.
+            if session.get('is_officer') or session.get('is_admin'):
+                return redirect(url_for('dashboard_picker', login_transition=1))
+            return redirect(url_for('dashboard', login_transition=1))
         else:
             flash('Student ID not found. Please register first.', 'danger')
     
@@ -822,7 +1412,7 @@ def login():
 # ===== RESET PASSWORD (outside login form) =====
 @app.route('/reset-password', methods=['GET', 'POST'])
 def reset_password():
-    """Reset password via Student ID + last_name + (email or DOB). Works offline via SQLite."""
+    """Reset password via Student ID + last_name + email, with optional Supabase email reset support."""
     if request.method == 'POST':
         student_id = request.form.get('student_id', '').strip()
         email = request.form.get('email', '').strip().lower()
@@ -831,14 +1421,12 @@ def reset_password():
         new_password = request.form.get('new_password', '').strip()
         confirm_password = request.form.get('confirm_password', '').strip()
 
-        if not student_id or not last_name or not new_password:
-            flash('Student ID, Last Name and New Password are required', 'danger')
+        if not student_id or not last_name:
+            flash('Student ID and Last Name are required', 'danger')
             return render_template('reset_password.html')
-        if new_password != confirm_password:
-            flash('Passwords do not match', 'danger')
-            return render_template('reset_password.html')
-        if len(new_password) < 6:
-            flash('Password must be at least 6 characters', 'danger')
+
+        if email and not validate_email_address(email):
+            flash('Please enter a valid email address.', 'danger')
             return render_template('reset_password.html')
 
         conn = get_db()
@@ -856,15 +1444,16 @@ def reset_password():
             flash('Last name does not match our records', 'danger')
             return render_template('reset_password.html')
 
-        # If user has email on file, optionally verify when provided
+        # Email must match as a secondary identity if the user provided one.
         if email and user['email']:
             if user['email'].strip().lower() != email:
                 conn.close()
                 flash('Email does not match our records', 'danger')
                 return render_template('reset_password.html')
         elif email and not user['email']:
-            # user has no email but provided one — allow but warn via log
-            pass
+            conn.close()
+            flash('No email is stored for this account. Use the local form if your org still supports it.', 'warning')
+            return render_template('reset_password.html')
 
         # If DOB on file, optionally verify when provided
         if dob and user['date_of_birth']:
@@ -873,16 +1462,37 @@ def reset_password():
                 flash('Date of birth does not match', 'danger')
                 return render_template('reset_password.html')
 
-        # If user has both email and DOB, require at least one of them if attacker tries to bypass
-        # For students who registered without email/DOB, last_name alone is sufficient (offline convenience)
+        # Supabase Auth email reset is now required when the client is configured
+        # and the user email is stored; otherwise the local form remains the
+        # safe fallback for organizations that have not yet connected email.
+        if get_supabase_client() and email and user['email']:
+            sent = send_supabase_reset_email(email, redirect_to=request.url_root.rstrip('/') + '/login')
+            if sent:
+                conn.close()
+                log_action(user['id'], 'password_reset_email_sent', f"Supabase password reset email sent to {email}")
+                flash('A password reset email has been sent to your email address.', 'success')
+                return redirect(url_for('login'))
+            log_action(user['id'], 'password_reset_supabase_fallback', f"Supabase reset unavailable; falling back to local password reset for {student_id}")
+
+        # Local fallback path
+        if not new_password:
+            conn.close()
+            flash('New Password is required when email delivery is not configured.', 'danger')
+            return render_template('reset_password.html')
+        if new_password != confirm_password:
+            conn.close()
+            flash('Passwords do not match', 'danger')
+            return render_template('reset_password.html')
+        if len(new_password) < 6:
+            conn.close()
+            flash('Password must be at least 6 characters', 'danger')
+            return render_template('reset_password.html')
 
         cursor.execute("UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP::text WHERE id = ?", (hash_password(new_password), user['id']))
         conn.commit()
         conn.close()
         log_action(user['id'], 'reset_password', f"Password reset for {student_id} via offline form")
-        # optional email notification hook (no-op if not configured)
         try:
-            # placeholder for email — logs to audit; extend with Flask-Mail if configured
             if user['email']:
                 log_action(user['id'], 'email_queued', f"Password reset confirmation would be emailed to {user['email']}")
         except Exception:
@@ -895,7 +1505,7 @@ def reset_password():
 
 @app.route('/api/reset-password', methods=['POST'])
 def api_reset_password():
-    """JSON API for reset — mirrors form logic"""
+    """JSON API for reset — mirrors form logic."""
     try:
         data = request.get_json() or {}
         student_id = (data.get('student_id') or '').strip()
@@ -903,6 +1513,9 @@ def api_reset_password():
         dob = (data.get('date_of_birth') or '').strip()
         last_name = (data.get('last_name') or '').strip()
         new_password = (data.get('new_password') or '').strip()
+
+        if email and not validate_email_address(email):
+            return jsonify({'error': 'Please enter a valid email address'}), 400
         if not student_id or not last_name or not new_password:
             return jsonify({'error': 'student_id, last_name, new_password required'}), 400
         if len(new_password) < 6:
@@ -1006,6 +1619,9 @@ def dashboard():
 @login_required
 def dashboard_picker():
     """Officers/admins choose between the student dashboard and the officer dashboard."""
+    # Class reps don't get a dashboard — the scanner is their only officer tool.
+    if is_class_rep_only():
+        return redirect(url_for('scan_qr_page', autostart=1))
     is_officer_like = session.get('is_officer') or session.get('is_admin')
     roles = session.get('roles', [])
     # Class Representatives are a special kind of officer — their main tool is the scanner.
@@ -1381,8 +1997,7 @@ def officer_dashboard():
     
     # Class Representatives: their main duty is scanning, so send them straight
     # to the scanner (camera auto-opens). If they only hold that role, skip the dashboard.
-    only_class_rep = bool(roles) and all(role == 'Class Representative' for role in roles)
-    if only_class_rep and not session.get('is_admin'):
+    if is_class_rep_only():
         return redirect(url_for('scan_qr_page', autostart=1))
     
     return render_template('officer_dashboard.html',
@@ -1435,7 +2050,18 @@ def admin_panel():
         LIMIT 20
     ''')
     recent_users = cursor.fetchall()
-    
+
+    # Pending email verification — includes the token so admins can copy a link
+    cursor.execute('''
+        SELECT u.id, u.student_id, u.first_name, u.last_name, u.email,
+               u.email_verification_token, u.created_at
+        FROM users u
+        WHERE u.is_active = 1 AND u.is_verified = 0
+        ORDER BY u.created_at ASC
+        LIMIT 25
+    ''')
+    unverified_users = cursor.fetchall()
+
     conn.close()
     
     return render_template('admin.html',
@@ -1444,7 +2070,70 @@ def admin_panel():
                          total_officers=total_officers,
                          upcoming_events=upcoming_events,
                          active_events=active_events,
-                         recent_users=recent_users)
+                         recent_users=recent_users,
+                         unverified_users=unverified_users)
+
+@app.route('/api/admin/verify-user', methods=['POST'])
+@login_required
+@admin_required
+def admin_verify_user():
+    """Manually verify an unverified account — admin escape hatch."""
+    data = request.get_json(silent=True) or {}
+    try:
+        user_id = int(data.get('user_id'))
+    except (TypeError, ValueError):
+        return jsonify({'success': False, 'error': 'Invalid user_id'}), 400
+
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        SELECT auth_user_id FROM users WHERE id = ?
+    ''', (user_id,))
+    row = cursor.fetchone()
+    auth_user_id = row['auth_user_id'] if row else None
+
+    cursor.execute('''
+        UPDATE users SET is_verified = 1, email_verification_token = NULL,
+            email_verified_at = CURRENT_TIMESTAMP::text
+        WHERE id = ? AND is_active = 1
+    ''', (user_id,))
+    conn.commit()
+    conn.close()
+
+    # Keep Supabase Auth in sync: officially confirm the identity there so the
+    # two stores don't drift. Best-effort only — local verification is what
+    # actually grants access.
+    if auth_user_id:
+        client = get_supabase_client()
+        if client:
+            try:
+                client.auth.admin.update_user_by_id(auth_user_id, {'email_confirm': True})
+            except Exception:
+                pass
+
+    log_action(session['user_id'], 'verify_manual', f"Admin manually verified user id={user_id}")
+    return jsonify({'success': True, 'message': 'User verified successfully.'})
+
+@app.route('/api/admin/bulk-send-verification', methods=['POST'])
+@admin_required
+def bulk_send_verification():
+    """Start (or report) a throttled background send of verification emails to
+    every pending account. Rate-limit safe via MAIL_BULK_INTERVAL seconds."""
+    with _bulk_mail_lock:
+        if _bulk_mail_job['running']:
+            return jsonify({'running': True, 'message': 'A bulk send is already running.'}), 409
+        _bulk_mail_job['running'] = True
+        _bulk_mail_job['message'] = ''
+    log_action(session['user_id'], 'bulk_verification_email', 'Bulk verification email send started')
+    thread = threading.Thread(target=_run_bulk_verification_emails, daemon=True)
+    thread.start()
+    return jsonify({'running': True, 'message': 'Bulk verification email send started.'})
+
+@app.route('/api/admin/bulk-verification-status', methods=['GET'])
+@admin_required
+def bulk_verification_status():
+    with _bulk_mail_lock:
+        return jsonify(dict(_bulk_mail_job))
 
 @app.route('/api/events', methods=['GET'])
 @login_required
@@ -1571,6 +2260,14 @@ def update_event_status(event_id):
 @app.route('/archive')
 @login_required
 def archive_page():
+    # Class reps only have the scanner — no dashboard/analytics/archive.
+    if is_class_rep_only():
+        flash('Class Representatives can only use the scanner.', 'warning')
+        return redirect(url_for('scan_qr_page'))
+    # Analytics/Archive are officer views — students only get settings/announcements/QR.
+    if not (session.get('is_officer') or session.get('is_admin')):
+        flash('This section is for officers only.', 'warning')
+        return redirect(url_for('dashboard'))
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("""
@@ -1586,6 +2283,8 @@ def archive_page():
 @app.route('/api/events/archive')
 @login_required
 def api_events_archive():
+    if is_class_rep_only():
+        return jsonify({'error': 'Class Representatives only have scanner access'}), 403
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM events WHERE status IN ('completed','cancelled') ORDER BY event_date DESC LIMIT 50")
@@ -1816,6 +2515,85 @@ def api_scan_qr():
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
+@app.route('/api/debug', methods=['GET'])
+@login_required
+def api_debug():
+    """Return a safe debug metadata + request flow/log contract for the UI modal."""
+    try:
+        database_url = os.environ.get('DATABASE_URL') or ''
+        database_host = 'unknown'
+        if database_url:
+            try:
+                from urllib.parse import urlparse
+                parsed = urlparse(database_url.replace('postgresql://', 'postgres://', 1))
+                database_host = parsed.hostname or 'unknown'
+            except Exception:
+                database_host = 'unknown'
+
+        supabase_url = os.environ.get('SUPABASE_URL') or os.environ.get('SUPABASE_PROJECT_URL')
+        allowed_domains = os.environ.get('ALLOWED_EMAIL_DOMAINS')
+
+        roles = session.get('roles') or []
+        role_text = ', '.join(roles) if roles else ('admin' if session.get('is_admin') else ('officer' if session.get('is_officer') else 'student'))
+
+        flow = [
+            {'step': 'flask.request', 'path': request.path, 'method': request.method, 'status': 'logged_in'},
+            {'step': 'session.roles', 'roles': role_text, 'user': session.get('full_name') or session.get('student_id') or 'anonymous'},
+            {'step': 'database.source', 'host': database_host, 'type': 'PostgreSQL'},
+            {'step': 'queue', 'client': 'IndexedDB', 'batch_sync': '/api/scan-qr/batch', 'fallback_sync': '/api/scan-qr', 'timer': '60000 ms'},
+            {'step': 'exports', 'analytics': '/api/analytics/data', 'reports': '/api/reports/attendance/excel'},
+        ]
+
+        # Safe audit trail: recent user-visible audit rows only, no secrets.
+        logs = []
+        conn = get_db()
+        cursor = conn.cursor()
+        try:
+            cursor.execute('''
+                SELECT action, details, ip_address, created_at
+                FROM audit_logs
+                WHERE user_id = ?
+                ORDER BY id DESC
+                LIMIT 10
+            ''', (session.get('user_id'),))
+            for row in cursor.fetchall():
+                logs.append({
+                    'action': row['action'],
+                    'details': row['details'],
+                    'ip': row['ip_address'],
+                    'created_at': row['created_at'],
+                })
+        except Exception:
+            pass
+        finally:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+        return jsonify({
+            'user': session.get('full_name') or session.get('student_id') or 'anonymous',
+            'roles': role_text,
+            'route': request.path,
+            'environment': 'local' if 'localhost' in (database_host or '') or not os.environ.get('FLASK_ENV') else 'production',
+            'source_of_truth': 'PostgreSQL',
+            'analytics': 'manual via /api/analytics/data',
+            'reports': 'manual export via /api/reports/attendance/excel',
+            'queue': 'IndexedDB',
+            'batch_sync': '/api/scan-qr/batch',
+            'fallback_sync': '/api/scan-qr',
+            'scan_timer': '60000 ms',
+            'online': 'online',
+            'database_host': database_host,
+            'supabase_configured': bool(supabase_url),
+            'allowed_email_domains': allowed_domains or 'none',
+            'has_local_queue': True,
+            'flow': flow,
+            'logs': logs,
+        })
+    except Exception as exc:
+        return jsonify({'error': str(exc)}), 500
+
 @app.route('/api/scan-qr/batch', methods=['POST'])
 @login_required
 def api_scan_qr_batch():
@@ -1940,8 +2718,11 @@ def api_announcements():
         rows = [dict(r) for r in cursor.fetchall()]
         conn.close()
         return jsonify({'announcements': rows})
-    # POST — officer/admin only
+    # POST — full-access officers/admin only (class reps can read, not create)
     if not session.get('is_officer') and not session.get('is_admin'):
+        conn.close()
+        return jsonify({'error':'Officer access required'}), 403
+    if is_class_rep_only():
         conn.close()
         return jsonify({'error':'Officer access required'}), 403
     data = request.get_json() or {}
@@ -2075,6 +2856,9 @@ def _store_report_export(content, filename, mime_type, event_id=None, section=No
 @app.route('/api/reports/saved')
 @login_required
 def saved_reports():
+    # Class reps only have the scanner.
+    if is_class_rep_only():
+        return jsonify({'error': 'Class Representatives only have scanner access'}), 403
     conn = get_db()
     cursor = conn.cursor()
     query = '''
@@ -2094,6 +2878,9 @@ def saved_reports():
 @app.route('/api/reports/saved/<int:export_id>')
 @login_required
 def download_saved_report(export_id):
+    # Class reps only have the scanner.
+    if is_class_rep_only():
+        return jsonify({'error': 'Class Representatives only have scanner access'}), 403
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute('SELECT * FROM report_exports WHERE id = ?', (export_id,))
@@ -2114,6 +2901,10 @@ def download_saved_report(export_id):
 @login_required
 def report_excel():
     """Excel export sorted alphabetically by surname — columns Date, Timestamp, Name, Section (plus event/session/status)."""
+    # Class reps only have the scanner.
+    if is_class_rep_only():
+        flash('Class Representatives can only use the scanner.', 'warning')
+        return redirect(url_for('scan_qr_page'))
     event_id = request.args.get('event_id')
     section = request.args.get('section')
     # officer/admin can export any; student can export own event?
@@ -2234,6 +3025,10 @@ def report_excel():
 @login_required
 def report_pdf():
     """PDF export — simple table sorted by surname."""
+    # Class reps only have the scanner.
+    if is_class_rep_only():
+        flash('Class Representatives can only use the scanner.', 'warning')
+        return redirect(url_for('scan_qr_page'))
     event_id = request.args.get('event_id')
     conn = get_db()
     cursor = conn.cursor()
@@ -2340,44 +3135,103 @@ def bulk_import():
         inserted = 0
         skipped = 0
         errors = []
-        conn = get_db()
-        cursor = conn.cursor()
+        emailed = 0
+        valid = []          # (sid,last,first,section,year,gender,dob,email,contact,password)
+        seen_ids = set()
+
+        def _txt(v):
+            """Coerce a cell to a plain string, '' for None/NaN."""
+            if v is None or (isinstance(v, float) and pd.isna(v)):
+                return ''
+            return str(v).strip()
+
         for idx, row in df.iterrows():
             try:
-                sid = str(row.get('student_id','')).strip()
+                raw = row.get('student_id')
+                if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+                    sid = str(int(raw))
+                else:
+                    sid = _txt(raw)
                 if not re.match(r'^\d{7}$', sid):
-                    skipped+=1
-                    errors.append(f"Row {idx+2}: bad student_id {sid}")
+                    skipped += 1
+                    errors.append(f"Row {idx+2}: bad student_id {sid!r}")
                     continue
-                cursor.execute("SELECT 1 FROM users WHERE student_id=?", (sid,))
-                if cursor.fetchone():
-                    skipped+=1
-                    continue
-                last = str(row.get('last_name','')).strip()
-                first = str(row.get('first_name','')).strip()
+                last = _txt(row.get('last_name'))
+                first = _txt(row.get('first_name'))
                 if not last or not first:
-                    skipped+=1
+                    skipped += 1
+                    errors.append(f"Row {idx+2}: missing name for {sid}")
                     continue
-                section = str(row.get('section','')).strip().upper() or 'UNKNOWN'
-                year = str(row.get('year_level','')).strip() or 'N/A'
-                gender = str(row.get('gender','')).strip() or 'N/A'
-                email = str(row.get('email','')).strip() if pd.notna(row.get('email')) else ''
-                contact = str(row.get('contact','')).strip() if pd.notna(row.get('contact')) else ''
-                dob = str(row.get('date_of_birth','')).strip() if 'date_of_birth' in df.columns and pd.notna(row.get('date_of_birth')) else ''
-                # default password = last name lowercase
-                pw = hash_password(last.lower())
-                cursor.execute('''INSERT INTO users (student_id,last_name,first_name,section,year_level,gender,date_of_birth,email,contact,password_hash,is_verified,is_active) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
-                               (sid, last, first, section, year, gender, dob, email, contact, pw, 1, 1))
-                inserted+=1
-                # email hook: would send welcome email if email present
-                if email:
-                    log_action(session['user_id'], 'email_queued', f"Welcome email queued for {email} (bulk)")
+                if sid in seen_ids:
+                    skipped += 1
+                    continue
+                seen_ids.add(sid)
+                section = _txt(row.get('section')).upper() or 'UNKNOWN'
+                year = _txt(row.get('year_level')) or 'N/A'
+                gender = _txt(row.get('gender')) or 'N/A'
+                email = _txt(row.get('email'))
+                contact = _txt(row.get('contact'))
+                dob = _txt(row.get('date_of_birth')) if 'date_of_birth' in df.columns else ''
+                # default password = last name lowercase (cheap hash; upgraded on login)
+                valid.append((sid, last, first, section, year, gender, dob, email, contact, last.lower()))
             except Exception as e:
-                skipped+=1
+                skipped += 1
                 errors.append(f"Row {idx+2}: {e}")
-        conn.commit()
-        conn.close()
-        flash(f"Bulk import done — inserted {inserted}, skipped {skipped}. " + (" Errors: " + "; ".join(errors[:3]) if errors else ""), 'success' if inserted else 'warning')
+
+        if valid:
+            conn = get_db()
+            cursor = conn.cursor()
+            # Single query instead of one round-trip per row — existing IDs only.
+            existing = set()
+            for batch_start in range(0, len(valid), 400):
+                batch = valid[batch_start:batch_start+400]
+                placeholders = ','.join('?' for _ in batch)
+                cursor.execute(
+                    f"SELECT student_id FROM users WHERE student_id IN ({placeholders})",
+                    [r[0] for r in batch])
+                existing.update(r['student_id'] for r in cursor.fetchall())
+
+            db_dup = 0
+            to_insert = []
+            for r in valid:
+                if r[0] in existing:
+                    db_dup += 1
+                    continue
+                to_insert.append(r)
+            skipped += db_dup
+
+            if to_insert:
+                # Parallel fast-hash defaults (PBKDF2-SHA256 releases the GIL).
+                with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, len(to_insert))) as ex:
+                    hashes = list(ex.map(lambda r: hash_password_fast(r[9]), to_insert))
+                # Rows with a deliverable email must prove it by clicking the
+                # verification link before they can log in; rows without a valid
+                # email are verified on first successful login instead.
+                emailed = 0
+                params = []
+                for r, h in zip(to_insert, hashes):
+                    if r[7] and validate_email_address(r[7]):
+                        token = secrets.token_urlsafe(32)
+                        params.append((r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], h, 0, 1, token))
+                        emailed += 1
+                    else:
+                        params.append((r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], h, 1, 1, None))
+                # Single batched multi-row INSERT (one round-trip via the pooler).
+                psycopg2.extras.execute_values(
+                    conn._conn.cursor(),
+                    '''INSERT INTO users (student_id,last_name,first_name,section,year_level,gender,date_of_birth,email,contact,password_hash,is_verified,is_active,email_verification_token) VALUES %s''',
+                    params, page_size=500)
+                inserted = len(to_insert)
+            conn.commit()
+            conn.close()
+            if emailed:
+                log_action(session['user_id'], 'bulk_import',
+                           f"Bulk import inserted {inserted}; {emailed} pending email verification (send from the Admin panel)")
+
+        note = ""
+        if inserted:
+            note = f" {emailed} students need to click a verification link before they can log in — use 'Send Verification Emails' in the Admin panel."
+        flash(f"Bulk import done — inserted {inserted}, skipped {skipped}.{note}" + (" Errors: " + "; ".join(errors[:3]) if errors else ""), 'success' if inserted else 'warning')
         return redirect(url_for('bulk_import'))
     except Exception as e:
         flash(f"Import error: {e}", 'danger')
@@ -2388,6 +3242,9 @@ def bulk_import():
 @login_required
 def sync_google_sheet():
     """Mockable Google Sheets sync — if GOOGLE_SHEET_ID and credentials exist, would push; otherwise returns CSV payload for manual import."""
+    # Class reps only have the scanner.
+    if is_class_rep_only():
+        return jsonify({'error': 'Class Representatives only have scanner access'}), 403
     try:
         data = request.get_json() or {}
         event_id = data.get('event_id')
@@ -2449,12 +3306,22 @@ def announcements_page():
 @app.route('/analytics')
 @login_required
 def analytics_page():
+    # Class reps only have the scanner — no dashboard/analytics/archive.
+    if is_class_rep_only():
+        flash('Class Representatives can only use the scanner.', 'warning')
+        return redirect(url_for('scan_qr_page'))
+    # Analytics/Archive are officer views — students only get settings/announcements/QR.
+    if not (session.get('is_officer') or session.get('is_admin')):
+        flash('This section is for officers only.', 'warning')
+        return redirect(url_for('dashboard'))
     # officer/admin sees all, student sees own
     return render_template('analytics.html')
 
 @app.route('/api/analytics/data')
 @login_required
 def api_analytics_data():
+    if is_class_rep_only():
+        return jsonify({'error': 'Class Representatives only have scanner access'}), 403
     conn = get_db()
     cursor = conn.cursor()
     # Overall trend per event

@@ -1062,9 +1062,6 @@ def dashboard_picker():
 @login_required
 def settings():
     """User settings - change password, update profile"""
-    # Class reps only have the scanner.
-    if is_class_rep_only():
-        return redirect(url_for('scan_qr_page', autostart=1), code=303)
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM users WHERE id = ?", (session['user_id'],))
@@ -1974,9 +1971,6 @@ def api_scan_history():
 @app.route('/api/announcements', methods=['GET','POST'])
 @login_required
 def api_announcements():
-    # Class reps only have the scanner.
-    if is_class_rep_only():
-        return jsonify({'error': 'Class Representatives only have scanner access'}), 403
     conn = get_db()
     cursor = conn.cursor()
     if request.method == 'GET':
@@ -1988,8 +1982,11 @@ def api_announcements():
         rows = [dict(r) for r in cursor.fetchall()]
         conn.close()
         return jsonify({'announcements': rows})
-    # POST — officer/admin only
+    # POST — full-access officers/admin only (class reps can read, not create)
     if not session.get('is_officer') and not session.get('is_admin'):
+        conn.close()
+        return jsonify({'error':'Officer access required'}), 403
+    if is_class_rep_only():
         conn.close()
         return jsonify({'error':'Officer access required'}), 403
     data = request.get_json() or {}
@@ -2503,9 +2500,6 @@ def sync_google_sheet():
 @app.route('/announcements')
 @login_required
 def announcements_page():
-    # Class reps only have the scanner.
-    if is_class_rep_only():
-        return redirect(url_for('scan_qr_page', autostart=1))
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM events ORDER BY created_at DESC LIMIT 50")

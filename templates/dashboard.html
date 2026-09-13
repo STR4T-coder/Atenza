@@ -91,7 +91,7 @@
       <div class="welcome-meta">
         {% if session.is_admin %}
           <span class="badge badge-admin">Admin Access</span>
-        {% elif session.is_officer %}
+        {% elif session.is_officer and not is_class_rep_only %}
           <span class="badge badge-officer">Officer — {{ session.roles|join(', ') }}</span>
         {% else %}
           <span class="badge badge-muted">Verified Student</span>
@@ -164,7 +164,7 @@
         <span class="action-label">Generate QR</span>
         <span class="small muted">For your next event</span>
       </a>
-      {% if session.is_officer or session.is_admin %}
+      {% if session.is_officer and not is_class_rep_only %}
       <a href="{{ url_for('scan_qr_page') }}" class="action-card">
         <span class="action-icon pixel-icon pixel-icon-scan"></span>
         <span class="action-label">Scan QR</span>
@@ -182,7 +182,7 @@
         <span class="action-label">Admin Panel</span>
         <span class="small muted">Manage system</span>
       </a>
-      {% elif session.is_officer %}
+      {% elif session.is_officer and not is_class_rep_only %}
       <a href="{{ url_for('officer_dashboard') }}" class="action-card">
         <span class="action-icon pixel-icon pixel-icon-officer"></span>
         <span class="action-label">Officer Hub</span>
@@ -199,11 +199,18 @@
         <span class="action-label">Announcements</span>
         <span class="small muted">Push & updates</span>
       </a>
+      {% if (session.is_officer and not is_class_rep_only) or session.is_admin %}
+      <a href="{{ url_for('analytics_page') }}" class="action-card">
+        <span class="action-icon">📈</span>
+        <span class="action-label">Analytics</span>
+        <span class="small muted">Trends & ML</span>
+      </a>
       <a href="{{ url_for('archive_page') }}" class="action-card">
         <span class="action-icon pixel-icon pixel-icon-archive"></span>
         <span class="action-label">Archive</span>
         <span class="small muted">Past events</span>
       </a>
+      {% endif %}
     </div>
   </section>
 
@@ -245,7 +252,7 @@
     <div class="empty-state">
       <div class="empty-state-icon pixel-icon pixel-icon-empty"></div>
       <p><strong>No upcoming events</strong><br/>Check back later or ask your officer to create one.</p>
-      {% if session.is_officer or session.is_admin %}
+      {% if session.is_officer and not is_class_rep_only or session.is_admin %}
       <a href="{{ url_for('officer_dashboard') }}" class="btn btn-sm btn-ghost">Go to Officer Hub</a>
       {% else %}
       <a href="{{ url_for('generate_qr_page') }}" class="btn btn-sm btn-ghost">Generate QR</a>

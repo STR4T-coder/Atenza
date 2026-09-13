@@ -12,10 +12,12 @@
     <span id="syncStatus" class="small muted" role="status" aria-live="polite">Checking sync status…</span>
     <span id="queueEventLabel" class="small muted" style="margin-left:4px;"></span>
     <div style="flex:1;"></div>
+    {% if not is_class_rep_only %}
     <button class="btn btn-sm btn-ghost" onclick="exportOfflineExcel()" title="Export queued scans to Excel (Date, Timestamp, Name, Section sorted A-Z by surname)">📊 Export Excel</button>
-    <button class="btn btn-sm btn-primary" onclick="syncOfflineQueue()" title="Push queued scans to server when back online">🔄 Sync Now</button>
     <button class="btn btn-sm btn-ghost" onclick="syncToSheets()" title="Sync to Google Sheets (needs GOOGLE_SHEET_ID env)">☁️ Sheets Sync</button>
     <a class="btn btn-sm btn-ghost" href="{{ url_for('officer_dashboard') }}#savedReports" title="Download reports saved in Supabase">⬇ Saved Reports</a>
+    {% endif %}
+    <button class="btn btn-sm btn-primary" onclick="syncOfflineQueue()" title="Push queued scans to server when back online">🔄 Sync Now</button>
     <button class="btn btn-sm btn-ghost" onclick="clearOfflineQueue()" title="Clear local queue">🗑 Clear</button>
   </div>
 
@@ -82,7 +84,7 @@
       <h2 style="margin:0;">📋 Scan History</h2>
       <div style="display:flex; gap:8px;">
         <button class="btn btn-sm btn-ghost" onclick="loadScanHistory()" title="Refresh history">🔄 Refresh</button>
-        <button class="btn btn-sm btn-primary" onclick="exportServerExcel()" title="Export scan history (current event, or all events) to Excel">⬇ Export Excel</button>
+        {% if not is_class_rep_only %}<button class="btn btn-sm btn-primary" onclick="exportServerExcel()" title="Export scan history (current event, or all events) to Excel">⬇ Export Excel</button>{% endif %}
       </div>
     </div>
     <div id="scanList" class="scan-list">
@@ -370,16 +372,37 @@
     const eventId = document.getElementById('eventSelect').value;
     if(!eventId){ alert('Please select an event first'); return; }
     if(isScanning) return;
-    try{
-      if(!html5QrCode) html5QrCode = new Html5Qrcode('qr-reader');
-      await html5QrCode.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 250, height: 250 }, aspectRatio: 1.0 },
-        (decodedText)=> handleQRScan(decodedText, eventId, document.getElementById('sessionType').value),
-        ()=>{}
-      );
-      isScanning=true;
-      document.querySelector('.scan-actions .btn-primary').textContent='🔍 Scanning…';
-      document.querySelector('.scan-actions .btn-primary').disabled=true;
-    }catch(e){ alert('Camera access denied. Please allow camera permissions.'); }
+    // Show the actual reason instead of a generic permission alert.
+    if(typeof Html5Qrcode === 'undefined'){
+      showScanResult('⚠️ QR scanner library did not load — check your connection and reload.', 'error');
+      return;
+    }
+    if(!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      showScanResult('⚠️ Camera needs a secure (HTTPS) connection. Open this app via HTTPS or localhost.', 'error');
+      return;
+    }
+    if(!html5QrCode) html5QrCode = new Html5Qrcode('qr-reader');
+    const facingModes = ['environment', 'user'];
+    for(let i=0;i<facingModes.length;i++){
+      try{
+        await html5QrCode.start(
+          {facingMode: facingModes[i]},
+          {fps: 10, qrbox:{width:250, height:250}, aspectRatio:1.0},
+          (decodedText)=> handleQRScan(decodedText, eventId, document.getElementById('sessionType').value),
+          ()=>{}
+        );
+        isScanning=true;
+        const btn=document.querySelector('.scan-actions .btn-primary');
+        if(btn){ btn.textContent='🔍 Scanning…'; btn.disabled=true; }
+        return;
+      }catch(err){
+        if(i < facingModes.length-1 && html5QrCode){
+          try{ await html5QrCode.stop(); }catch(_){}
+        } else {
+          showScanResult('⚠️ Could not start the camera: ' + (err && err.message ? err.message : err), 'error');
+        }
+      }
+    }
   }
 
   async function stopScanner(){

@@ -142,6 +142,68 @@ endblock %} {% block content %}
     </div>
   </section>
 
+  <!-- Pending Email Verification -->
+  {% if unverified_users %}
+  <section class="admin-section" aria-label="Pending email verification">
+    <div class="section-header">
+      <h2>📧 Pending Email Verification</h2>
+      <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
+        <span class="badge badge-warning">{{ unverified_users|length }} to verify</span>
+        <button type="button" class="btn btn-sm btn-ghost" onclick="startBulkVerification()">📨 Send Verification Emails</button>
+      </div>
+    </div>
+    <p class="small muted" style="margin-bottom: 8px;">Use Copy Link to share manually, or Verify Now to skip email proof. The bulk button sends every pending link in rate-limit-safe batches.</p>
+    <div id="bulkMailStatus" class="small" style="display:none; margin-bottom:10px; padding:8px 10px; background:var(--surface-2); border:1px solid var(--border); border-radius:8px;"></div>
+    <div class="table-responsive">
+      <table class="admin-table" id="verifyTable">
+        <thead>
+          <tr>
+            <th>Student ID</th>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Registered</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for u in unverified_users %}
+          <tr>
+            <td>
+              <strong style="color: var(--maroon-900)">{{ u.student_id }}</strong>
+            </td>
+            <td>{{ u.last_name }}, {{ u.first_name }}</td>
+            <td class="small muted">{{ u.email }}</td>
+            <td class="small">{{ u.created_at[:10] if u.created_at else '' }}</td>
+            <td>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap">
+                {% if u.email_verification_token %}
+                <button
+                  type="button"
+                  class="btn btn-sm btn-ghost"
+                  data-link="{{ url_for('verify_email', token=u.email_verification_token, _external=True) }}"
+                  onclick="copyVerifyLink(this)"
+                  title="Copy verification link"
+                >
+                  🔗 Copy Link
+                </button>
+                {% endif %}
+                <button
+                  type="button"
+                  class="btn btn-sm btn-primary"
+                  onclick="verifyUser('{{ u.id }}','{{ u.student_id }}')"
+                >
+                  ✅ Verify Now
+                </button>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+
   <!-- Recent Users — arranged by year level -->
   <section class="admin-section" aria-label="Recent users">
     <div class="section-header">
@@ -211,8 +273,6 @@ endblock %} {% block content %}
             <td>
               {% if user.is_admin %}
               <span class="badge badge-admin">Admin</span>
-              {% elif user.roles %}
-              <span class="badge badge-officer">Officer — {{ user.roles.split(',')|join(', ') }}</span>
               {% else %}
               <span class="badge badge-student">Student</span>
               {% endif %}
@@ -277,7 +337,7 @@ endblock %} {% block content %}
       </button>
     </div>
     <div class="modal-body">
-      <form id="createEventForm" onsubmit="submitCreateEvent(event)">
+      <form id="createEventForm" onsubmit="createEvent(event)">
         <div class="form-row">
           <div class="form-group">
             <label for="eventName">Event Name *</label>
@@ -406,7 +466,8 @@ endblock %} {% block content %}
     </div>
   </div>
 </div>
-{% endblock %} {% block extra_js %}<script>
+{% endblock %} {% block extra_js %}
+<script>
   function toggleAM() {
     const el = document.getElementById("amFields");
     el.style.display = document.getElementById("hasAM").checked
@@ -461,7 +522,7 @@ endblock %} {% block content %}
       el.textContent = "";
     }
   }
-  async function submitCreateEvent(e) {
+  async function createEvent(e) {
     e.preventDefault();
     clearCreateError();
     const data = {
@@ -524,7 +585,7 @@ endblock %} {% block content %}
       }
       console.log("[DIGITS] Create result", result);
       if (response.ok && result.success) {
-        showCreateError("✅ Created " + result.event_id + " — notification sent to " + (result.notified || 0) + " dashboards — reloading...");
+        showCreateError("✅ Created " + result.event_id + " — reloading...");
         const errEl = document.getElementById("createEventError");
         if (errEl) {
           errEl.style.background = "#e6f4ea";
@@ -593,6 +654,92 @@ endblock %} {% block content %}
     } catch (e) {
       alert("Error: " + e.message);
     }
+  }
+  function copyVerifyLink(btn) {
+    const url = btn ? btn.getAttribute("data-link") : "";
+    if (!url) {
+      alert("No verification link on file — use Verify Now.");
+      return;
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard
+        .writeText(url)
+        .then(() => alert("Verification link copied to clipboard."))
+        .catch(() => fallbackCopy(url));
+    } else {
+      fallbackCopy(url);
+    }
+  }
+  function fallbackCopy(text) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand("copy");
+      alert("Verification link copied to clipboard.");
+    } catch (e) {
+      alert("Copy failed — link: " + text);
+    }
+    document.body.removeChild(ta);
+  }
+  function verifyUser(userId, studentId) {
+    if (!confirm(`Manually verify ${studentId}? This skips email confirmation.`)) return;
+    fetch("/api/admin/verify-user", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ user_id: userId }),
+    })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.success) {
+          alert(data.message);
+          location.reload();
+        } else alert("Error: " + (data.error || "failed"));
+      })
+      .catch((e) => alert("Error: " + e.message));
+  }
+  var _bulkPollTimer = null;
+  function startBulkVerification() {
+    if (!confirm("Send a verification email to every pending account? This runs in the background.")) return;
+    fetch("/api/admin/bulk-send-verification", {
+      method: "POST",
+      credentials: "same-origin",
+    })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.running) {
+          pollBulkStatus();
+        } else {
+          alert("Error: " + (data.message || "failed"));
+        }
+      })
+      .catch((e) => alert("Error: " + e.message));
+  }
+  function pollBulkStatus() {
+    var el = document.getElementById("bulkMailStatus");
+    if (el) el.style.display = "block";
+    fetch("/api/admin/bulk-verification-status", { credentials: "same-origin" })
+      .then((r) => r.json())
+      .then((data) => {
+        if (!el) return;
+        var msg = data.running
+          ? "⏳ Sending… " + data.done + "/" + data.total + " sent (" + data.failed + " failed)"
+          : "✅ " + data.message;
+        el.textContent = msg;
+        if (data.running) {
+          _bulkPollTimer = setTimeout(pollBulkStatus, 3000);
+        } else {
+          if (_bulkPollTimer) clearTimeout(_bulkPollTimer);
+          location.reload();
+        }
+      })
+      .catch(() => {
+        if (_bulkPollTimer) clearTimeout(_bulkPollTimer);
+      });
   }
   function deleteUser(userId, studentId, displayName) {
     if (

@@ -6,14 +6,14 @@
     <div>
       <div class="kicker">Admin Tool</div>
       <h1>📥 Bulk Student Registration</h1>
-      <p class="welcome-sub">Upload Excel (.xlsx) or CSV — sorted imports, offline SQLite, email hook</p>
+      <p class="welcome-sub">Upload Excel (.xlsx) or CSV — roster import, duplicate-safe</p>
     </div>
     <a href="{{ url_for('admin_panel') }}" class="btn btn-ghost">← Admin</a>
   </section>
 
   <section class="events-section">
     <h3 style="color:var(--maroon); font-size:14px; font-weight:800; margin-bottom:10px;">Template & Rules</h3>
-    <p class="small muted" style="margin-bottom:10px;">Columns required: <code>student_id</code> (7 digits), <code>last_name</code>, <code>first_name</code>, <code>section</code>, <code>year_level</code>, <code>gender</code>. Optional: <code>middle_initial</code>, <code>date_of_birth</code>, <code>email</code>, <code>contact</code>. Password auto-set to last name lowercase.</p>
+    <p class="small muted" style="margin-bottom:10px;">Columns required: <code>student_id</code> (7 digits), <code>last_name</code>, <code>first_name</code>, <code>section</code>, <code>year_level</code>, <code>gender</code>. Optional: <code>middle_initial</code>, <code>date_of_birth</code>, <code>email</code>, <code>contact</code>. Default password is the last name (lowercase); it's upgraded to the full-security hash the first time each student logs in.</p>
     <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
       <a href="#" onclick="downloadTemplate(); return false;" class="btn btn-sm btn-primary">⬇ Download Template (.xlsx)</a>
       <a href="/api/reports/attendance/excel" class="btn btn-sm btn-ghost">Check Current Roster via Report</a>

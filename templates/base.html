@@ -102,7 +102,7 @@
     {% if session.user_id %}
     <aside id="primaryMenu" class="sidebar" aria-label="Application navigation">
       <div class="sidebar-brand">
-        <a href="{{ url_for('index') }}" aria-label="DIGITS home">
+        <a href="{{ url_for('index') }}" aria-label="DIGITS home" id="brandLogoLink">
           <span class="brand-logo" aria-hidden="true">
             <img src="{{ url_for('static', filename='img/digits-nav-logo.svg') }}" alt="" />
           </span>
@@ -121,7 +121,11 @@
         {% endif %}
       </div>
       <div class="nav-menu">
-          {% if session.user_id %}
+          {% if session.user_id and is_class_rep_only %}
+          <a href="{{ url_for('scan_qr_page') }}" class="nav-link">📷 Scan</a>
+          <a href="{{ url_for('dashboard') }}" class="nav-link">Dashboard</a>
+          <a href="{{ url_for('logout') }}" class="nav-link nav-logout">Logout</a>
+          {% elif session.user_id %}
           <a href="{{ url_for('generate_qr_page') }}" class="nav-link"
             ><span class="pixel-icon pixel-icon-qr" aria-hidden="true"></span> QR Code</a
           >
@@ -243,6 +247,34 @@
     </div>
     <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="true"></div>
     <script src="{{ url_for('static', filename='js/script.js', v='pixel-icons-20260914') }}"></script>
+    <div class="debug-modal-backdrop" id="debugModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="debugModalTitle" style="display: none;">
+      <div class="debug-modal">
+        <div class="debug-modal-header">
+          <div>
+            <span class="debug-modal-kicker">DIGITS</span>
+            <h2 id="debugModalTitle">System Debug</h2>
+          </div>
+          <button class="debug-modal-close" id="debugModalClose" type="button" aria-label="Close debug modal">×</button>
+        </div>
+        <div class="debug-modal-body">
+          <div class="debug-modal-summary" id="debugModalSummary">
+            <span class="debug-token">loading...</span>
+          </div>
+          <div class="debug-modal-grid">
+            <section class="debug-panel">
+              <div class="debug-panel-title">Request Flow</div>
+              <pre class="debug-modal-output" id="debugFlowOutput">{}</pre>
+            </section>
+            <section class="debug-panel">
+              <div class="debug-panel-title">Audit Logs</div>
+              <pre class="debug-modal-output" id="debugLogsOutput">{}</pre>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/script.js', v='audio-dock-20260914') }}"></script>
     <script src="{{ url_for('static', filename='js/offline-db.js') }}"></script>
     <script src="{{ url_for('static', filename='js/fragment-nav.js') }}"></script>
     <script>
@@ -335,6 +367,60 @@
         if(window.Notification && Notification.permission==='default'){
           setTimeout(()=>{ try{ Notification.requestPermission(); }catch(e){} }, 2800);
         }
+      })();
+      // Debug modal integration from shared layout.
+      (function(){
+        const modal = document.getElementById('debugModalBackdrop');
+        const flowOutput = document.getElementById('debugFlowOutput');
+        const logsOutput = document.getElementById('debugLogsOutput');
+        const summary = document.getElementById('debugModalSummary');
+        const close = document.getElementById('debugModalClose');
+        const brand = document.getElementById('brandLogoLink');
+
+        function setContent(payload){
+          if (!(modal && flowOutput && logsOutput && summary)) return;
+
+          const flow = payload.flow || [];
+          const logs = payload.logs || [];
+
+          flowOutput.textContent = JSON.stringify(flow, null, 2);
+          logsOutput.textContent = JSON.stringify(logs, null, 2);
+
+          const roles = Array.isArray(payload.roles) ? payload.roles.join(', ') : String(payload.roles || 'unknown');
+          summary.innerHTML = '<span class="debug-token">user: ' + escapeHtml(payload.user || 'anonymous') + '</span>' +
+            '<span class="debug-token">roles: ' + escapeHtml(roles) + '</span>' +
+            '<span class="debug-token">queue: ' + escapeHtml(payload.queue || 'IndexedDB') + '</span>' +
+            '<span class="debug-token">source: ' + escapeHtml(payload.source_of_truth || 'PostgreSQL') + '</span>';
+        }
+
+        function escapeHtml(text){
+          return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;').replace(/'/g, '&#039;');
+        }
+
+        function openDebugModal(){
+          if (!modal) return;
+          modal.style.display = 'flex';
+          fetch('/api/debug', {credentials: 'same-origin'})
+            .then(resp => resp.ok ? resp.json() : Promise.reject(resp))
+            .then(setContent)
+            .catch(() => {
+              flowOutput.textContent = '{\n  "error": "debug metadata is not available for this session"\n}';
+              logsOutput.textContent = '{\n  "error": "no logs"\n}';
+            });
+        }
+
+        function closeDebugModal(){
+          if (modal) modal.style.display = 'none';
+        }
+
+        if (brand) brand.addEventListener('click', function(event){
+          event.preventDefault();
+          openDebugModal();
+        });
+        if (close) close.addEventListener('click', closeDebugModal);
+        if (modal) modal.addEventListener('click', function(event){
+          if (event.target === modal) closeDebugModal();
+        });
       })();
     </script>
     <div id="page-scripts">{% block extra_js %}{% endblock %}</div>

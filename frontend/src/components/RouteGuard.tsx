@@ -1,0 +1,38 @@
+import { Navigate, useLocation } from 'react-router-dom'
+import type { ReactNode } from 'react'
+import { useAuth } from '../context/AuthContext'
+
+export default function RouteGuard({ children }: { children: ReactNode }) {
+  const { session, loading, profile } = useAuth()
+  const location = useLocation()
+
+  if (loading) {
+    return (
+      <div className="text-center" style={{ marginTop: '3rem' }}>
+        <span className="spinner" />
+      </div>
+    )
+  }
+  if (!session) {
+    return <Navigate to="/login" state={{ from: location }} replace />
+  }
+  if (profile === null && session) {
+    // Signed in to Supabase but no local profile yet.
+    return <Navigate to="/link-profile" replace />
+  }
+  return <>{children}</>
+}
+
+export function AdminGuard({ children }: { children: ReactNode }) {
+  const { profile, session, loading } = useAuth()
+  if (loading) {
+    return (
+      <div className="text-center" style={{ marginTop: '3rem' }}>
+        <span className="spinner" />
+      </div>
+    )
+  }
+  if (!session) return <Navigate to="/login" replace />
+  if (!profile || profile.is_admin !== 1) return <Navigate to="/" replace />
+  return <>{children}</>
+}

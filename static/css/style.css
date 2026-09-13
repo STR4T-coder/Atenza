@@ -345,7 +345,7 @@ body:not(.app-authenticated) .app-shell { margin-left: 0; }
   background: var(--maroon-900);
   text-align: center;
 }
-.page-loading-sprite { display: block; width: 112px; height: 112px; margin: 0 auto 10px; object-fit: contain; image-rendering: pixelated; }
+.page-loading-sprite { display: block; width: 180px; height: 180px; margin: 0 auto 14px; object-fit: contain; image-rendering: pixelated; }
 .page-loading-title { margin: 0; font-family: var(--font-display); font-size: 12px; letter-spacing: .08em; }
 .page-loading-dots { display: inline-block; width: 24px; overflow: hidden; font-family: var(--font-display); font-size: 13px; animation: loadingDots .7s steps(4, end) infinite; }
 body.page-is-loading > *:not(#pageLoadingScreen) { visibility: hidden; }

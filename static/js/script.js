@@ -37,7 +37,7 @@ window.runWhenAllReady = runWhenAllReady;
     window.clearTimeout(fallbackTimer);
     loader.classList.add('is-active');
     document.body.classList.add('page-is-loading');
-    fallbackTimer = window.setTimeout(window.hidePageLoader, 5000);
+    fallbackTimer = window.setTimeout(window.hidePageLoader, 10000);
   };
 
   window.hidePageLoader = function () {

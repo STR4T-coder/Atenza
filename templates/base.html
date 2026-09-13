@@ -85,13 +85,22 @@
     <!-- Shared navigation: sidebar on desktop, drawer on mobile -->
     <nav class="navbar" aria-label="Primary">
       <div class="nav-container">
+        {% if session.user_id %}
         <button id="navToggle" class="nav-tool nav-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primaryMenu">
           <span aria-hidden="true">☰</span>
           <span class="nav-tool-label">Menu</span>
         </button>
+        {% endif %}
         <div class="nav-context">{% block nav_context %}DIGITS ATTENDANCE{% endblock %}</div>
+        {% if not session.user_id %}
+        <div class="nav-guest-actions">
+          <a href="{{ url_for('login') }}" class="nav-link">Login</a>
+          <a href="{{ url_for('register_email') }}" class="nav-link nav-register">Register</a>
+        </div>
+        {% endif %}
       </div>
     </nav>
+    {% if session.user_id %}
     <aside id="primaryMenu" class="sidebar" aria-label="Application navigation">
       <div class="sidebar-brand">
         <a href="{{ url_for('index') }}" aria-label="DIGITS home">
@@ -179,6 +188,7 @@
       </div>
     </aside>
     <div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
+    {% endif %}
 
     <div class="app-shell">
     <!-- Main Content -->

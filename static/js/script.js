@@ -127,6 +127,32 @@ function bindPasswordValidation() {
 }
 runWhenAllReady(bindPasswordValidation);
 
+// Auth form submit loading treatment: the same logo image is shown as a tiny loader
+// while the login/register form is submitting.
+function bindAuthSubmitLoading() {
+  document.querySelectorAll('form.auth-form').forEach(function (form) {
+    if (form.dataset.submitLoadingBound) return;
+    form.dataset.submitLoadingBound = '1';
+
+    form.addEventListener('submit', function () {
+      const submit = form.querySelector('button[type="submit"]');
+      if (!submit || submit.dataset.loadingBound === '1') return;
+
+      submit.dataset.loadingBound = '1';
+      submit.dataset.originalText = submit.innerHTML.trim();
+      submit.disabled = true;
+
+      const loader = document.createElement('span');
+      loader.className = 'auth-loader-shell';
+      loader.innerHTML = '<span class="auth-loader-icon" aria-hidden="true"><img src="../static/img/digits_logo.png" alt="" /></span><span class="auth-loader-text">Loading...</span>';
+
+      submit.innerHTML = loader.outerHTML;
+      submit.classList.add('auth-loading-button');
+    });
+  });
+}
+runWhenAllReady(bindAuthSubmitLoading);
+
 // Lightweight focus trap for modals with .open
 document.addEventListener('keydown', function (e) {
   if (e.key === 'Escape') {

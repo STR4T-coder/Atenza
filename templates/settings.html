@@ -9,7 +9,6 @@ endblock %} {% block content %}
       <form method="POST" class="settings-form" id="pwdForm">
         <input type="hidden" name="action" value="change_password" />
 
-        {% if not password_change_pending %}
         <div class="form-group">
           <label for="current_password">Current Password</label>
           <div style="position:relative;">
@@ -54,24 +53,11 @@ endblock %} {% block content %}
           </div>
         </div>
 
-        <button type="submit" class="btn btn-primary">Send Verification Code</button>
+        {% if password_change_pending %}
+        <p class="small muted">A confirmation link was sent to your email. Click it to finish changing your password, or send a new link below.</p>
+        <button type="submit" class="btn btn-primary">Resend Confirmation Link</button>
         {% else %}
-        <div class="form-group">
-          <label for="verification_code">Email Verification Code</label>
-          <input
-            type="text"
-            id="verification_code"
-            name="verification_code"
-            inputmode="numeric"
-            pattern="[0-9]{6}"
-            maxlength="6"
-            autocomplete="one-time-code"
-            placeholder="Enter 6-digit code"
-            required
-          />
-          <small>Check your email. The code expires in 10 minutes.</small>
-        </div>
-        <button type="submit" class="btn btn-primary">Verify and Update Password</button>
+        <button type="submit" class="btn btn-primary">Send Confirmation Link</button>
         {% endif %}
       </form>
     </div>
@@ -168,5 +154,34 @@ endblock %} {% block content %}
     const b=document.getElementById('confirm_password').value;
     if(a!==b){ e.preventDefault(); alert('New passwords do not match'); }
   });
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  async function confirmPendingPasswordChange(){
+    const params = new URLSearchParams(window.location.hash.slice(1));
+    const accessToken = params.get('access_token');
+    const refreshToken = params.get('refresh_token');
+    if(!accessToken || !refreshToken) return;
+    const supabaseUrl = {{ supabase_url|tojson }};
+    const supabaseAnonKey = {{ supabase_anon_key|tojson }};
+    if(!supabaseUrl || !supabaseAnonKey){
+      alert('Supabase Auth is not configured.');
+      return;
+    }
+    const client = window.supabase.createClient(supabaseUrl, supabaseAnonKey);
+    await client.auth.setSession({access_token: accessToken, refresh_token: refreshToken});
+    const response = await fetch('{{ url_for("confirm_password_change") }}', {
+      method: 'POST',
+      headers: {'Authorization': `Bearer ${accessToken}`}
+    });
+    if(!response.ok){
+      const result = await response.json().catch(()=>({}));
+      alert(result.error || 'Unable to confirm password change.');
+      return;
+    }
+    window.history.replaceState({}, document.title, window.location.pathname);
+    window.location.reload();
+  }
+  confirmPendingPasswordChange().catch(()=> alert('This confirmation link is invalid or expired.'));
 </script>
 {% endblock %}

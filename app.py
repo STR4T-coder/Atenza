@@ -660,6 +660,11 @@ def dashboard():
     # Get user info
     cursor.execute("SELECT * FROM users WHERE id = ?", (session['user_id'],))
     user = cursor.fetchone()
+    if not user:
+        conn.close()
+        session.clear()
+        flash('Your account session is no longer valid. Please log in again.', 'warning')
+        return redirect(url_for('login'))
     
     # Get upcoming events — SIMPLE: show ALL events, newest first, no filter — guarantees any created shows immediately
     cursor.execute('''
@@ -719,6 +724,10 @@ def settings():
     cursor.execute("SELECT * FROM users WHERE id = ?", (session['user_id'],))
     user = cursor.fetchone()
     conn.close()
+    if not user:
+        session.clear()
+        flash('Your account session is no longer valid. Please log in again.', 'warning')
+        return redirect(url_for('login'))
     
     if request.method == 'POST':
         action = request.form.get('action')
@@ -727,42 +736,6 @@ def settings():
             current_password = request.form.get('current_password', '').strip()
             new_password = request.form.get('new_password', '').strip()
             confirm_password = request.form.get('confirm_password', '').strip()
-            verification_code = request.form.get('verification_code', '').strip()
-
-            if verification_code:
-                pending = session.get('password_change_pending') or {}
-                if not pending or pending.get('user_id') != session['user_id']:
-                    flash('Start the password change again to request a new verification code.', 'warning')
-                    return redirect(url_for('settings'))
-                if datetime.now().timestamp() > pending.get('expires_at', 0):
-                    session.pop('password_change_pending', None)
-                    flash('The verification code expired. Request a new code.', 'warning')
-                    return redirect(url_for('settings'))
-                if not SUPABASE_URL or not SUPABASE_ANON_KEY:
-                    flash('Supabase email verification is not configured.', 'danger')
-                    return redirect(url_for('settings'))
-                try:
-                    get_supabase_client().auth.verify_otp({
-                        'email': pending['email'],
-                        'token': verification_code,
-                        'type': 'email',
-                    })
-                except Exception:
-                    flash('Invalid or expired verification code.', 'danger')
-                    return redirect(url_for('settings'))
-
-                conn = get_db()
-                cursor = conn.cursor()
-                cursor.execute(
-                    'UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP::text WHERE id = ?',
-                    (pending['new_password_hash'], session['user_id']),
-                )
-                conn.commit()
-                conn.close()
-                session.pop('password_change_pending', None)
-                log_action(session['user_id'], 'change_password', 'Password changed after email verification')
-                flash('Password updated successfully!', 'success')
-                return redirect(url_for('settings'))
             
             if not all([current_password, new_password, confirm_password]):
                 flash('Please fill in all password fields', 'danger')
@@ -801,11 +774,14 @@ def settings():
                         raise
                 get_supabase_client().auth.sign_in_with_otp({
                     'email': email,
-                    'options': {'should_create_user': False},
+                    'options': {
+                        'should_create_user': False,
+                        'email_redirect_to': url_for('settings', _external=True),
+                    },
                 })
             except Exception:
                 app.logger.exception('Password change verification request failed')
-                flash('Unable to send a verification code. Check Supabase Auth configuration.', 'danger')
+                flash('Unable to send a confirmation link. Check Supabase Auth configuration.', 'danger')
                 return render_template('settings.html', user=user)
 
             session['password_change_pending'] = {
@@ -814,7 +790,7 @@ def settings():
                 'new_password_hash': hash_password(new_password),
                 'expires_at': datetime.now().timestamp() + 600,
             }
-            flash(f'A verification code was sent to {email}. Enter it to finish changing your password.', 'info')
+            flash(f'A confirmation link was sent to {email}. Click it to finish changing your password.', 'info')
             
         elif action == 'update_profile':
             # Update profile fields — email/contact only (ID/section/year require admin)
@@ -843,7 +819,49 @@ def settings():
         
         return redirect(url_for('settings'))
     
-    return render_template('settings.html', user=user, password_change_pending=bool(session.get('password_change_pending')))
+    return render_template(
+        'settings.html',
+        user=user,
+        password_change_pending=bool(session.get('password_change_pending')),
+        supabase_url=SUPABASE_URL,
+        supabase_anon_key=SUPABASE_ANON_KEY,
+    )
+
+
+@app.route('/api/settings/confirm-password-change', methods=['POST'])
+@login_required
+def confirm_password_change():
+    """Apply a pending password change after the user clicks the email link."""
+    try:
+        pending = session.get('password_change_pending') or {}
+        if not pending or pending.get('user_id') != session['user_id']:
+            return jsonify({'error': 'No pending password change'}), 400
+        if datetime.now().timestamp() > pending.get('expires_at', 0):
+            session.pop('password_change_pending', None)
+            return jsonify({'error': 'Confirmation link expired'}), 400
+        authorization = request.headers.get('Authorization', '')
+        if not authorization.startswith('Bearer '):
+            return jsonify({'error': 'Confirmation session required'}), 401
+
+        auth_user = get_supabase_client().auth.get_user(authorization[7:].strip())
+        email = ((auth_user.user.email if auth_user.user else '') or '').strip().lower()
+        if not email or email != pending.get('email'):
+            return jsonify({'error': 'Confirmation email does not match'}), 403
+
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute(
+            'UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP::text WHERE id = ?',
+            (pending['new_password_hash'], session['user_id']),
+        )
+        conn.commit()
+        conn.close()
+        session.pop('password_change_pending', None)
+        log_action(session['user_id'], 'change_password', 'Password changed after email confirmation')
+        return jsonify({'success': True})
+    except Exception:
+        app.logger.exception('Password confirmation failed')
+        return jsonify({'error': 'Unable to confirm password change'}), 500
 
 # ===== OFFICER MANAGEMENT (Admin Only) =====
 

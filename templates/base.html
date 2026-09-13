@@ -31,12 +31,12 @@
     />
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/style.css', v='audio-dock-20260914') }}"
+      href="{{ url_for('static', filename='css/style.css', v='login-fox-20260914') }}"
     />
     {% block extra_css %}{% endblock %}
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/pixel-theme.css', v='audio-dock-20260914') }}"
+      href="{{ url_for('static', filename='css/pixel-theme.css', v='login-fox-20260914') }}"
     />
   </head>
   <body data-button-click-sound="{{ url_for('static', filename='sound/UI sfx/BUTTON  CLICK.mp3') }}">
@@ -191,6 +191,21 @@
     {% endif %}
 
     <div class="app-shell">
+    {% if request.args.get('login_transition') == '1' %}
+    <div id="loginLoadingScreen" class="login-loading-screen" role="status" aria-live="polite">
+      <div class="cyborg-fox" aria-hidden="true">
+        <span class="fox-ear fox-ear-left"></span>
+        <span class="fox-ear fox-ear-right"></span>
+        <span class="fox-head"><i class="fox-visor"></i><i class="fox-snout"></i></span>
+        <span class="fox-body"></span>
+        <span class="fox-tail"></span>
+        <span class="fox-leg fox-leg-left"></span>
+        <span class="fox-leg fox-leg-right"></span>
+      </div>
+      <p class="login-loading-title">ACCESS GRANTED</p>
+      <p class="login-loading-status">CYBER FOX ONLINE <span class="loading-dots">...</span></p>
+    </div>
+    {% endif %}
     <!-- Main Content -->
     <main id="main" class="main-content" aria-busy="false">
       {% block content %}{% endblock %}

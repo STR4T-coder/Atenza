@@ -1166,38 +1166,53 @@ h1, h2, h3, h4 { font-family: var(--font-display); text-transform: uppercase; le
   outline-offset: 3px;
 }
 
-.auth-loader-shell {
-  display: inline-flex;
+.auth-overlay-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: none;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  background: rgba(34, 20, 14, 0.58);
 }
 
-.auth-loader-hidden {
-  display: none;
+.auth-overlay-loader.visible {
+  display: flex;
 }
 
-.auth-loader-gif {
-  width: 32px;
-  height: 32px;
+.auth-loader-card {
+  width: min(280px, calc(100vw - 40px));
+  padding: 20px;
+  border: 3px solid var(--gold);
+  background: var(--maroon);
+  color: var(--gold);
+  text-align: center;
+  box-shadow: 0 0 0 3px var(--auth-pixel-ink), 0 16px 40px rgba(0,0,0,0.35);
+}
+
+.auth-loader-card img {
+  width: 56px;
+  height: 56px;
   object-fit: contain;
   border-radius: 50%;
-  border: 2px solid var(--gold);
-  box-shadow: 0 0 0 2px var(--auth-pixel-ink);
-  background: var(--maroon);
-  display: inline-block;
+  background: #fff;
+  border: 3px solid var(--gold);
+  margin-bottom: 12px;
 }
 
-.auth-loader-text {
+.auth-loader-card .auth-loader-title {
+  font-family: var(--font-pixel, 'VT323', monospace);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  color: var(--gold);
+}
+
+.auth-loader-card .auth-loader-subtitle {
   font-family: var(--font-pixel, 'VT323', monospace);
   font-size: 14px;
-  color: var(--auth-pixel-ink);
-  letter-spacing: .08em;
-  font-weight: 700;
-}
-
-.auth-loading-button {
-  cursor: wait;
+  color: #fff8dd;
+  margin-top: 6px;
 }
 
 .auth-pixel-divider {

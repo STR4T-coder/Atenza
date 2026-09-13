@@ -127,9 +127,26 @@ function bindPasswordValidation() {
 }
 runWhenAllReady(bindPasswordValidation);
 
-// Auth submit loader: reveal the loader immediately on the same click,
-// before the browser continues to the next page or route.
+// Auth submit popup loader: if the button has a form behind it, show a
+// modal-like loader overlay immediately on the click and keep the form
+// flow unchanged while the browser is transitioning.
 function bindAuthSubmitLoading() {
+  const existingOverlay = document.getElementById('authLoadingOverlay');
+  if (!existingOverlay) {
+    const overlay = document.createElement('div');
+    overlay.id = 'authLoadingOverlay';
+    overlay.className = 'auth-overlay-loader';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.innerHTML = '' +
+      '<div class="auth-loader-card">' +
+      '  <img src="' + (window.location.origin || '') + '/static/img/loading.gif" alt="" />' +
+      '  <div class="auth-loader-title">Loading...</div>' +
+      '  <div class="auth-loader-subtitle">Please wait</div>' +
+      '</div>';
+    document.body.appendChild(overlay);
+  }
+
   document.querySelectorAll('button.auth-submit-button').forEach(function (button) {
     if (button.dataset.authLoaderBound === '1') return;
     button.dataset.authLoaderBound = '1';
@@ -138,26 +155,10 @@ function bindAuthSubmitLoading() {
       const form = button.closest('form');
       if (!form || !form.checkValidity()) return;
 
-      const text = button.querySelector('.auth-submit-text');
-      const loader = button.querySelector('.auth-loader-shell');
-      const label = (button.textContent || '').trim();
-
-      if (text) text.style.display = 'none';
-      if (loader) loader.classList.remove('auth-loader-hidden');
-
-      button.classList.add('auth-loading-button');
-      button.setAttribute('aria-label', label + ' loading');
-    });
-  });
-
-  document.querySelectorAll('form.auth-form').forEach(function (form) {
-    if (form.dataset.authSubmitBound === '1') return;
-    form.dataset.authSubmitBound = '1';
-
-    form.addEventListener('submit', function () {
-      const button = form.querySelector('button.auth-submit-button');
-      if (!button) return;
-      button.disabled = true;
+      const overlay = document.getElementById('authLoadingOverlay');
+      if (overlay) {
+        overlay.classList.add('visible');
+      }
     });
   });
 }

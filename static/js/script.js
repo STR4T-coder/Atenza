@@ -128,33 +128,51 @@ function bindPasswordValidation() {
 runWhenAllReady(bindPasswordValidation);
 
 // Auth submit popup loader: show an overlay immediately on the login/register
-// click, then let the Flask backend continue handling the auth request.
-function bindAuthSubmitLoading() {
+// submit click / Enter path, then let the Flask backend continue handling
+// the auth request.
+function ensureAuthLoadingOverlay() {
   const existingOverlay = document.getElementById('authLoadingOverlay');
-  if (!existingOverlay) {
-    const overlay = document.createElement('div');
-    overlay.id = 'authLoadingOverlay';
-    overlay.className = 'auth-overlay-loader';
-    overlay.setAttribute('role', 'dialog');
-    overlay.setAttribute('aria-modal', 'true');
-    overlay.innerHTML = '' +
-      '<div class="auth-loader-card">' +
-      '  <img src="/static/img/loading.gif" alt="" />' +
-      '  <div class="auth-loader-title">Loading...</div>' +
-      '  <div class="auth-loader-subtitle">Please wait</div>' +
-      '</div>';
-    document.body.appendChild(overlay);
-  }
+  if (existingOverlay) return existingOverlay;
+
+  const overlay = document.createElement('div');
+  overlay.id = 'authLoadingOverlay';
+  overlay.className = 'auth-overlay-loader';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.innerHTML = '' +
+    '<div class="auth-loader-card">' +
+    '  <img src="/static/img/loading.gif" alt="" />' +
+    '  <div class="auth-loader-title">Loading...</div>' +
+    '  <div class="auth-loader-subtitle">Please wait</div>' +
+    '</div>';
+  document.body.appendChild(overlay);
+  return overlay;
+}
+
+function showAuthLoadingOverlay() {
+  const overlay = ensureAuthLoadingOverlay();
+  overlay.classList.add('visible');
+}
+
+function bindAuthSubmitLoading() {
+  ensureAuthLoadingOverlay();
+
+  document.querySelectorAll('form').forEach(function (form) {
+    if (!form.querySelector('button.auth-submit-button')) return;
+    if (form.dataset.authLoaderBound === '1') return;
+    form.dataset.authLoaderBound = '1';
+
+    form.addEventListener('submit', function () {
+      showAuthLoadingOverlay();
+    });
+  });
 
   document.querySelectorAll('button.auth-submit-button').forEach(function (button) {
     if (button.dataset.authLoaderBound === '1') return;
     button.dataset.authLoaderBound = '1';
 
     button.addEventListener('click', function () {
-      const overlay = document.getElementById('authLoadingOverlay');
-      if (overlay) {
-        overlay.classList.add('visible');
-      }
+      showAuthLoadingOverlay();
     });
   });
 }

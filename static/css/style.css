@@ -91,11 +91,13 @@ h1, h2, h3, h4 { font-family: var(--font-display); text-transform: uppercase; le
    ============================================================ */
 .navbar {
   background: var(--maroon);
-  padding: 0 20px;
+  padding: 0 28px;
   border-bottom: var(--pixel-border-thick) solid var(--maroon-900);
   box-shadow: 0 4px 0 rgba(0, 0, 0, 0.18);
-  position: sticky;
+  position: fixed;
   top: 0;
+  right: 0;
+  left: 260px;
   z-index: 100;
 }
 
@@ -108,7 +110,7 @@ h1, h2, h3, h4 { font-family: var(--font-display); text-transform: uppercase; le
 }
 
 .nav-container {
-  max-width: 1200px;
+  max-width: none;
   margin: 0 auto;
   display: flex;
   justify-content: space-between;
@@ -117,6 +119,34 @@ h1, h2, h3, h4 { font-family: var(--font-display); text-transform: uppercase; le
   gap: 16px;
   position: relative;
 }
+
+.app-shell { min-height: 100vh; margin-left: 260px; padding-top: 68px; display: flex; flex-direction: column; }
+.nav-context { color: rgba(255,255,255,.78); font-family: var(--font-display); font-size: 10px; letter-spacing: .08em; }
+.sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: 260px;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  padding: 22px 16px;
+  background: var(--maroon-900);
+  border-right: 4px solid var(--gold);
+  box-shadow: 5px 0 0 rgba(45,27,43,.22);
+}
+.sidebar-brand { display: flex; align-items: center; justify-content: space-between; padding: 0 8px 22px; border-bottom: 2px dashed rgba(255,215,0,.35); }
+.sidebar-brand a { display: flex; align-items: center; gap: 10px; color: var(--gold); text-decoration: none; font-family: var(--font-display); font-size: 13px; }
+.sidebar-close { display: none; }
+.sidebar-profile { display: grid; gap: 4px; margin: 18px 8px; padding: 12px; color: #fff; border: 2px solid rgba(255,215,0,.35); background: rgba(255,215,0,.08); }
+.sidebar-profile-label { color: var(--gold); font-family: var(--font-display); font-size: 8px; }
+.sidebar-profile strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-pixel); font-size: 18px; }
+.sidebar-profile span:last-child { color: rgba(255,255,255,.6); font-family: var(--font-pixel); font-size: 14px; }
+.sidebar .nav-menu { display: grid; gap: 5px; overflow-y: auto; align-content: start; }
+.sidebar .nav-link { display: flex; width: 100%; align-items: center; padding: 11px 12px; }
+.sidebar .nav-user { order: -2; margin-top: 12px; }
+.sidebar .nav-badge { order: -1; width: fit-content; margin: 2px 0; }
+.sidebar .nav-logout { margin-top: 10px; border-top: 2px dashed rgba(255,255,255,.22); padding-top: 16px; }
+.sidebar-backdrop { display: none; }
 
 .nav-brand a {
   color: var(--gold);
@@ -1283,12 +1313,17 @@ h1, h2, h3, h4 { font-family: var(--font-display); text-transform: uppercase; le
 }
 
 @media (max-width: 768px) {
-  .nav-container { height: auto; padding: 10px 0; flex-wrap: wrap; gap: 10px; }
+  .navbar { left: 0; padding: 0 14px; }
+  .app-shell { margin-left: 0; padding-top: 62px; }
+  .nav-container { height: 62px; padding: 8px 0; gap: 10px; }
   .nav-tools { margin-left: auto; }
   .nav-toggle { display: inline-flex; }
-  .nav-menu { display: none; flex-wrap: wrap; width: 100%; justify-content: flex-start; gap: 6px; }
-  .nav-menu.is-open { display: flex; }
-  .nav-menu .nav-link { flex: 1 1 auto; text-align: center; }
+  .nav-context { font-size: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sidebar { width: min(290px, 88vw); transform: translateX(-105%); transition: transform .18s steps(3, end); }
+  .sidebar.is-open { transform: translateX(0); }
+  .sidebar-close { display: inline-grid; place-items: center; width: 30px; height: 30px; border: 2px solid var(--gold); background: var(--gold); color: var(--maroon-900); font-family: var(--font-display); font-size: 16px; cursor: pointer; }
+  .sidebar-backdrop { position: fixed; inset: 0; z-index: 150; display: block; background: rgba(20,8,12,.72); }
+  .sidebar-backdrop[hidden] { display: none; }
   .nav-tool-label { display: none; }
   .form-row { grid-template-columns: 1fr; }
   .modal { padding: 12px; }
@@ -1317,7 +1352,6 @@ h1, h2, h3, h4 { font-family: var(--font-display); text-transform: uppercase; le
 @media (max-width: 480px) {
   .navbar { padding: 0 12px; }
   .nav-container { gap: 8px; }
-  .brand-text { font-size: 10px; }
   .nav-tool { padding: 6px 8px; }
   .toast-region { top: 76px; right: 12px; width: calc(100vw - 24px); }
   .stats-grid, .admin-stats { grid-template-columns: 1fr; }

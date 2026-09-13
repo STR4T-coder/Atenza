@@ -165,20 +165,36 @@ document.addEventListener('submit', function (event) {
 (function setupNavigationControls() {
   const menu = document.getElementById('primaryMenu');
   const menuToggle = document.getElementById('navToggle');
+  const sidebarClose = document.getElementById('sidebarClose');
+  const backdrop = document.getElementById('sidebarBackdrop');
   const audioToggle = document.getElementById('audioToggle');
   const music = document.getElementById('backgroundMusic');
 
+  function setMenuOpen(open) {
+    if (!menu || !menuToggle) return;
+    menu.classList.toggle('is-open', open);
+    if (backdrop) backdrop.hidden = !open;
+    menuToggle.setAttribute('aria-expanded', String(open));
+    menuToggle.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
+    document.body.classList.toggle('sidebar-open', open);
+  }
+
   if (menu && menuToggle) {
     menuToggle.addEventListener('click', function () {
-      const open = menu.classList.toggle('is-open');
-      menuToggle.setAttribute('aria-expanded', String(open));
-      menuToggle.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
+      setMenuOpen(!menu.classList.contains('is-open'));
     });
+    if (sidebarClose) sidebarClose.addEventListener('click', function () { setMenuOpen(false); });
+    if (backdrop) backdrop.addEventListener('click', function () { setMenuOpen(false); });
     menu.addEventListener('click', function (event) {
       if (event.target.closest('a')) {
-        menu.classList.remove('is-open');
-        menuToggle.setAttribute('aria-expanded', 'false');
+        setMenuOpen(false);
       }
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') setMenuOpen(false);
+    });
+    window.addEventListener('resize', function () {
+      if (window.innerWidth > 768) setMenuOpen(false);
     });
   }
 

@@ -1363,6 +1363,8 @@ body:not(.app-authenticated) .app-shell { margin-left: 0; }
 }
 
 @media (max-width: 768px) {
+  .auth-container { border: 0; padding-left: 10px; padding-right: 10px; }
+  .register-page .auth-card { padding-left: 22px; padding-right: 22px; }
   .navbar { left: 0; padding: 0 14px; }
   .app-shell { margin-left: 0; padding-top: 62px; }
   .nav-container { height: 62px; padding: 8px 0; gap: 10px; }

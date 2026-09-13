@@ -9,6 +9,7 @@ endblock %} {% block content %}
       <form method="POST" class="settings-form" id="pwdForm">
         <input type="hidden" name="action" value="change_password" />
 
+        {% if not password_change_pending %}
         <div class="form-group">
           <label for="current_password">Current Password</label>
           <div style="position:relative;">
@@ -53,7 +54,25 @@ endblock %} {% block content %}
           </div>
         </div>
 
-        <button type="submit" class="btn btn-primary">Update Password</button>
+        <button type="submit" class="btn btn-primary">Send Verification Code</button>
+        {% else %}
+        <div class="form-group">
+          <label for="verification_code">Email Verification Code</label>
+          <input
+            type="text"
+            id="verification_code"
+            name="verification_code"
+            inputmode="numeric"
+            pattern="[0-9]{6}"
+            maxlength="6"
+            autocomplete="one-time-code"
+            placeholder="Enter 6-digit code"
+            required
+          />
+          <small>Check your email. The code expires in 10 minutes.</small>
+        </div>
+        <button type="submit" class="btn btn-primary">Verify and Update Password</button>
+        {% endif %}
       </form>
     </div>
 
@@ -144,6 +163,7 @@ endblock %} {% block content %}
     }
   });
   document.getElementById('pwdForm')?.addEventListener('submit', function(e){
+    if(document.getElementById('verification_code')) return;
     const a=document.getElementById('new_password').value;
     const b=document.getElementById('confirm_password').value;
     if(a!==b){ e.preventDefault(); alert('New passwords do not match'); }

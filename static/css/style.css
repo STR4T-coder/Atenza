@@ -1166,13 +1166,15 @@ h1, h2, h3, h4 { font-family: var(--font-display); text-transform: uppercase; le
   outline-offset: 3px;
 }
 
-.auth-loader-hidden { display: none; }
-
 .auth-loader-shell {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
+}
+
+.auth-loader-hidden {
+  display: none;
 }
 
 .auth-loader-icon {

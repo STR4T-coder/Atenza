@@ -15,7 +15,7 @@
     <button class="btn btn-sm btn-ghost" onclick="exportOfflineExcel()" title="Export queued scans to Excel (Date, Timestamp, Name, Section sorted A-Z by surname)">📊 Export Excel</button>
     <button class="btn btn-sm btn-primary" onclick="syncOfflineQueue()" title="Push queued scans to server when back online">🔄 Sync Now</button>
     <button class="btn btn-sm btn-ghost" onclick="syncToSheets()" title="Sync to Google Sheets (needs GOOGLE_SHEET_ID env)">☁️ Sheets Sync</button>
-    <a class="btn btn-sm btn-ghost" href="{{ url_for('officer_dashboard') }}#savedReports" title="Download reports saved in Supabase">⬇ Saved Reports</a>
+    {% if not is_class_rep_only %}<a class="btn btn-sm btn-ghost" href="{{ url_for('officer_dashboard') }}#savedReports" title="Download reports saved in Supabase">⬇ Saved Reports</a>{% endif %}
     <button class="btn btn-sm btn-ghost" onclick="clearOfflineQueue()" title="Clear local queue">🗑 Clear</button>
   </div>
 

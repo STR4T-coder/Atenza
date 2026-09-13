@@ -80,15 +80,17 @@
           >
           {% if session.is_officer or session.is_admin %}
           <a href="{{ url_for('scan_qr_page') }}" class="nav-link">📷 Scan</a>
+          {% if not is_class_rep_only %}
           <a href="{{ url_for('officer_dashboard') }}" class="nav-link"
             >👔 Officer</a
           >
+          {% endif %}
           {% endif %}
           <a href="{{ url_for('dashboard') }}" class="nav-link">Dashboard</a>
           <a href="{{ url_for('announcements_page') }}" class="nav-link"
             >📢 Announce</a
           >
-          {% if session.is_officer or session.is_admin %}
+          {% if (session.is_officer or session.is_admin) and not is_class_rep_only %}
           <a href="{{ url_for('analytics_page') }}" class="nav-link"
             >📈 Analytics</a
           >

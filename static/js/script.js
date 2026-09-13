@@ -127,9 +127,8 @@ function bindPasswordValidation() {
 }
 runWhenAllReady(bindPasswordValidation);
 
-// Auth submit popup loader: if the button has a form behind it, show a
-// modal-like loader overlay immediately on the click and keep the form
-// flow unchanged while the browser is transitioning.
+// Auth submit popup loader: show an overlay immediately on the login/register
+// click, then let the Flask backend continue handling the auth request.
 function bindAuthSubmitLoading() {
   const existingOverlay = document.getElementById('authLoadingOverlay');
   if (!existingOverlay) {
@@ -140,7 +139,7 @@ function bindAuthSubmitLoading() {
     overlay.setAttribute('aria-modal', 'true');
     overlay.innerHTML = '' +
       '<div class="auth-loader-card">' +
-      '  <img src="' + (window.location.origin || '') + '/static/img/loading.gif" alt="" />' +
+      '  <img src="/static/img/loading.gif" alt="" />' +
       '  <div class="auth-loader-title">Loading...</div>' +
       '  <div class="auth-loader-subtitle">Please wait</div>' +
       '</div>';
@@ -152,9 +151,6 @@ function bindAuthSubmitLoading() {
     button.dataset.authLoaderBound = '1';
 
     button.addEventListener('click', function () {
-      const form = button.closest('form');
-      if (!form || !form.checkValidity()) return;
-
       const overlay = document.getElementById('authLoadingOverlay');
       if (overlay) {
         overlay.classList.add('visible');

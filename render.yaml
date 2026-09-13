@@ -9,6 +9,7 @@ services:
     branch: main
     rootDir: frontend
     buildCommand: npm ci && npm run build
+    # Vite 8 requires Node >=20.19 / >=22.12 — pinned via frontend/.node-version.
     staticPublishPath: dist
     envVars:
       - key: VITE_SUPABASE_URL

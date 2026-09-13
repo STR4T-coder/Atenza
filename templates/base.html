@@ -31,12 +31,12 @@
     />
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/style.css', v='pixel-icons-20260914') }}"
+      href="{{ url_for('static', filename='css/style.css', v='announcer-colors-20260914') }}"
     />
     {% block extra_css %}{% endblock %}
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/pixel-theme.css', v='pixel-icons-20260914') }}"
+      href="{{ url_for('static', filename='css/pixel-theme.css', v='announcer-colors-20260914') }}"
     />
   </head>
   <body class="{% if session.user_id %}app-authenticated{% endif %}" data-button-click-sound="{{ url_for('static', filename='sound/UI sfx/BUTTON  CLICK.mp3') }}">
@@ -57,7 +57,8 @@
       {% for category, message in messages %}
       <div class="flash-message flash-{{ category }}">
         <span style="font-size: 16px; flex-shrink: 0">
-          <span class="pixel-icon pixel-icon-{{ category }}" aria-hidden="true"></span>
+          {% if category == 'success' %}✅{% elif category == 'danger' %}⛔{%
+          elif category == 'warning' %}⚠️{% else %}ℹ️{% endif %}
         </span>
         <span style="flex: 1">{{ message }}</span>
         <button
@@ -86,7 +87,7 @@
       <div class="nav-container">
         {% if session.user_id %}
         <button id="navToggle" class="nav-tool nav-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primaryMenu">
-          <span class="pixel-icon pixel-icon-menu" aria-hidden="true"></span>
+          <span aria-hidden="true">☰</span>
           <span class="nav-tool-label">Menu</span>
         </button>
         {% endif %}
@@ -127,24 +128,24 @@
           <a href="{{ url_for('logout') }}" class="nav-link nav-logout">Logout</a>
           {% elif session.user_id %}
           <a href="{{ url_for('generate_qr_page') }}" class="nav-link"
-            ><span class="pixel-icon pixel-icon-qr" aria-hidden="true"></span> QR Code</a
+            >🎫 QR Code</a
           >
           {% if session.is_officer or session.is_admin %}
-          <a href="{{ url_for('scan_qr_page') }}" class="nav-link"><span class="pixel-icon pixel-icon-scan" aria-hidden="true"></span> Scan</a>
+          <a href="{{ url_for('scan_qr_page') }}" class="nav-link">📷 Scan</a>
           <a href="{{ url_for('officer_dashboard') }}" class="nav-link"
-            ><span class="pixel-icon pixel-icon-officer" aria-hidden="true"></span> Officer</a
+            >👔 Officer</a
           >
           {% endif %}
           <a href="{{ url_for('dashboard') }}" class="nav-link">Dashboard</a>
           <a href="{{ url_for('announcements_page') }}" class="nav-link"
-            ><span class="pixel-icon pixel-icon-announce" aria-hidden="true"></span> Announce</a
+            >📢 Announce</a
           >
           {% if session.is_officer or session.is_admin %}
           <a href="{{ url_for('analytics_page') }}" class="nav-link"
-            ><span class="pixel-icon pixel-icon-chart" aria-hidden="true"></span> Analytics</a
+            >📈 Analytics</a
           >
           <a href="{{ url_for('archive_page') }}" class="nav-link"
-            ><span class="pixel-icon pixel-icon-archive" aria-hidden="true"></span> Archive</a
+            >🗄️ Archive</a
           >
           {% endif %}
           <a href="{{ url_for('settings') }}" class="nav-link">Settings</a>
@@ -153,7 +154,7 @@
             href="{{ url_for('admin_panel') }}"
             class="nav-link"
             style="color: var(--gold)"
-            ><span class="pixel-icon pixel-icon-admin" aria-hidden="true"></span> Admin</a
+            >🛡️ Admin</a
           >
           {% endif %}
           <button
@@ -169,10 +170,10 @@
             "
             aria-label="Install DIGITS app"
           >
-            <span class="pixel-icon pixel-icon-download" aria-hidden="true"></span> Install App
+            ⬇ Install App
           </button>
           <span class="nav-user" title="{{ session.full_name }}"
-            ><span class="pixel-icon pixel-icon-user" aria-hidden="true"></span> {{ session.full_name }}</span
+            >👋 {{ session.full_name }}</span
           >
           {% if session.is_officer %}<span class="nav-badge officer"
             >Officer</span
@@ -246,35 +247,7 @@
       📴 Offline — scans will be queued locally
     </div>
     <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="true"></div>
-    <script src="{{ url_for('static', filename='js/script.js', v='pixel-icons-20260914') }}"></script>
-    <div class="debug-modal-backdrop" id="debugModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="debugModalTitle" style="display: none;">
-      <div class="debug-modal">
-        <div class="debug-modal-header">
-          <div>
-            <span class="debug-modal-kicker">DIGITS</span>
-            <h2 id="debugModalTitle">System Debug</h2>
-          </div>
-          <button class="debug-modal-close" id="debugModalClose" type="button" aria-label="Close debug modal">×</button>
-        </div>
-        <div class="debug-modal-body">
-          <div class="debug-modal-summary" id="debugModalSummary">
-            <span class="debug-token">loading...</span>
-          </div>
-          <div class="debug-modal-grid">
-            <section class="debug-panel">
-              <div class="debug-panel-title">Request Flow</div>
-              <pre class="debug-modal-output" id="debugFlowOutput">{}</pre>
-            </section>
-            <section class="debug-panel">
-              <div class="debug-panel-title">Audit Logs</div>
-              <pre class="debug-modal-output" id="debugLogsOutput">{}</pre>
-            </section>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <script src="{{ url_for('static', filename='js/script.js', v='audio-dock-20260914') }}"></script>
+    <script src="{{ url_for('static', filename='js/script.js', v='announcer-20260914') }}"></script>
     <script src="{{ url_for('static', filename='js/offline-db.js') }}"></script>
     <script src="{{ url_for('static', filename='js/fragment-nav.js') }}"></script>
     <script>

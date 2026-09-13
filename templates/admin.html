@@ -5,15 +5,15 @@ endblock %} {% block content %}
   <section class="admin-header">
     <div style="flex: 1; min-width: 240px">
       <div class="kicker">Administration</div>
-      <h1><span class="pixel-icon pixel-icon-admin" aria-hidden="true"></span> Admin Panel</h1>
+      <h1>🛡️ Admin Panel</h1>
       <p class="welcome-sub">System overview & controls</p>
     </div>
     <div class="header-actions">
       <a href="{{ url_for('archive_page') }}" class="btn btn-ghost"
-        ><span class="pixel-icon pixel-icon-archive" aria-hidden="true"></span> Archive</a
+        >🗄️ Archive</a
       >
       <a href="{{ url_for('admin_officers') }}" class="btn btn-ghost"
-        ><span class="pixel-icon pixel-icon-officer" aria-hidden="true"></span> Manage Officers</a
+        >👔 Manage Officers</a
       >
       <button type="button" class="btn btn-primary" onclick="openCreateEvent()">
         ＋ Create Event
@@ -108,22 +108,22 @@ endblock %} {% block content %}
     </div>
     <div class="quick-link-grid">
       <a href="{{ url_for('admin_officers') }}" class="quick-link">
-        <span class="quick-icon pixel-icon pixel-icon-officer"></span>
+        <span class="quick-icon">👔</span>
         <span>Manage Officers</span>
         <span class="small muted">Assign & remove roles</span>
       </a>
       <a href="{{ url_for('bulk_import') }}" class="quick-link">
-        <span class="quick-icon pixel-icon pixel-icon-import"></span>
+        <span class="quick-icon">📥</span>
         <span>Bulk Import</span>
         <span class="small muted">Excel roster upload</span>
       </a>
       <a href="{{ url_for('announcements_page') }}" class="quick-link">
-        <span class="quick-icon pixel-icon pixel-icon-announce"></span>
+        <span class="quick-icon">📢</span>
         <span>Announcements</span>
         <span class="small muted">Push & email</span>
       </a>
       <a href="{{ url_for('analytics_page') }}" class="quick-link">
-        <span class="quick-icon pixel-icon pixel-icon-chart"></span>
+        <span class="quick-icon">📊</span>
         <span>Analytics</span>
         <span class="small muted">Trends & ML</span>
       </a>
@@ -135,7 +135,7 @@ endblock %} {% block content %}
           return false;
         "
       >
-        <span class="quick-icon pixel-icon pixel-icon-sync"></span>
+        <span class="quick-icon">🔄</span>
         <span>Google Sync</span>
         <span class="small muted">Sheets integration</span>
       </a>
@@ -305,7 +305,7 @@ endblock %} {% block content %}
     </div>
     {% else %}
     <div class="empty-state">
-      <div class="empty-state-icon pixel-icon pixel-icon-users"></div>
+      <div class="empty-state-icon">👥</div>
       <p>
         <strong>No users yet</strong><br />Recent registrations will appear
         here.
@@ -326,7 +326,7 @@ endblock %} {% block content %}
 >
   <div class="modal-content modal-large">
     <div class="modal-head">
-      <h2 id="createEventTitleAdmin"><span class="pixel-icon pixel-icon-calendar" aria-hidden="true"></span> Create New Event</h2>
+      <h2 id="createEventTitleAdmin">📅 Create New Event</h2>
       <button
         class="close"
         type="button"

@@ -11,7 +11,7 @@
 
   <div class="auth-card auth-card-pixel">
     <div class="auth-header auth-pixel-header">
-      <div class="auth-pixel-lock pixel-icon pixel-icon-lock" aria-hidden="true"></div>
+      <div class="auth-pixel-lock" aria-hidden="true">🔒</div>
       <h1 id="login-title" class="auth-pixel-font auth-pixel-title">Login</h1>
       <p>
         Welcome back to
@@ -55,7 +55,7 @@
             aria-label="Show password"
             data-password-toggle="password"
           >
-            <span class="pixel-icon pixel-icon-eye" aria-hidden="true"></span>
+            👁
           </button>
         </div>
         <small class="auth-pixel-hint">
@@ -83,7 +83,7 @@
       </a>
       {% endif %}
       <a href="{{ url_for('reset_password') }}" class="auth-pixel-reset">
-        <span class="auth-pixel-font"><span class="pixel-icon pixel-icon-lock" aria-hidden="true"></span> Forgot password? Reset it</span>
+        <span class="auth-pixel-font">🔑 Forgot password? Reset it</span>
       </a>
       <p class="small muted auth-pixel-note">
         Reset works offline -- verifies via Student ID + email/last name on file.
@@ -106,7 +106,7 @@
         if(!input) return;
         const isPassword = input.type === 'password';
         input.type = isPassword ? 'text' : 'password';
-        toggle.querySelector('.pixel-icon-eye').classList.toggle('is-hidden', !isPassword);
+        toggle.textContent = isPassword ? '🙈' : '👁';
         toggle.setAttribute('aria-label', isPassword ? 'Hide password' : 'Show password');
       });
     })();

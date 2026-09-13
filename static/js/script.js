@@ -27,37 +27,6 @@ function runWhenAllReady(fn) {
 }
 window.runWhenAllReady = runWhenAllReady;
 
-// Convert any remaining visible emoji glyphs into the shared pixel icon style.
-function replaceEmojiIcons() {
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  const textNodes = [];
-  let node;
-  while ((node = walker.nextNode())) {
-    if (node.parentElement && !node.parentElement.closest('script, style, .pixel-icon')) {
-      textNodes.push(node);
-    }
-  }
-  const emojiPattern = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]\uFE0F?/gu;
-  textNodes.forEach(function (textNode) {
-    if (!emojiPattern.test(textNode.nodeValue)) return;
-    emojiPattern.lastIndex = 0;
-    const fragment = document.createDocumentFragment();
-    let lastIndex = 0;
-    textNode.nodeValue.replace(emojiPattern, function (match, offset) {
-      fragment.appendChild(document.createTextNode(textNode.nodeValue.slice(lastIndex, offset)));
-      const icon = document.createElement('span');
-      icon.className = 'pixel-icon pixel-icon-generic';
-      icon.setAttribute('aria-hidden', 'true');
-      fragment.appendChild(icon);
-      lastIndex = offset + match.length;
-      return match;
-    });
-    fragment.appendChild(document.createTextNode(textNode.nodeValue.slice(lastIndex)));
-    textNode.parentNode.replaceChild(fragment, textNode);
-  });
-}
-runWhenAllReady(replaceEmojiIcons);
-
 // Shared page loader for full loads and fragment navigation.
 (function setupPageLoader() {
   const loader = document.getElementById('pageLoadingScreen');
@@ -174,7 +143,7 @@ function bindPasswordValidation() {
       form.addEventListener('submit', function (e) {
         if (passwordField.value !== confirmField.value) {
           e.preventDefault();
-          alert('Passwords do not match!');
+          showToast('Passwords do not match.', 'error');
           confirmField.focus();
         }
       });
@@ -199,9 +168,9 @@ function showToast(message, type) {
   const region = document.getElementById('toastRegion');
   if (!region || !message) return;
   const toast = document.createElement('div');
-  const tone = type === 'error' ? 'error' : type === 'success' ? 'success' : 'info';
+  const tone = type === 'error' ? 'error' : type === 'success' ? 'success' : type === 'warning' ? 'warning' : 'info';
   toast.className = 'toast toast-' + tone;
-  toast.setAttribute('role', 'status');
+  toast.setAttribute('role', tone === 'error' ? 'alert' : 'status');
   toast.textContent = message;
   region.appendChild(toast);
   window.setTimeout(function () {
@@ -209,6 +178,22 @@ function showToast(message, type) {
   }, 4200);
 }
 window.showToast = showToast;
+
+function announceFlashMessages() {
+  document.querySelectorAll('.flash-message').forEach(function (message) {
+    if (message.dataset.toastAnnounced) return;
+    message.dataset.toastAnnounced = '1';
+    const category = Array.from(message.classList).find(function (name) {
+      return name.indexOf('flash-') === 0;
+    });
+    const type = category === 'flash-success' ? 'success' :
+      category === 'flash-danger' ? 'error' :
+      category === 'flash-warning' ? 'warning' : 'info';
+    const text = message.querySelector('span[style*="flex: 1"]');
+    showToast(text ? text.textContent.trim() : message.textContent.trim(), type);
+  });
+}
+runWhenAllReady(announceFlashMessages);
 
 document.addEventListener('submit', function (event) {
   const soundUrl = document.body.dataset.buttonClickSound;

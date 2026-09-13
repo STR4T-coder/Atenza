@@ -147,11 +147,13 @@ endblock %} {% block content %}
   <section class="admin-section" aria-label="Pending email verification">
     <div class="section-header">
       <h2>📧 Pending Email Verification</h2>
-      <div style="display: flex; gap: 8px; align-items: center">
+      <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
         <span class="badge badge-warning">{{ unverified_users|length }} to verify</span>
-        <span class="small muted">Use Copy Link to share, or Verify Now to skip</span>
+        <button type="button" class="btn btn-sm btn-ghost" onclick="startBulkVerification()">📨 Send Verification Emails</button>
       </div>
     </div>
+    <p class="small muted" style="margin-bottom: 8px;">Use Copy Link to share manually, or Verify Now to skip email proof. The bulk button sends every pending link in rate-limit-safe batches.</p>
+    <div id="bulkMailStatus" class="small" style="display:none; margin-bottom:10px; padding:8px 10px; background:var(--surface-2); border:1px solid var(--border); border-radius:8px;"></div>
     <div class="table-responsive">
       <table class="admin-table" id="verifyTable">
         <thead>
@@ -699,6 +701,45 @@ endblock %} {% block content %}
         } else alert("Error: " + (data.error || "failed"));
       })
       .catch((e) => alert("Error: " + e.message));
+  }
+  var _bulkPollTimer = null;
+  function startBulkVerification() {
+    if (!confirm("Send a verification email to every pending account? This runs in the background.")) return;
+    fetch("/api/admin/bulk-send-verification", {
+      method: "POST",
+      credentials: "same-origin",
+    })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.running) {
+          pollBulkStatus();
+        } else {
+          alert("Error: " + (data.message || "failed"));
+        }
+      })
+      .catch((e) => alert("Error: " + e.message));
+  }
+  function pollBulkStatus() {
+    var el = document.getElementById("bulkMailStatus");
+    if (el) el.style.display = "block";
+    fetch("/api/admin/bulk-verification-status", { credentials: "same-origin" })
+      .then((r) => r.json())
+      .then((data) => {
+        if (!el) return;
+        var msg = data.running
+          ? "⏳ Sending… " + data.done + "/" + data.total + " sent (" + data.failed + " failed)"
+          : "✅ " + data.message;
+        el.textContent = msg;
+        if (data.running) {
+          _bulkPollTimer = setTimeout(pollBulkStatus, 3000);
+        } else {
+          if (_bulkPollTimer) clearTimeout(_bulkPollTimer);
+          location.reload();
+        }
+      })
+      .catch(() => {
+        if (_bulkPollTimer) clearTimeout(_bulkPollTimer);
+      });
   }
   function deleteUser(userId, studentId, displayName) {
     if (

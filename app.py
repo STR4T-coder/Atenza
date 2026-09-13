@@ -94,6 +94,64 @@ _change_subscribers = set()
 _change_subscribers_lock = threading.Lock()
 _change_listener_started = False
 
+# State for the admin-triggered bulk verification-email sender. Only one job may
+# run at a time; the worker runs in a background thread and clients poll the
+# status endpoint for progress.
+_bulk_mail_job = {'running': False, 'total': 0, 'done': 0, 'failed': 0, 'message': ''}
+_bulk_mail_lock = threading.Lock()
+
+def _run_bulk_verification_emails():
+    """Throttled background sender for pending verification emails."""
+    try:
+        if not (os.environ.get('MAIL_SERVER') or '').strip():
+            with _bulk_mail_lock:
+                _bulk_mail_job['message'] = (
+                    "No mail server configured (MAIL_SERVER is empty) — nothing was sent. "
+                    "Accounts stay pending email verification. Configure SMTP, or verify them "
+                    "manually with the buttons in the list above.")
+                _bulk_mail_job['running'] = False
+            return
+
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute('''
+            SELECT id, email, first_name, email_verification_token
+            FROM users
+            WHERE is_verified = 0 AND is_active = 1
+              AND email IS NOT NULL AND email <> ''
+              AND email_verification_token IS NOT NULL
+            ORDER BY id
+        ''')
+        pending = cursor.fetchall()
+        conn.close()
+
+        with _bulk_mail_lock:
+            _bulk_mail_job['total'] = len(pending)
+            _bulk_mail_job['done'] = 0
+            _bulk_mail_job['failed'] = 0
+
+        interval = float(os.environ.get('MAIL_BULK_INTERVAL') or '1.0')
+        for row in pending:
+            sent = send_verification_email(row['email'], row['email_verification_token'])
+            with _bulk_mail_lock:
+                if sent:
+                    _bulk_mail_job['done'] += 1
+                else:
+                    _bulk_mail_job['failed'] += 1
+            if interval > 0:
+                time.sleep(interval)
+
+        with _bulk_mail_lock:
+            _bulk_mail_job['running'] = False
+            _bulk_mail_job['message'] = (
+                f"Finished — sent {_bulk_mail_job['done']} of {_bulk_mail_job['total']} "
+                f"verification emails, {_bulk_mail_job['failed']} failed. "
+                "Students click the link in the email to activate.")
+    except Exception as exc:
+        with _bulk_mail_lock:
+            _bulk_mail_job['running'] = False
+            _bulk_mail_job['message'] = f'Bulk send failed: {exc}'
+
 
 def get_supabase_client():
     """Return the required Supabase Auth client when URL + service key are configured."""
@@ -1150,57 +1208,78 @@ def login():
         conn.close()
         
         if user:
+            # Verify the credential first — for accounts with no email on file,
+            # a correct password is the only proof of identity available.
+            matched, needs_upgrade = verify_password(password, user['password_hash'])
+
+            if matched and not user['is_verified'] and not user['email']:
+                # Bulk-imported row without an email address: first successful
+                # login with the assigned (default) password is the proof.
+                conn = get_db()
+                cursor = conn.cursor()
+                cursor.execute('''
+                    UPDATE users SET is_verified = 1, email_verification_token = NULL,
+                        email_verified_at = CURRENT_TIMESTAMP::text
+                    WHERE id = ?
+                ''', (user['id'],))
+                conn.commit()
+                conn.close()
+                log_action(user['id'], 'verify_first_login',
+                           f"Account {student_id} verified on first login (no email on file)")
+                user = dict(user); user['is_verified'] = 1
+
+            if not matched:
+                conn.close()
+                flash('Invalid password. Default password is your last name (lowercase).', 'danger')
+                return render_template('login.html')
+
             if not user['is_verified']:
                 conn.close()
                 flash('Email is not verified yet. Check your email for a verification link, or resend it below.', 'warning')
                 return render_template('login.html', unverified_student_id=user['student_id'])
 
-            # Check password (supports legacy SHA-256 + current PBKDF2)
-            matched, needs_upgrade = verify_password(password, user['password_hash'])
-            if matched:
-                # Transparently upgrade legacy hashes after a successful login
-                if needs_upgrade:
-                    conn = get_db()
-                    cursor = conn.cursor()
-                    cursor.execute('''
-                        UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP::text
-                        WHERE id = ?
-                    ''', (hash_password(password), user['id']))
-                    conn.commit()
-                    conn.close()
-                # Login successful
-                session['user_id'] = user['id']
-                session['student_id'] = user['student_id']
-                session['full_name'] = f"{user['first_name']} {user['last_name']}"
-                session['section'] = user['section']
-                session['is_admin'] = user['is_admin']
-                
-                # Check if user is officer
+            # Transparently upgrade legacy/cheap hashes after a successful login
+            if needs_upgrade:
                 conn = get_db()
                 cursor = conn.cursor()
                 cursor.execute('''
-                    SELECT role FROM officer_roles 
-                    WHERE user_id = ? AND is_active = 1
-                ''', (user['id'],))
-                roles = cursor.fetchall()
+                    UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP::text
+                    WHERE id = ?
+                ''', (hash_password(password), user['id']))
+                conn.commit()
                 conn.close()
-                
-                session['is_officer'] = len(roles) > 0
-                session['roles'] = [r['role'] for r in roles]
-                
-                # Log login
-                log_action(user['id'], 'login', f"User logged in")
-                
-                flash(f'Welcome back, {user["first_name"]}!', 'success')
-                # Class reps log in as officers → straight to the scanner.
-                if is_class_rep_only():
-                    return redirect(url_for('scan_qr_page', autostart=1))
-                # Officers/admins pick which dashboard after login; students go straight in.
-                if session.get('is_officer') or session.get('is_admin'):
-                    return redirect(url_for('dashboard_picker'))
-                return redirect(url_for('dashboard'))
-            else:
-                flash('Invalid password. Default password is your last name (lowercase).', 'danger')
+
+            # Login successful
+            session['user_id'] = user['id']
+            session['student_id'] = user['student_id']
+            session['full_name'] = f"{user['first_name']} {user['last_name']}"
+            session['section'] = user['section']
+            session['is_admin'] = user['is_admin']
+
+            # Check if user is officer
+            conn = get_db()
+            cursor = conn.cursor()
+            cursor.execute('''
+                SELECT role FROM officer_roles 
+                WHERE user_id = ? AND is_active = 1
+            ''', (user['id'],))
+            roles = cursor.fetchall()
+            conn.close()
+
+            session['is_officer'] = len(roles) > 0
+            session['roles'] = [r['role'] for r in roles]
+
+            # Log login
+            log_action(user['id'], 'login', f"User logged in")
+
+            flash(f'Welcome back, {user["first_name"]}!', 'success')
+            # Class reps log in as officers → straight to the scanner.
+            if is_class_rep_only():
+                return redirect(url_for('scan_qr_page', autostart=1))
+            # Officers/admins pick which dashboard after login; students go straight in.
+            if session.get('is_officer') or session.get('is_admin'):
+                return redirect(url_for('dashboard_picker'))
+            return redirect(url_for('dashboard'))
         else:
             flash('Student ID not found. Please register first.', 'danger')
     
@@ -1893,6 +1972,27 @@ def admin_verify_user():
 
     log_action(session['user_id'], 'verify_manual', f"Admin manually verified user id={user_id}")
     return jsonify({'success': True, 'message': 'User verified successfully.'})
+
+@app.route('/api/admin/bulk-send-verification', methods=['POST'])
+@admin_required
+def bulk_send_verification():
+    """Start (or report) a throttled background send of verification emails to
+    every pending account. Rate-limit safe via MAIL_BULK_INTERVAL seconds."""
+    with _bulk_mail_lock:
+        if _bulk_mail_job['running']:
+            return jsonify({'running': True, 'message': 'A bulk send is already running.'}), 409
+        _bulk_mail_job['running'] = True
+        _bulk_mail_job['message'] = ''
+    log_action(session['user_id'], 'bulk_verification_email', 'Bulk verification email send started')
+    thread = threading.Thread(target=_run_bulk_verification_emails, daemon=True)
+    thread.start()
+    return jsonify({'running': True, 'message': 'Bulk verification email send started.'})
+
+@app.route('/api/admin/bulk-verification-status', methods=['GET'])
+@admin_required
+def bulk_verification_status():
+    with _bulk_mail_lock:
+        return jsonify(dict(_bulk_mail_job))
 
 @app.route('/api/events', methods=['GET'])
 @login_required
@@ -2894,9 +2994,9 @@ def bulk_import():
         inserted = 0
         skipped = 0
         errors = []
+        emailed = 0
         valid = []          # (sid,last,first,section,year,gender,dob,email,contact,password)
         seen_ids = set()
-        email_count = 0
 
         def _txt(v):
             """Coerce a cell to a plain string, '' for None/NaN."""
@@ -2931,8 +3031,6 @@ def bulk_import():
                 email = _txt(row.get('email'))
                 contact = _txt(row.get('contact'))
                 dob = _txt(row.get('date_of_birth')) if 'date_of_birth' in df.columns else ''
-                if email:
-                    email_count += 1
                 # default password = last name lowercase (cheap hash; upgraded on login)
                 valid.append((sid, last, first, section, year, gender, dob, email, contact, last.lower()))
             except Exception as e:
@@ -2965,21 +3063,34 @@ def bulk_import():
                 # Parallel fast-hash defaults (PBKDF2-SHA256 releases the GIL).
                 with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, len(to_insert))) as ex:
                     hashes = list(ex.map(lambda r: hash_password_fast(r[9]), to_insert))
-                params = [(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], h, 1, 1)
-                          for r, h in zip(to_insert, hashes)]
+                # Rows with a deliverable email must prove it by clicking the
+                # verification link before they can log in; rows without a valid
+                # email are verified on first successful login instead.
+                emailed = 0
+                params = []
+                for r, h in zip(to_insert, hashes):
+                    if r[7] and validate_email_address(r[7]):
+                        token = secrets.token_urlsafe(32)
+                        params.append((r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], h, 0, 1, token))
+                        emailed += 1
+                    else:
+                        params.append((r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], h, 1, 1, None))
                 # Single batched multi-row INSERT (one round-trip via the pooler).
                 psycopg2.extras.execute_values(
                     conn._conn.cursor(),
-                    '''INSERT INTO users (student_id,last_name,first_name,section,year_level,gender,date_of_birth,email,contact,password_hash,is_verified,is_active) VALUES %s''',
+                    '''INSERT INTO users (student_id,last_name,first_name,section,year_level,gender,date_of_birth,email,contact,password_hash,is_verified,is_active,email_verification_token) VALUES %s''',
                     params, page_size=500)
                 inserted = len(to_insert)
             conn.commit()
             conn.close()
-            if email_count:
+            if emailed:
                 log_action(session['user_id'], 'bulk_import',
-                           f"Bulk import inserted {inserted}; {email_count} welcome emails queued (not sent — no SMTP)")
+                           f"Bulk import inserted {inserted}; {emailed} pending email verification (send from the Admin panel)")
 
-        flash(f"Bulk import done — inserted {inserted}, skipped {skipped}. " + (" Errors: " + "; ".join(errors[:3]) if errors else ""), 'success' if inserted else 'warning')
+        note = ""
+        if inserted:
+            note = f" {emailed} students need to click a verification link before they can log in — use 'Send Verification Emails' in the Admin panel."
+        flash(f"Bulk import done — inserted {inserted}, skipped {skipped}.{note}" + (" Errors: " + "; ".join(errors[:3]) if errors else ""), 'success' if inserted else 'warning')
         return redirect(url_for('bulk_import'))
     except Exception as e:
         flash(f"Import error: {e}", 'danger')

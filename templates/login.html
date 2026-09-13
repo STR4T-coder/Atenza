@@ -77,6 +77,11 @@
     <div class="auth-pixel-divider" aria-hidden="true"></div>
 
     <div class="auth-aux auth-pixel-aux">
+      {% if unverified_student_id %}
+      <a href="{{ url_for('resend_verification', student_id=unverified_student_id) }}" class="auth-pixel-reset">
+        <span class="auth-pixel-font">✉️ Resend verification email</span>
+      </a>
+      {% endif %}
       <a href="{{ url_for('reset_password') }}" class="auth-pixel-reset">
         <span class="auth-pixel-font">🔑 Forgot password? Reset it</span>
       </a>

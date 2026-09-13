@@ -1,16 +1,41 @@
+# Render Blueprint — DIGITS Attendance SPA (static site)
+# Deploys the Vite/React app from frontend/. The legacy Flask service played
+# by app.py is retired; this static site is the production runtime.
 services:
   - type: web
-    name: digits-attendance
-    env: python
+    name: digits-attendance-spa
+    runtime: static
     plan: free
-    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
-    startCommand: gunicorn --workers 1 --threads 4 --timeout 120 app:app
+    branch: main
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    # Vite 8 requires Node >=20.19 / >=22.12 — pinned via frontend/.node-version.
+    staticPublishPath: dist
     envVars:
-      - key: PYTHON_VERSION
-        value: 3.11.11
-      - key: SECRET_KEY
-        generateValue: true
-      - key: DATABASE_URL
-        sync: false
-      - key: PYTHONWARNINGS
-        value: ignore
+      - key: VITE_SUPABASE_URL
+        value: https://fhlnfuypgylfabfjjjmz.supabase.co
+      # Public anon key (ships in the browser bundle by design). Same value
+      # as frontend/.env.local for local dev.
+      - key: VITE_SUPABASE_ANON_KEY
+        value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZobG5mdXlwZ3lsZmFiZmpqam16Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkxODkyNDAsImV4cCI6MjEwNDc2NTI0MH0.oQd0GjSfbTdUYYiVIIe2tYVm4f8gDDPMiG0Mvm58qhU
+    routes:
+      # SPA catch-all: client-side routing handled by react-router.
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      # Hash-named static assets are immutable.
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      # Never cache the HTML shell so app updates appear immediately.
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache, no-store, must-revalidate
+      # Service worker + manifest must revalidate so updates propagate.
+      - path: /sw.js
+        name: Cache-Control
+        value: no-cache
+      - path: /manifest.webmanifest
+        name: Cache-Control
+        value: no-cache

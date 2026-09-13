@@ -25,6 +25,12 @@ try:
 except ImportError:
     psycopg2 = None
 
+try:
+    from supabase import ClientOptions, create_client
+except ImportError:
+    ClientOptions = None
+    create_client = None
+
 # Optional heavy deps — graceful fallback if not installed
 try:
     import pandas as pd
@@ -71,6 +77,9 @@ def _no_cache_dashboard(response):
 UPLOAD_FOLDER = 'static/uploads'
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif'}
 DATABASE_URL = os.environ.get('DATABASE_URL')
+SUPABASE_URL = os.environ.get('SUPABASE_URL')
+SUPABASE_ANON_KEY = os.environ.get('SUPABASE_ANON_KEY') or os.environ.get('SUPABASE_KEY')
+SUPABASE_SERVICE_ROLE_KEY = os.environ.get('SUPABASE_SERVICE_ROLE_KEY') or os.environ.get('SUPABASE_SECRET_KEY')
 
 # Ensure directories exist
 os.makedirs('data', exist_ok=True)
@@ -331,6 +340,16 @@ init_db()
 def hash_password(password):
     return hashlib.sha256(password.encode()).hexdigest()
 
+def get_supabase_client(use_service_role=False):
+    """Create a non-persistent Supabase Auth client for one server request."""
+    if create_client is None:
+        raise RuntimeError('supabase-py is not installed. Run: pip install supabase')
+    key = SUPABASE_SERVICE_ROLE_KEY if use_service_role else SUPABASE_ANON_KEY
+    if not SUPABASE_URL or not key:
+        raise RuntimeError('SUPABASE_URL and the required Supabase key are not configured')
+    options = ClientOptions(auto_refresh_token=False, persist_session=False)
+    return create_client(SUPABASE_URL, key, options=options)
+
 def generate_id(prefix):
     """Generate unique ID with timestamp"""
     timestamp = datetime.now().strftime('%Y%m%d%H%M%S')
@@ -549,117 +568,75 @@ def login():
     
     return render_template('login.html')
 
-# ===== RESET PASSWORD (outside login form) =====
+# ===== RESET PASSWORD =====
 @app.route('/reset-password', methods=['GET', 'POST'])
 def reset_password():
-    """Reset password via Student ID + last_name + (email or DOB). Works offline via SQLite."""
+    """Request a Supabase recovery email."""
     if request.method == 'POST':
-        student_id = request.form.get('student_id', '').strip()
         email = request.form.get('email', '').strip().lower()
-        dob = request.form.get('date_of_birth', '').strip()
-        last_name = request.form.get('last_name', '').strip()
-        new_password = request.form.get('new_password', '').strip()
-        confirm_password = request.form.get('confirm_password', '').strip()
-
-        if not student_id or not last_name or not new_password:
-            flash('Student ID, Last Name and New Password are required', 'danger')
+        if not email:
+            flash('Enter the email address registered to your account.', 'danger')
             return render_template('reset_password.html')
-        if new_password != confirm_password:
-            flash('Passwords do not match', 'danger')
-            return render_template('reset_password.html')
-        if len(new_password) < 6:
-            flash('Password must be at least 6 characters', 'danger')
-            return render_template('reset_password.html')
-
-        conn = get_db()
-        cursor = conn.cursor()
-        cursor.execute("SELECT * FROM users WHERE student_id = ? AND is_active = 1", (student_id,))
-        user = cursor.fetchone()
-        if not user:
-            conn.close()
-            flash('Student ID not found or inactive', 'danger')
-            return render_template('reset_password.html')
-
-        # Verify last name (case-insensitive)
-        if user['last_name'].strip().lower() != last_name.strip().lower():
-            conn.close()
-            flash('Last name does not match our records', 'danger')
-            return render_template('reset_password.html')
-
-        # If user has email on file, optionally verify when provided
-        if email and user['email']:
-            if user['email'].strip().lower() != email:
-                conn.close()
-                flash('Email does not match our records', 'danger')
-                return render_template('reset_password.html')
-        elif email and not user['email']:
-            # user has no email but provided one — allow but warn via log
-            pass
-
-        # If DOB on file, optionally verify when provided
-        if dob and user['date_of_birth']:
-            if user['date_of_birth'] != dob:
-                conn.close()
-                flash('Date of birth does not match', 'danger')
-                return render_template('reset_password.html')
-
-        # If user has both email and DOB, require at least one of them if attacker tries to bypass
-        # For students who registered without email/DOB, last_name alone is sufficient (offline convenience)
-
-        cursor.execute("UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP::text WHERE id = ?", (hash_password(new_password), user['id']))
-        conn.commit()
-        conn.close()
-        log_action(user['id'], 'reset_password', f"Password reset for {student_id} via offline form")
-        # optional email notification hook (no-op if not configured)
         try:
-            # placeholder for email — logs to audit; extend with Flask-Mail if configured
-            if user['email']:
-                log_action(user['id'], 'email_queued', f"Password reset confirmation would be emailed to {user['email']}")
+            conn = get_db()
+            cursor = conn.cursor()
+            cursor.execute('SELECT id, student_id, email FROM users WHERE LOWER(email) = ? AND is_active = 1 LIMIT 1', (email,))
+            user = cursor.fetchone()
+            conn.close()
+            if user:
+                if SUPABASE_SERVICE_ROLE_KEY:
+                    try:
+                        get_supabase_client(use_service_role=True).auth.admin.create_user({
+                            'email': email,
+                            'password': secrets.token_urlsafe(32),
+                            'email_confirm': True,
+                            'user_metadata': {'student_id': user['student_id']},
+                        })
+                    except Exception as exc:
+                        if 'already' not in str(exc).lower() and 'registered' not in str(exc).lower():
+                            raise
+                get_supabase_client().auth.reset_password_for_email(
+                    email,
+                    options={'redirect_to': url_for('reset_password', _external=True)},
+                )
         except Exception:
-            pass
-        flash('Password reset successful — please login with your new password', 'success')
-        return redirect(url_for('login'))
+            app.logger.exception('Supabase password reset request failed')
+        flash('If that email is registered, a password reset link has been sent.', 'success')
+        return redirect(url_for('reset_password'))
+    return render_template('reset_password.html', supabase_url=SUPABASE_URL, supabase_anon_key=SUPABASE_ANON_KEY)
 
-    return render_template('reset_password.html')
 
-
-@app.route('/api/reset-password', methods=['POST'])
-def api_reset_password():
-    """JSON API for reset — mirrors form logic"""
+@app.route('/api/reset-password/supabase', methods=['POST'])
+def api_reset_password_supabase():
+    """Synchronize the app password after Supabase verifies the recovery token."""
     try:
+        authorization = request.headers.get('Authorization', '')
+        if not authorization.startswith('Bearer '):
+            return jsonify({'error': 'Recovery session required'}), 401
+        access_token = authorization[7:].strip()
         data = request.get_json() or {}
-        student_id = (data.get('student_id') or '').strip()
-        email = (data.get('email') or '').strip().lower()
-        dob = (data.get('date_of_birth') or '').strip()
-        last_name = (data.get('last_name') or '').strip()
         new_password = (data.get('new_password') or '').strip()
-        if not student_id or not last_name or not new_password:
-            return jsonify({'error': 'student_id, last_name, new_password required'}), 400
         if len(new_password) < 6:
             return jsonify({'error': 'Password must be at least 6 characters'}), 400
+        auth_user = get_supabase_client().auth.get_user(access_token)
+        email = ((auth_user.user.email if auth_user.user else '') or '').strip().lower()
+        if not email:
+            return jsonify({'error': 'Recovery account email not found'}), 403
         conn = get_db()
         cursor = conn.cursor()
-        cursor.execute("SELECT * FROM users WHERE student_id = ? AND is_active = 1", (student_id,))
+        cursor.execute('SELECT id, student_id FROM users WHERE LOWER(email) = ? AND is_active = 1 LIMIT 1', (email,))
         user = cursor.fetchone()
         if not user:
             conn.close()
-            return jsonify({'error': 'Student ID not found'}), 404
-        if user['last_name'].strip().lower() != last_name.strip().lower():
-            conn.close()
-            return jsonify({'error': 'Last name mismatch'}), 403
-        if email and user['email'] and user['email'].strip().lower() != email:
-            conn.close()
-            return jsonify({'error': 'Email mismatch'}), 403
-        if dob and user['date_of_birth'] and user['date_of_birth'] != dob:
-            conn.close()
-            return jsonify({'error': 'DOB mismatch'}), 403
-        cursor.execute("UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP::text WHERE id = ?", (hash_password(new_password), user['id']))
+            return jsonify({'error': 'No active DIGITS account matches this email'}), 403
+        cursor.execute('UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP::text WHERE id = ?', (hash_password(new_password), user['id']))
         conn.commit()
         conn.close()
-        log_action(user['id'], 'reset_password_api', f"API reset for {student_id}")
-        return jsonify({'success': True, 'message': 'Password reset successful'})
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        log_action(user['id'], 'reset_password', f'Password reset through Supabase for {user["student_id"]}')
+        return jsonify({'success': True})
+    except Exception:
+        app.logger.exception('Supabase password reset sync failed')
+        return jsonify({'error': 'Unable to complete password reset'}), 500
 
 
 # ===== LOGOUT =====

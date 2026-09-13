@@ -67,12 +67,14 @@
     <!-- Navigation -->
     <nav class="navbar" aria-label="Primary">
       <div class="nav-container">
+        {% if not is_class_rep_only %}
         <div class="nav-brand">
           <a href="{{ url_for('index') }}" aria-label="DIGITS home">
             <span class="brand-logo" aria-hidden="true">🎓</span>
             <span class="brand-text">DIGITS</span>
           </a>
         </div>
+        {% endif %}
         <div class="nav-menu">
           {% if session.user_id and not is_class_rep_only %}
           <a href="{{ url_for('generate_qr_page') }}" class="nav-link"

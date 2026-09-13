@@ -48,7 +48,7 @@ document.addEventListener('click', function (event) {
   const music = document.getElementById('backgroundMusic');
   if (!music) return;
 
-  music.volume = 0.6;
+  music.volume = 0.2;
   music.loop = true;
 
   try {

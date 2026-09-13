@@ -1,0 +1,427 @@
+/* ============================================================
+   DIGITS — 2D PIXEL ART THEME
+   ------------------------------------------------------------
+   Drop this file in: static/css/pixel-theme.css
+   base.html already links it AFTER style.css and AFTER every
+   page's {% block extra_css %}, so everything below wins the
+   cascade without touching a single template.
+
+   How it works:
+   1) Re-points the design-system tokens (--radius-*, --shadow-*,
+      --ring) that style.css already uses everywhere, so cards,
+      buttons, inputs, badges, modals, tables, etc. all snap to
+      the blocky pixel look automatically.
+   2) A small set of `!important` rules mop up hard-coded
+      border-radius / blur / gradients that live in individual
+      page <style> blocks and inline `style="…"` attributes.
+   3) Extends the pixel treatment already used on the Login page
+      (auth-pixel-*) to the rest of the auth flow, the landing
+      page, dashboards, admin, QR, scan, analytics, etc.
+   Fonts "Press Start 2P" (display) and "VT323" (body/pixel-mono)
+   are already preloaded by base.html.
+   ============================================================ */
+
+/* ---------------------------------------------------------
+   0. TOKENS — retune the shared design system in one place
+   --------------------------------------------------------- */
+:root {
+  /* blocky corners everywhere */
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+
+  /* hard, offset "pixel" shadows instead of soft blur */
+  --shadow-sm: 3px 3px 0 var(--maroon-900);
+  --shadow-md: 4px 4px 0 var(--maroon-900);
+  --shadow-lg: 6px 6px 0 var(--maroon-900);
+  --ring: 3px 3px 0 var(--gold-600);
+
+  /* new pixel-specific tokens */
+  --ink: var(--maroon-900);
+  --pixel-border: 3px;
+  --pixel-border-thick: 4px;
+  --pixel-notch: 10px;
+  --font-display: "Press Start 2P", "VT323", Consolas, monospace;
+  --font-pixel: "VT323", "Courier New", monospace;
+}
+
+/* ---------------------------------------------------------
+   1. GLOBAL RESET — kill rounded corners & soft blur, globally
+   --------------------------------------------------------- */
+*, *::before, *::after {
+  border-radius: 0 !important;
+}
+
+html { scroll-behavior: auto; }
+
+body {
+  font-family: var(--font-pixel) !important;
+  font-size: 17px;
+  line-height: 1.5;
+  letter-spacing: .01em;
+  -webkit-font-smoothing: none;
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(rgba(45,27,43,.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(45,27,43,.035) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+img, .brand-logo img, .qr-image-container img, .student-avatar img,
+.profile-photo img, #photoPreviewImg, .qr-image-container canvas {
+  image-rendering: pixelated;
+  image-rendering: -moz-crisp-edges;
+  image-rendering: crisp-edges;
+}
+
+/* Flatten every soft/blurred shadow that isn't already a var() */
+.modal { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+.auth-container-pixel::before { image-rendering: auto; }
+
+/* small text bumped up slightly since VT323 renders thin/compact */
+p, li, td, th, label, input, select, textarea, .small, .muted,
+.event-info p, .event-meta, .profile-label, .profile-value {
+  font-family: var(--font-pixel) !important;
+}
+.small { font-size: 14px !important; }
+.admin-table th, .admin-table td { font-size: 15px !important; }
+.form-group input, .form-group select, .form-group textarea,
+.modal-content input, .modal-content select, .modal-content textarea {
+  font-size: 16px !important;
+}
+
+/* ---------------------------------------------------------
+   2. DISPLAY FONT — reserved for short, punchy labels
+   --------------------------------------------------------- */
+.nav-brand a, .brand-text,
+.welcome-section h1, .dashboard-header h1, .admin-header h1,
+.picker-header h1,
+.hero-section h1,
+.auth-header h1, .auth-pixel-title,
+.btn, .badge, .status-badge, .role-badge, .role-badge-compact,
+.nav-badge, .kicker,
+.modal-head h2, #login-title {
+  font-family: var(--font-display) !important;
+  text-transform: uppercase;
+  letter-spacing: .02em;
+}
+
+.welcome-section h1, .dashboard-header h1, .admin-header h1 {
+  font-size: 15px !important;
+  line-height: 1.9 !important;
+  color: var(--maroon) !important;
+}
+.picker-header h1 { font-size: 18px !important; line-height: 1.8 !important; }
+.hero-section h1 { font-size: 26px !important; line-height: 1.9 !important; }
+.auth-header h1 { font-size: 18px !important; line-height: 1.8 !important; }
+.modal-head h2 { font-size: 13px !important; line-height: 1.7 !important; }
+.kicker { font-size: 9px !important; letter-spacing: .1em !important; }
+
+.nav-brand a { font-size: 13px !important; gap: 8px; }
+
+/* ---------------------------------------------------------
+   3. NAVBAR — flat retro HUD strip
+   --------------------------------------------------------- */
+.navbar {
+  background: var(--maroon) !important;
+  border-bottom: var(--pixel-border-thick) solid var(--maroon-900) !important;
+  box-shadow: 0 4px 0 rgba(0,0,0,.18) !important;
+}
+.navbar::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: -4px; height: 4px;
+  background-image: repeating-linear-gradient(90deg, var(--gold) 0 8px, transparent 8px 16px);
+}
+.nav-container { position: relative; }
+
+.nav-link {
+  font-family: var(--font-pixel) !important;
+  font-size: 16px !important;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  border: 2px solid transparent !important;
+}
+.nav-link:hover { border-color: var(--gold) !important; background: rgba(255,215,0,.14) !important; }
+
+.nav-user { border: 2px solid rgba(255,215,0,.4) !important; font-family: var(--font-pixel) !important; font-size: 15px !important; }
+.nav-badge { border: 2px solid currentColor !important; font-size: 8px !important; padding: 4px 8px !important; }
+.nav-register { border: 2px solid var(--maroon-900) !important; box-shadow: 3px 3px 0 var(--maroon-900); }
+.nav-register:hover { transform: translate(1px,1px); box-shadow: 2px 2px 0 var(--maroon-900); }
+
+/* ---------------------------------------------------------
+   4. BUTTONS — chunky, beveled, press-down on click
+   --------------------------------------------------------- */
+.btn {
+  border: var(--pixel-border) solid var(--ink) !important;
+  font-size: 11px !important;
+  letter-spacing: .03em;
+  padding: 11px 16px;
+  box-shadow: 4px 4px 0 var(--ink) !important;
+  transition: transform .08s steps(2,end), box-shadow .08s steps(2,end), background .15s ease;
+}
+.btn:hover { transform: translate(-1px,-1px); box-shadow: 5px 5px 0 var(--ink) !important; }
+.btn:active:not(:disabled) { transform: translate(3px,3px) !important; box-shadow: 1px 1px 0 var(--ink) !important; }
+.btn:disabled { box-shadow: 2px 2px 0 var(--ink) !important; }
+
+.btn-primary {
+  background: var(--gold) !important;
+  background-image: none !important;
+  box-shadow:
+    inset -3px -3px 0 rgba(0,0,0,.22),
+    inset 3px 3px 0 rgba(255,255,255,.45),
+    4px 4px 0 var(--ink) !important;
+}
+.btn-primary:hover {
+  box-shadow:
+    inset -3px -3px 0 rgba(0,0,0,.22),
+    inset 3px 3px 0 rgba(255,255,255,.45),
+    5px 5px 0 var(--ink) !important;
+}
+.btn-primary:active:not(:disabled) {
+  box-shadow: inset 3px 3px 0 rgba(0,0,0,.22), 1px 1px 0 var(--ink) !important;
+}
+
+.btn-secondary { background: #6c757d !important; }
+.btn-danger { background: #d9314a !important; }
+.btn-ghost { background: var(--surface) !important; }
+.btn-link { border: none !important; box-shadow: none !important; font-family: var(--font-pixel) !important; font-size: 16px !important; text-transform: none; }
+.btn-sm { font-size: 9px !important; padding: 7px 10px; box-shadow: 3px 3px 0 var(--ink) !important; }
+.btn-outline {
+  background: transparent !important;
+  border: var(--pixel-border) solid var(--gold) !important;
+  box-shadow: 4px 4px 0 rgba(0,0,0,.28) !important;
+}
+
+/* ---------------------------------------------------------
+   5. FORMS — chunky pixel inputs (matches login page's style)
+   --------------------------------------------------------- */
+.form-group input,
+.form-group select,
+.form-group textarea,
+.modal-content input,
+.modal-content select,
+.modal-content textarea,
+.form-control,
+#searchUsers,
+.section-header input[type="text"],
+.section-header input[type="search"] {
+  border: 2.5px solid var(--ink) !important;
+  background: var(--surface-2) !important;
+  box-shadow: inset 3px 3px 0 rgba(0,0,0,.08) !important;
+}
+.form-group input:focus,
+.form-group select:focus,
+.form-group textarea:focus,
+.modal-content input:focus,
+.modal-content select:focus,
+.modal-content textarea:focus,
+.form-control:focus,
+#searchUsers:focus {
+  border-color: var(--maroon) !important;
+  box-shadow: inset 3px 3px 0 rgba(0,0,0,.08), 3px 3px 0 var(--gold) !important;
+}
+.form-group label { font-family: var(--font-pixel) !important; font-size: 16px !important; text-transform: uppercase; letter-spacing: .04em; color: var(--maroon-900) !important; }
+
+/* ---------------------------------------------------------
+   6. CARDS / SECTIONS / CONTAINERS — flat, hard-bordered boxes
+   --------------------------------------------------------- */
+.welcome-section, .dashboard-header, .admin-header,
+.stat-card, .admin-stat-card,
+.action-card, .quick-link,
+.events-section, .admin-section,
+.event-card, .info-card, .settings-card,
+.auth-card,
+.qr-generator-card, .scan-card, .recent-scans, .qr-instructions,
+.picker-card,
+.feature-card, .stats-section,
+.empty-state, .table-responsive,
+.scanner-container, .scan-result, .scan-item,
+[class*="-section"], [class$="-card"] {
+  border: var(--pixel-border) solid var(--ink) !important;
+  box-shadow: var(--shadow-sm) !important;
+  background-image: none !important;
+}
+
+.welcome-section::before, .dashboard-header::before, .admin-header::before,
+.stat-card::after, .admin-stat-card::after, .event-card::before,
+.action-card::before, .quick-link::before {
+  display: none !important; /* replace gradients/glows with flat borders above */
+}
+
+.stat-card:hover, .admin-stat-card:hover,
+.action-card:hover, .quick-link:hover,
+.event-card:hover, .picker-card:hover {
+  transform: translate(-2px,-2px) !important;
+  box-shadow: 5px 5px 0 var(--ink) !important;
+  background: var(--surface) !important;
+}
+
+.stat-icon, .action-icon, .quick-icon {
+  border: 2px solid var(--ink) !important;
+  background: var(--gold-soft) !important;
+}
+
+/* Hero-style panels get the staircase pixel-notch corners */
+.welcome-section, .dashboard-header, .admin-header,
+.hero-section, .modal-content, .auth-card {
+  clip-path: polygon(
+    0 var(--pixel-notch), var(--pixel-notch) var(--pixel-notch), var(--pixel-notch) 0,
+    calc(100% - var(--pixel-notch)) 0, calc(100% - var(--pixel-notch)) var(--pixel-notch), 100% var(--pixel-notch),
+    100% calc(100% - var(--pixel-notch)), calc(100% - var(--pixel-notch)) calc(100% - var(--pixel-notch)), calc(100% - var(--pixel-notch)) 100%,
+    var(--pixel-notch) 100%, var(--pixel-notch) calc(100% - var(--pixel-notch)), 0 calc(100% - var(--pixel-notch))
+  ) !important;
+}
+
+.hero-section {
+  background: var(--maroon) !important;
+  border: var(--pixel-border-thick) solid var(--maroon-900) !important;
+  box-shadow: var(--shadow-lg) !important;
+}
+.hero-logo img { filter: none !important; }
+.feature-card:hover, .stat-item { transform: none !important; }
+
+/* Landing page stat numbers / big figures use display font */
+.stat-number, .stat-value, .admin-stat-number {
+  font-family: var(--font-display) !important;
+  font-size: 20px !important;
+  line-height: 1.6 !important;
+}
+
+/* ---------------------------------------------------------
+   7. BADGES, PILLS & STATUS CHIPS — square tags, not pills
+   --------------------------------------------------------- */
+.badge, .status-badge, .role-badge, .role-badge-compact,
+.session-pill, .year-tab, .nav-badge {
+  border: 2px solid currentColor !important;
+  box-shadow: 2px 2px 0 rgba(0,0,0,.18);
+  font-size: 9px !important;
+  padding: 5px 9px !important;
+  letter-spacing: .03em;
+}
+.session-pill { font-family: var(--font-pixel) !important; font-size: 14px !important; text-transform: none; }
+.year-tab.active { box-shadow: 3px 3px 0 var(--maroon-900) !important; }
+
+/* ---------------------------------------------------------
+   8. TABLES — retro terminal grid
+   --------------------------------------------------------- */
+.table-responsive { border: var(--pixel-border) solid var(--ink) !important; box-shadow: var(--shadow-sm) !important; }
+.admin-table th {
+  background: var(--maroon) !important;
+  color: var(--gold) !important;
+  font-family: var(--font-display) !important;
+  font-size: 8px !important;
+  letter-spacing: .06em;
+  border-bottom: 2px solid var(--maroon-900) !important;
+}
+.admin-table td { border-bottom: 1px dashed var(--border-2) !important; }
+.admin-table tbody tr:hover { background: var(--gold-soft) !important; }
+
+/* ---------------------------------------------------------
+   9. MODALS — pop-up "dialog box" chrome
+   --------------------------------------------------------- */
+.modal { background: rgba(20,8,12,.72) !important; }
+.modal-content {
+  border: var(--pixel-border-thick) solid var(--ink) !important;
+  box-shadow: 8px 8px 0 rgba(128,0,32,.55) !important;
+  animation: none !important;
+}
+.modal-head {
+  background: var(--maroon) !important;
+  background-image: none !important;
+  border-bottom: 2px solid var(--maroon-900) !important;
+}
+.modal-head h2 { color: var(--gold) !important; }
+.close {
+  border: 2px solid var(--ink) !important;
+  background: var(--gold) !important;
+  color: var(--maroon-900) !important;
+}
+.close:hover { transform: none !important; background: var(--gold-600) !important; }
+
+/* ---------------------------------------------------------
+   10. FLASH MESSAGES & EMPTY STATES
+   --------------------------------------------------------- */
+.flash-message {
+  border: 2px solid currentColor !important;
+  box-shadow: 3px 3px 0 rgba(0,0,0,.18) !important;
+  font-family: var(--font-pixel) !important;
+  font-size: 16px !important;
+}
+.empty-state { border: 2px dashed var(--ink) !important; }
+
+/* ---------------------------------------------------------
+   11. AUTH PAGES — extend the login page's pixel look to
+       register / register-email / reset-password / settings
+   --------------------------------------------------------- */
+.auth-container {
+  background-color: #f6efe2;
+  background-image:
+    linear-gradient(rgba(36,16,16,.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(36,16,16,.08) 1px, transparent 1px);
+  background-size: 22px 22px;
+  border: var(--pixel-border) solid var(--ink);
+  padding: 30px 20px !important;
+}
+.auth-card {
+  background: #fbf3e2 !important;
+  border: var(--pixel-border-thick) solid var(--ink) !important;
+  box-shadow: 8px 8px 0 rgba(128,0,32,.55) !important;
+}
+.auth-form .form-section h3 { font-family: var(--font-display) !important; font-size: 10px !important; line-height: 1.8 !important; }
+.auth-form .form-section { border-bottom: 2px dashed var(--border-2) !important; }
+.pwd-toggle { border: none !important; }
+
+/* ---------------------------------------------------------
+   12. SCAN / QR — camera & scan feed get a viewfinder frame
+   --------------------------------------------------------- */
+.scanner-container, #qr-reader, .qr-image-container {
+  border: var(--pixel-border-thick) solid var(--ink) !important;
+  box-shadow: var(--shadow-md) !important;
+  background: #000 !important;
+  padding: 8px !important;
+}
+.scan-status { border: 2px solid var(--ink) !important; }
+.scan-item, .scan-result { border-left: 4px solid var(--gold) !important; }
+
+/* ---------------------------------------------------------
+   13. ANALYTICS — frame the Chart.js canvases
+   --------------------------------------------------------- */
+#dailyChart, #eventsChart, #sectionChart {
+  border: 2px solid var(--ink);
+  background: #fff;
+  padding: 6px;
+}
+
+/* ---------------------------------------------------------
+   14. FOOTER
+   --------------------------------------------------------- */
+.footer {
+  border-top: var(--pixel-border-thick) solid var(--gold) !important;
+  background: var(--maroon-900) !important;
+}
+.footer p, .footer-version { font-family: var(--font-pixel) !important; font-size: 15px !important; }
+
+/* ---------------------------------------------------------
+   15. SCROLLBAR — chunky retro bar (WebKit/Blink)
+   --------------------------------------------------------- */
+::-webkit-scrollbar { width: 14px; height: 14px; }
+::-webkit-scrollbar-track { background: var(--surface-2); border-left: 2px solid var(--border-2); }
+::-webkit-scrollbar-thumb { background: var(--maroon); border: 2px solid var(--maroon-900); }
+::-webkit-scrollbar-thumb:hover { background: var(--gold-600); }
+
+/* ---------------------------------------------------------
+   16. RESPONSIVE — keep the display font from overflowing
+   --------------------------------------------------------- */
+@media (max-width: 768px) {
+  .welcome-section h1, .dashboard-header h1, .admin-header h1 { font-size: 12px !important; }
+  .hero-section h1 { font-size: 18px !important; }
+  .nav-brand a { font-size: 11px !important; }
+  .btn { font-size: 9px !important; }
+  .admin-table th { font-size: 7px !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn, .stat-card, .action-card, .event-card, .picker-card { transition: none !important; }
+}

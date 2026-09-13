@@ -1067,13 +1067,14 @@ body:not(.app-authenticated) .app-shell { margin-left: 0; }
 .register-page .auth-card { max-width: 720px; padding: 34px 36px; }
 .register-page .auth-form .form-section {
   margin-bottom: 26px;
-  padding-bottom: 22px;
+  padding: 8px 12px 22px;
 }
 .register-page .auth-form .form-section h3 { margin-bottom: 18px; }
 .register-page .form-row { column-gap: 20px; }
 .register-page .form-group { margin-bottom: 18px; }
 .register-page .form-group label { margin-bottom: 8px; }
 .register-page .form-group small { margin-top: 7px; }
+.register-page .static-email { margin-bottom: 8px; }
 .register-page .form-section > .form-group:last-child,
 .register-page .form-section > .form-row:last-child { margin-bottom: 0; }
 

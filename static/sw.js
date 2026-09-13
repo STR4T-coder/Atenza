@@ -2,7 +2,7 @@
    Caches static shell (maroon/gold) and queues scan API calls via IndexedDB fallback in page JS.
    Keep simple: cache-first for static, network-first for HTML/API.
 */
-const CACHE = 'digits-v17-ui';
+const CACHE = 'digits-v18-ui';
 const STATIC_ASSETS = [
   '/static/css/style.css',
   '/static/css/pixel-theme.css',

@@ -32,6 +32,11 @@ try:
 except ImportError:
     psycopg2 = None
 
+try:
+    from supabase import create_client
+except Exception:
+    create_client = None
+
 # Optional heavy deps — graceful fallback if not installed
 try:
     import pandas as pd
@@ -78,6 +83,53 @@ def _no_cache_dashboard(response):
 
 # ===== CONFIGURATION =====
 UPLOAD_FOLDER = 'static/uploads'
+
+def get_supabase_client():
+    """Return an optional Supabase Auth client when URL + service key are present.
+
+    The app remains PostgreSQL-first for attendance; Supabase is optional for
+    account email verification and password reset email delivery.
+    """
+    if create_client is None:
+        return None
+    url = os.environ.get('SUPABASE_URL') or os.environ.get('SUPABASE_PROJECT_URL')
+    key = os.environ.get('SUPABASE_SERVICE_ROLE_KEY') or os.environ.get('SUPABASE_KEY') or os.environ.get('SUPABASE_ANON_KEY')
+    if not url or not key:
+        return None
+    try:
+        return create_client(url, key)
+    except Exception:
+        return None
+
+def send_supabase_reset_email(email, redirect_to=None):
+    """Best-effort password reset email via Supabase Auth.
+
+    Falls back cleanly to the existing local reset route if Supabase is not
+    configured, but lets the organization opt into Supabase email workflows.
+    """
+    client = get_supabase_client()
+    if not client or not email:
+        return False
+    try:
+        target = redirect_to or os.environ.get('SUPABASE_RESET_REDIRECT_URL') or request.url_root.rstrip('/') + '/login'
+        client.auth.reset_password_for_email(email, redirect_to=target)
+        return True
+    except Exception:
+        return False
+
+
+def validate_email_address(email):
+    """Validate email structure and optional allowed-domain policy. """
+    if not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]+$', email or ''):
+        return False
+    allowed = os.environ.get('ALLOWED_EMAIL_DOMAINS') or ''
+    if allowed:
+        domains = {d.strip().lower() for d in allowed.split(',') if d.strip()}
+        if domains:
+            domain = email.rsplit('@', 1)[1].lower()
+            if domain not in domains:
+                return False
+    return True
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif'}
 DATABASE_URL = os.environ.get('DATABASE_URL')
 _db_pool = None
@@ -616,15 +668,19 @@ def index():
 # ===== REGISTRATION =====
 @app.route('/register/email', methods=['GET', 'POST'])
 def register_email():
-    """Step 1 of registration: collect the email before showing the full form.
-    The registration form already has many inputs, so email is grabbed first."""
+    """Step 1 of registration: collect the email before the full account form.
+
+    Email format is validated locally first. If Supabase Auth is configured, the
+    same email value is also expected to be the authoritative email identity for
+    the account and future password-reset email delivery.
+    """
     if request.method == 'POST':
         email = request.form.get('email', '').strip().lower()
-        
-        if not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]+$', email):
+
+        if not validate_email_address(email):
             flash('Please enter a valid email address.', 'danger')
             return render_template('register_email.html', email=email)
-        
+
         # Check email uniqueness
         conn = get_db()
         cursor = conn.cursor()
@@ -634,11 +690,11 @@ def register_email():
             flash('That email is already registered. Please login instead.', 'danger')
             return render_template('register_email.html', email=email)
         conn.close()
-        
+
         # Carry it forward to the full registration form
         session['pending_email'] = email
         return redirect(url_for('register'))
-    
+
     return render_template('register_email.html')
 
 @app.route('/register', methods=['GET', 'POST'])
@@ -650,7 +706,7 @@ def register():
     
     if request.method == 'POST':
         email = session.get('pending_email', '').strip().lower()
-        if not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]+$', email):
+        if not validate_email_address(email):
             flash('Please start with your email first.', 'danger')
             return redirect(url_for('register_email'))
         
@@ -733,13 +789,30 @@ def register():
         conn.commit()
         user_id = cursor.fetchone()[0]
         conn.close()
-        
+
+        # Optional Supabase account/email verification hook.
+        # Best effort only: if Supabase is configured, we use the same email and
+        # password supplied through the registration port to create an auth
+        # identity in Supabase, while the local PostgreSQL table remains the
+        # source of truth for the application enrollment data.
+        try:
+            supabase = get_supabase_client()
+            if supabase is not None and email and password:
+                supabase.auth.sign_up({
+                    'email': email,
+                    'password': password,
+                })
+        except Exception:
+            # Never block local registration because the app must still work in
+            # local Postgres-only development and test environments.
+            pass
+
         # Clear the one-shot email so a fresh /register starts clean
         session.pop('pending_email', None)
-        
+
         # Log registration
         log_action(user_id, 'register', f"Student {student_id} registered")
-        
+
         flash(f'Registration successful! Welcome {first_name} {last_name}!', 'success')
         return redirect(url_for('login'))
     
@@ -822,7 +895,13 @@ def login():
 # ===== RESET PASSWORD (outside login form) =====
 @app.route('/reset-password', methods=['GET', 'POST'])
 def reset_password():
-    """Reset password via Student ID + last_name + (email or DOB). Works offline via SQLite."""
+    """Reset password via Student ID + last_name + email.
+
+    If Supabase Auth credentials are configured, this route will prefer an
+    email-only reset workflow and send a reset email through Supabase instead
+    of changing the local password hash directly. Otherwise it falls back to the
+    original local form-based reset behavior for offline/dev environments.
+    """
     if request.method == 'POST':
         student_id = request.form.get('student_id', '').strip()
         email = request.form.get('email', '').strip().lower()
@@ -830,16 +909,6 @@ def reset_password():
         last_name = request.form.get('last_name', '').strip()
         new_password = request.form.get('new_password', '').strip()
         confirm_password = request.form.get('confirm_password', '').strip()
-
-        if not student_id or not last_name or not new_password:
-            flash('Student ID, Last Name and New Password are required', 'danger')
-            return render_template('reset_password.html')
-        if new_password != confirm_password:
-            flash('Passwords do not match', 'danger')
-            return render_template('reset_password.html')
-        if len(new_password) < 6:
-            flash('Password must be at least 6 characters', 'danger')
-            return render_template('reset_password.html')
 
         conn = get_db()
         cursor = conn.cursor()
@@ -856,7 +925,13 @@ def reset_password():
             flash('Last name does not match our records', 'danger')
             return render_template('reset_password.html')
 
-        # If user has email on file, optionally verify when provided
+        # Validate email if provided by the user
+        if email and not validate_email_address(email):
+            conn.close()
+            flash('Please enter a valid email address.', 'danger')
+            return render_template('reset_password.html')
+
+        # If user has email on file, verify when provided
         if email and user['email']:
             if user['email'].strip().lower() != email:
                 conn.close()
@@ -873,16 +948,40 @@ def reset_password():
                 flash('Date of birth does not match', 'danger')
                 return render_template('reset_password.html')
 
-        # If user has both email and DOB, require at least one of them if attacker tries to bypass
-        # For students who registered without email/DOB, last_name alone is sufficient (offline convenience)
+        # Prefer Supabase email delivery when configured.
+        client = get_supabase_client()
+        if client and email and user['email'] and user['email'].strip().lower() == email:
+            # Keep the route email-first: the user only needs to identify the
+            # account using known fields, and the reset link is sent to the
+            # email stored in the organization account.
+            sent = send_supabase_reset_email(email, redirect_to=request.url_root.rstrip('/') + '/login')
+            conn.close()
+            if sent:
+                log_action(user['id'], 'password_reset_email_sent', f"Supabase password reset email sent to {email}")
+                flash('A password reset email has been sent to your email address.', 'success')
+                return redirect(url_for('login'))
+            flash('Supabase email delivery is unavailable right now. Please try the local reset form or contact support.', 'warning')
+            return render_template('reset_password.html')
+
+        # Legacy/local fallback path
+        if not new_password:
+            conn.close()
+            flash('New Password is required when Supabase email delivery is not configured.', 'danger')
+            return render_template('reset_password.html')
+        if new_password != confirm_password:
+            conn.close()
+            flash('Passwords do not match', 'danger')
+            return render_template('reset_password.html')
+        if len(new_password) < 6:
+            conn.close()
+            flash('Password must be at least 6 characters', 'danger')
+            return render_template('reset_password.html')
 
         cursor.execute("UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP::text WHERE id = ?", (hash_password(new_password), user['id']))
         conn.commit()
         conn.close()
         log_action(user['id'], 'reset_password', f"Password reset for {student_id} via offline form")
-        # optional email notification hook (no-op if not configured)
         try:
-            # placeholder for email — logs to audit; extend with Flask-Mail if configured
             if user['email']:
                 log_action(user['id'], 'email_queued', f"Password reset confirmation would be emailed to {user['email']}")
         except Exception:
@@ -1815,6 +1914,53 @@ def api_scan_qr():
         
     except Exception as e:
         return jsonify({'error': str(e)}), 500
+
+@app.route('/api/debug', methods=['GET'])
+@login_required
+def api_debug():
+    """Return a safe, non-secret debug snapshot for the UI debug modal.
+
+    The modal is intentionally read-only and redacts secrets such as
+    passwords, database URLs, and service role keys. It exposes only high-level
+    configuration and implementation contract details useful for operations.
+    """
+    try:
+        if not session.get('is_admin') and not session.get('is_officer'):
+            return jsonify({'error': 'Officer or admin access required'}), 403
+
+        database_url = os.environ.get('DATABASE_URL') or ''
+        database_host = 'unknown'
+        if database_url:
+            try:
+                from urllib.parse import urlparse
+                parsed = urlparse(database_url.replace('postgresql://', 'postgres://', 1))
+                database_host = parsed.hostname or 'unknown'
+            except Exception:
+                database_host = 'unknown'
+
+        supabase_url = os.environ.get('SUPABASE_URL') or os.environ.get('SUPABASE_PROJECT_URL')
+        allowed_domains = os.environ.get('ALLOWED_EMAIL_DOMAINS')
+
+        return jsonify({
+            'user': session.get('full_name') or session.get('student_id') or 'anonymous',
+            'roles': ', '.join(session.get('roles') or []) or ('admin' if session.get('is_admin') else ('officer' if session.get('is_officer') else 'student')),
+            'route': request.path,
+            'environment': 'local' if 'localhost' in (database_host or '') or not os.environ.get('FLASK_ENV') else 'production',
+            'source_of_truth': 'PostgreSQL',
+            'analytics': 'manual via /api/analytics/data',
+            'reports': 'manual export via /api/reports/attendance/excel',
+            'queue': 'IndexedDB',
+            'batch_sync': '/api/scan-qr/batch',
+            'fallback_sync': '/api/scan-qr',
+            'scan_timer': '60000 ms',
+            'online': 'online' if request.headers.get('X-Requested-With') != 'offline' else 'offline',
+            'database_host': database_host,
+            'supabase_configured': bool(supabase_url),
+            'allowed_email_domains': allowed_domains or 'none',
+            'has_local_queue': True,
+        })
+    except Exception as exc:
+        return jsonify({'error': str(exc)}), 500
 
 @app.route('/api/scan-qr/batch', methods=['POST'])
 @login_required

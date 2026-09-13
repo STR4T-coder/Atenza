@@ -69,7 +69,7 @@
       <div class="nav-container">
         {% if not is_class_rep_only %}
         <div class="nav-brand">
-          <a href="{{ url_for('index') }}" aria-label="DIGITS home">
+          <a href="#" aria-label="Open DIGITS debug modal" onclick="event.preventDefault(); openDebugModal();">
             <span class="brand-logo" aria-hidden="true">🎓</span>
             <span class="brand-text">DIGITS</span>
           </a>
@@ -183,6 +183,40 @@
     >
       📴 Offline — scans will be queued locally
     </div>
+
+    <div id="debugModal" class="debug-modal" aria-hidden="true">
+      <div class="debug-modal-backdrop" onclick="closeDebugModal()"></div>
+      <div class="debug-modal-card" role="dialog" aria-modal="true" aria-labelledby="debugModalTitle">
+        <div class="debug-modal-head">
+          <div>
+            <div class="debug-kicker">DIGITS Debug</div>
+            <h2 id="debugModalTitle">Environment & Flow Monitor</h2>
+          </div>
+          <button type="button" class="debug-modal-close" aria-label="Close debug modal" onclick="closeDebugModal()">×</button>
+        </div>
+        <div class="debug-modal-body">
+          <div class="debug-grid">
+            <section class="debug-panel">
+              <div class="debug-panel-title">Session</div>
+              <div id="debugSession" class="debug-list"></div>
+            </section>
+            <section class="debug-panel">
+              <div class="debug-panel-title">Application</div>
+              <div id="debugApp" class="debug-list"></div>
+            </section>
+            <section class="debug-panel">
+              <div class="debug-panel-title">Scan Sync</div>
+              <div id="debugSync" class="debug-list"></div>
+            </section>
+          </div>
+          <div class="debug-modal-actions">
+            <button type="button" class="btn btn-sm btn-secondary" onclick="closeDebugModal()">Close</button>
+            <button type="button" class="btn btn-sm btn-primary" onclick="refreshDebugModal()">Refresh</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <script src="{{ url_for('static', filename='js/script.js') }}"></script>
     <script src="{{ url_for('static', filename='js/offline-db.js') }}"></script>
     <script src="{{ url_for('static', filename='js/fragment-nav.js') }}"></script>

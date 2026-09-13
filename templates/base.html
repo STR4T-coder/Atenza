@@ -31,15 +31,15 @@
     />
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/style.css', v='login-fox-v2-20260914') }}"
+      href="{{ url_for('static', filename='css/style.css', v='ui-v2-20260914') }}"
     />
     {% block extra_css %}{% endblock %}
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/pixel-theme.css', v='login-fox-v2-20260914') }}"
+      href="{{ url_for('static', filename='css/pixel-theme.css', v='ui-v2-20260914') }}"
     />
   </head>
-  <body data-button-click-sound="{{ url_for('static', filename='sound/UI sfx/BUTTON  CLICK.mp3') }}">
+  <body class="{% if session.user_id %}app-authenticated{% endif %}" data-button-click-sound="{{ url_for('static', filename='sound/UI sfx/BUTTON  CLICK.mp3') }}">
     <audio
       id="backgroundMusic"
       src="{{ url_for('static', filename='sound/UI sfx/8BIT BGM.mp3') }}"
@@ -191,39 +191,6 @@
     {% endif %}
 
     <div class="app-shell">
-    {% if request.args.get('login_transition') == '1' %}
-    <div id="loginLoadingScreen" class="login-loading-screen" role="status" aria-live="polite">
-      <div class="cyborg-fox" aria-hidden="true">
-        <span class="fox-ear fox-ear-left"></span>
-        <span class="fox-ear fox-ear-right"></span>
-        <span class="fox-head"><i class="fox-visor"></i><i class="fox-snout"></i></span>
-        <span class="fox-body"></span>
-        <span class="fox-tail"></span>
-        <span class="fox-leg fox-leg-left"></span>
-        <span class="fox-leg fox-leg-right"></span>
-      </div>
-      <p class="login-loading-title">ACCESS GRANTED</p>
-      <p class="login-loading-status">CYBER FOX ONLINE <span class="loading-dots">...</span></p>
-    </div>
-    <script>
-      (function () {
-        var loadingScreen = document.getElementById('loginLoadingScreen');
-        if (!loadingScreen) return;
-        var destinationUrl = new URL(window.location.href);
-        destinationUrl.searchParams.delete('login_transition');
-        var destination = destinationUrl.pathname + destinationUrl.search + destinationUrl.hash;
-        var watchdog = window.setTimeout(function () {
-          window.location.replace(destination);
-        }, 5000);
-        function finishLoginTransition() {
-          window.clearTimeout(watchdog);
-          loadingScreen.classList.add('login-loading-finished');
-          window.history.replaceState({}, document.title, destination);
-        }
-        window.setTimeout(finishLoginTransition, 1350);
-      })();
-    </script>
-    {% endif %}
     <!-- Main Content -->
     <main id="main" class="main-content" aria-busy="false">
       {% block content %}{% endblock %}

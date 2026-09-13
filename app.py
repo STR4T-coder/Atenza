@@ -810,8 +810,8 @@ def login():
                 flash(f'Welcome back, {user["first_name"]}!', 'success')
                 # Officers/admins pick which dashboard after login; students go straight in.
                 if session.get('is_officer') or session.get('is_admin'):
-                    return redirect(url_for('dashboard_picker', login_transition=1))
-                return redirect(url_for('dashboard', login_transition=1))
+                    return redirect(url_for('dashboard_picker'))
+                return redirect(url_for('dashboard'))
             else:
                 flash('Invalid password. Default password is your last name (lowercase).', 'danger')
         else:

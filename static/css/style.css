@@ -412,8 +412,8 @@ body:not(.app-authenticated) .app-shell { margin-left: 0; }
 
 .toast-region {
   position: fixed;
-  top: 84px;
   right: 20px;
+  bottom: 20px;
   z-index: 1200;
   width: min(360px, calc(100vw - 40px));
   display: grid;
@@ -433,6 +433,7 @@ body:not(.app-authenticated) .app-shell { margin-left: 0; }
 .toast-success { color: #155724; background: #d4edda; }
 .toast-error { color: #721c24; background: #f8d7da; }
 .toast-info { color: #0c5460; background: #d1ecf1; }
+.toast-warning { color: #7a5a00; background: #fff3cd; }
 
 .page-loading-screen {
   position: fixed;
@@ -1555,7 +1556,7 @@ body.page-is-loading > #pageLoadingScreen { visibility: visible; }
   .navbar { padding: 0 12px; }
   .nav-container { gap: 8px; }
   .nav-tool { padding: 6px 8px; }
-  .toast-region { top: 76px; right: 12px; width: calc(100vw - 24px); }
+  .toast-region { right: 12px; bottom: 12px; width: calc(100vw - 24px); }
   .stats-grid, .admin-stats { grid-template-columns: 1fr; }
   .action-grid, .quick-link-grid { grid-template-columns: 1fr; }
   .stat-value, .admin-stat-number { font-size: 16px; }

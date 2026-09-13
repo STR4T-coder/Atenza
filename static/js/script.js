@@ -143,7 +143,7 @@ function bindPasswordValidation() {
       form.addEventListener('submit', function (e) {
         if (passwordField.value !== confirmField.value) {
           e.preventDefault();
-          alert('Passwords do not match!');
+          showToast('Passwords do not match.', 'error');
           confirmField.focus();
         }
       });
@@ -168,9 +168,9 @@ function showToast(message, type) {
   const region = document.getElementById('toastRegion');
   if (!region || !message) return;
   const toast = document.createElement('div');
-  const tone = type === 'error' ? 'error' : type === 'success' ? 'success' : 'info';
+  const tone = type === 'error' ? 'error' : type === 'success' ? 'success' : type === 'warning' ? 'warning' : 'info';
   toast.className = 'toast toast-' + tone;
-  toast.setAttribute('role', 'status');
+  toast.setAttribute('role', tone === 'error' ? 'alert' : 'status');
   toast.textContent = message;
   region.appendChild(toast);
   window.setTimeout(function () {
@@ -178,6 +178,22 @@ function showToast(message, type) {
   }, 4200);
 }
 window.showToast = showToast;
+
+function announceFlashMessages() {
+  document.querySelectorAll('.flash-message').forEach(function (message) {
+    if (message.dataset.toastAnnounced) return;
+    message.dataset.toastAnnounced = '1';
+    const category = Array.from(message.classList).find(function (name) {
+      return name.indexOf('flash-') === 0;
+    });
+    const type = category === 'flash-success' ? 'success' :
+      category === 'flash-danger' ? 'error' :
+      category === 'flash-warning' ? 'warning' : 'info';
+    const text = message.querySelector('span[style*="flex: 1"]');
+    showToast(text ? text.textContent.trim() : message.textContent.trim(), type);
+  });
+}
+runWhenAllReady(announceFlashMessages);
 
 document.addEventListener('submit', function (event) {
   const soundUrl = document.body.dataset.buttonClickSound;

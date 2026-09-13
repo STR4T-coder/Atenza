@@ -38,9 +38,19 @@ venv\Scripts\python.exe check_db.py       # verify ADMIN001 exists / inspect use
 ## QR & Attendance Flow
 - QR data is JSON: `{studentId, name, section, eventId, eventName, timestamp}` (photo omitted — base64 photos exceed QR capacity). Generated server-side (`POST /api/generate-qr`) with `qrcode` maroon `#800020` on gold `#FFD700`.
 - Scan (`POST /api/scan-qr`) requires officer/admin, parses QR JSON, verifies `eventId` matches, dedupes by `student_id + event_id + session_type + scan_time::timestamp::date`, checks cutoff times for `am_in`/`am_out`/`pm_in`/`pm_out` against event fields, sets status `Present`/`Late`, then upserts `attendance_summary`.
+- Offline scan queueing is client-side in `IndexedDB` via `static/js/offline-db.js`, and the browser scan page stores scans locally before sync. The sync flow posts queued records to `POST /api/scan-qr/batch`, and the queue can fall back to `POST /api/scan-qr` per queued item.
+- The browser scan page currently triggers a queue sync poll every 60 seconds (`setInterval(..., 60000)`) on the scan UI page and also syncs on page visibility and on browser online events. If the desired org interval differs, the team should update the code and the docs together.
 - `record_id` is `ATT-<YYYYMMDDHHMMSS>-<studentId>-<random2>` so same-second scans for the same student don't collide with the UNIQUE constraint.
 - `attendance_summary` upserted via `ON CONFLICT(student_id, event_id) DO UPDATE`; `update_attendance_summary()` aggregates 4 session types into `am_status`/`pm_status`/`overall_status`.
 - Events have `has_am_session`/`has_pm_session` + 4 cutoff windows each.
+
+## Verified Data Flow
+- Page load: `GET /dashboard` and `GET /api/events` render or return event data for the current user/session. Events are listed newest-first by `created_at` with a 50-row ceiling in the Flask routes.
+- Scan: QR scan data is parsed in browser (`templates/scan_qr.html`) and then stored in the IndexedDB queue (`static/js/offline-db.js`) before the server receives a batch sync request to `POST /api/scan-qr/batch`.
+- Batch sync: `DigitsOffline.syncQueued(true)` attempts the batch route first, then falls back to sequential individual `POST /api/scan-qr` calls if needed.
+- Analytics: loaded only when the user clicks the analytics refresh/load button, and the browser fetches `GET /api/analytics/data` manually.
+- Reports: loaded only when the user explicitly requests an Excel export (`GET /api/reports/attendance/excel`) or server-side report route as an attachment/download.
+- Source of truth: after sync success, the PostgreSQL database remains the authoritative attendance store. The browser queue is a local recovery and retry layer, not a canonical database.
 
 ## Database
 - 8 tables: `users`, `officer_roles` (UNIQUE user_id+role), `events` (event_id `EVT-YYYYMMDD-XXXXXX`), `attendance` (record_id UNIQUE `ATT-...`), `attendance_summary` (UNIQUE student_id+event_id), `announcements`, `notifications`, `audit_logs`.

@@ -15,6 +15,12 @@
     />
     <meta name="apple-mobile-web-app-title" content="DIGITS" />
     <title>{% block title %}DIGITS Attendance System{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap"
+      rel="stylesheet"
+    />
     <link
       rel="manifest"
       href="{{ url_for('static', filename='manifest.json') }}"
@@ -25,11 +31,23 @@
     />
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/style.css') }}"
+      href="{{ url_for('static', filename='css/style.css', v='login-fox-20260914') }}"
     />
     {% block extra_css %}{% endblock %}
+    <link
+      rel="stylesheet"
+      href="{{ url_for('static', filename='css/pixel-theme.css', v='login-fox-20260914') }}"
+    />
   </head>
-  <body>
+  <body data-button-click-sound="{{ url_for('static', filename='sound/UI sfx/BUTTON  CLICK.mp3') }}">
+    <audio
+      id="backgroundMusic"
+      src="{{ url_for('static', filename='sound/UI sfx/8BIT BGM.mp3') }}"
+      autoplay
+      loop
+      preload="auto"
+      aria-hidden="true"
+    ></audio>
     <a href="#main" class="sr-only">Skip to content</a>
 
     <!-- Flash Messages -->
@@ -64,19 +82,51 @@
     </div>
     {% endif %} {% endwith %}
 
-    <!-- Navigation -->
+    <!-- Shared navigation: sidebar on desktop, drawer on mobile -->
     <nav class="navbar" aria-label="Primary">
       <div class="nav-container">
-        {% if not is_class_rep_only %}
-        <div class="nav-brand">
-          <a href="#" id="brandLogoLink" aria-label="DIGITS debug metadata">
-            <span class="brand-logo" aria-hidden="true">🎓</span>
-            <span class="brand-text">DIGITS</span>
-          </a>
+        {% if session.user_id %}
+        <button id="navToggle" class="nav-tool nav-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primaryMenu">
+          <span aria-hidden="true">☰</span>
+          <span class="nav-tool-label">Menu</span>
+        </button>
+        {% endif %}
+        <div class="nav-context">{% block nav_context %}DIGITS ATTENDANCE{% endblock %}</div>
+        {% if not session.user_id %}
+        <div class="nav-guest-actions">
+          <a href="{{ url_for('login') }}" class="nav-link">Login</a>
+          <a href="{{ url_for('register_email') }}" class="nav-link nav-register">Register</a>
         </div>
         {% endif %}
-        <div class="nav-menu">
-          {% if session.user_id and not is_class_rep_only %}
+      </div>
+    </nav>
+    {% if session.user_id %}
+    <aside id="primaryMenu" class="sidebar" aria-label="Application navigation">
+      <div class="sidebar-brand">
+        <a href="{{ url_for('index') }}" aria-label="DIGITS home" id="brandLogoLink">
+          <span class="brand-logo" aria-hidden="true">
+            <img src="{{ url_for('static', filename='img/digits-nav-logo.svg') }}" alt="" />
+          </span>
+          <span class="brand-text">DIGITS</span>
+        </a>
+        <button id="sidebarClose" class="sidebar-close" type="button" aria-label="Close navigation">×</button>
+      </div>
+      <div class="sidebar-profile">
+        <span class="sidebar-profile-label">CURRENT USER</span>
+        {% if session.user_id %}
+        <strong>{{ session.full_name }}</strong>
+        <span>{{ 'ADMIN' if session.is_admin else ('OFFICER' if session.is_officer else 'STUDENT') }}</span>
+        {% else %}
+        <strong>GUEST PLAYER</strong>
+        <span>WELCOME</span>
+        {% endif %}
+      </div>
+      <div class="nav-menu">
+          {% if session.user_id and is_class_rep_only %}
+          <a href="{{ url_for('scan_qr_page') }}" class="nav-link">📷 Scan</a>
+          <a href="{{ url_for('dashboard') }}" class="nav-link">Dashboard</a>
+          <a href="{{ url_for('logout') }}" class="nav-link nav-logout">Logout</a>
+          {% elif session.user_id %}
           <a href="{{ url_for('generate_qr_page') }}" class="nav-link"
             >🎫 QR Code</a
           >
@@ -133,26 +183,33 @@
           <a href="{{ url_for('logout') }}" class="nav-link nav-logout"
             >Logout</a
           >
-          {% elif session.user_id and is_class_rep_only %}
-          <a href="{{ url_for('scan_qr_page') }}" class="nav-link"
-            >📷 Scan</a
-          >
-          <a href="{{ url_for('dashboard') }}" class="nav-link"
-            >Dashboard</a
-          >
-          <a href="{{ url_for('logout') }}" class="nav-link nav-logout"
-            >Logout</a
-          >
           {% else %}
           <a href="{{ url_for('login') }}" class="nav-link">Login</a>
           <a href="{{ url_for('register_email') }}" class="nav-link nav-register"
             >Register</a
           >
           {% endif %}
-        </div>
       </div>
-    </nav>
+    </aside>
+    <div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
+    {% endif %}
 
+    <div class="app-shell">
+    {% if request.args.get('login_transition') == '1' %}
+    <div id="loginLoadingScreen" class="login-loading-screen" role="status" aria-live="polite">
+      <div class="cyborg-fox" aria-hidden="true">
+        <span class="fox-ear fox-ear-left"></span>
+        <span class="fox-ear fox-ear-right"></span>
+        <span class="fox-head"><i class="fox-visor"></i><i class="fox-snout"></i></span>
+        <span class="fox-body"></span>
+        <span class="fox-tail"></span>
+        <span class="fox-leg fox-leg-left"></span>
+        <span class="fox-leg fox-leg-right"></span>
+      </div>
+      <p class="login-loading-title">ACCESS GRANTED</p>
+      <p class="login-loading-status">CYBER FOX ONLINE <span class="loading-dots">...</span></p>
+    </div>
+    {% endif %}
     <!-- Main Content -->
     <main id="main" class="main-content" aria-busy="false">
       {% block content %}{% endblock %}
@@ -167,6 +224,11 @@
         </p>
       </div>
     </footer>
+    </div>
+
+    <button id="audioToggle" class="audio-dock" type="button" aria-label="Mute background music" aria-pressed="false" title="Toggle background music">
+      <span class="pixel-note" aria-hidden="true">♪</span>
+    </button>
 
     <div
       id="offlineBanner"
@@ -189,6 +251,7 @@
     >
       📴 Offline — scans will be queued locally
     </div>
+    <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="true"></div>
     <div class="debug-modal-backdrop" id="debugModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="debugModalTitle" style="display: none;">
       <div class="debug-modal">
         <div class="debug-modal-header">
@@ -216,7 +279,7 @@
       </div>
     </div>
 
-    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/script.js', v='audio-dock-20260914') }}"></script>
     <script src="{{ url_for('static', filename='js/offline-db.js') }}"></script>
     <script src="{{ url_for('static', filename='js/fragment-nav.js') }}"></script>
     <script>
@@ -294,6 +357,22 @@
           navigator.serviceWorker.register('/sw.js').catch(()=> navigator.serviceWorker.register('/static/sw.js').catch(()=>{}));
         });
       }
+      // Offline banner + push permission helper
+      (function(){
+        const banner = document.getElementById('offlineBanner');
+        function update(){
+          const offline = !navigator.onLine;
+          banner.style.display = offline ? 'block' : 'none';
+          document.documentElement.setAttribute('data-offline', offline ? '1' : '0');
+        }
+        window.addEventListener('online', update);
+        window.addEventListener('offline', update);
+        update();
+        // Ask for notification permission gently
+        if(window.Notification && Notification.permission==='default'){
+          setTimeout(()=>{ try{ Notification.requestPermission(); }catch(e){} }, 2800);
+        }
+      })();
       // Debug modal integration from shared layout.
       (function(){
         const modal = document.getElementById('debugModalBackdrop');
@@ -347,22 +426,6 @@
         if (modal) modal.addEventListener('click', function(event){
           if (event.target === modal) closeDebugModal();
         });
-      })();
-      // Offline banner + push permission helper
-      (function(){
-        const banner = document.getElementById('offlineBanner');
-        function update(){
-          const offline = !navigator.onLine;
-          banner.style.display = offline ? 'block' : 'none';
-          document.documentElement.setAttribute('data-offline', offline ? '1' : '0');
-        }
-        window.addEventListener('online', update);
-        window.addEventListener('offline', update);
-        update();
-        // Ask for notification permission gently
-        if(window.Notification && Notification.permission==='default'){
-          setTimeout(()=>{ try{ Notification.requestPermission(); }catch(e){} }, 2800);
-        }
       })();
     </script>
     <div id="page-scripts">{% block extra_js %}{% endblock %}</div>

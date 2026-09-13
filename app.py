@@ -1389,8 +1389,8 @@ def login():
                 return redirect(url_for('scan_qr_page', autostart=1))
             # Officers/admins pick which dashboard after login; students go straight in.
             if session.get('is_officer') or session.get('is_admin'):
-                return redirect(url_for('dashboard_picker'))
-            return redirect(url_for('dashboard'))
+                return redirect(url_for('dashboard_picker', login_transition=1))
+            return redirect(url_for('dashboard', login_transition=1))
         else:
             flash('Student ID not found. Please register first.', 'danger')
     

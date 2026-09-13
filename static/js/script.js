@@ -27,6 +27,65 @@ function runWhenAllReady(fn) {
 }
 window.runWhenAllReady = runWhenAllReady;
 
+// Play the shared click effect for buttons, including dynamically rendered ones.
+document.addEventListener('click', function (event) {
+  const button = event.target.closest('button');
+  if (!button || button.disabled) return;
+
+  const soundUrl = document.body.dataset.buttonClickSound;
+  if (!soundUrl) return;
+
+  const clickSound = new Audio(soundUrl);
+  clickSound.volume = 0.7;
+  clickSound.play().catch(function () {
+    // Browsers may reject playback when audio has not been unlocked yet.
+  });
+});
+
+// Start the looping background music and retry after the first user gesture
+// when the browser blocks autoplay until interaction.
+(function setupBackgroundMusic() {
+  const music = document.getElementById('backgroundMusic');
+  if (!music) return;
+
+  music.volume = 0.6;
+  music.loop = true;
+
+  try {
+    const savedTime = Number(localStorage.getItem('digits-background-music-time'));
+    if (Number.isFinite(savedTime) && savedTime > 0) {
+      music.addEventListener('loadedmetadata', function restorePosition() {
+        music.currentTime = Math.min(savedTime, music.duration || savedTime);
+        music.removeEventListener('loadedmetadata', restorePosition);
+      });
+    }
+  } catch (error) {
+    // Storage may be unavailable in private browsing modes.
+  }
+
+  function startMusic() {
+    music.play().then(function () {
+      document.removeEventListener('pointerdown', startMusic);
+      document.removeEventListener('keydown', startMusic);
+    }).catch(function () {
+      // Autoplay will be retried after the next user gesture.
+    });
+  }
+
+  function savePosition() {
+    try {
+      localStorage.setItem('digits-background-music-time', String(music.currentTime));
+    } catch (error) {
+      // Storage may be unavailable in private browsing modes.
+    }
+  }
+
+  document.addEventListener('pointerdown', startMusic);
+  document.addEventListener('keydown', startMusic);
+  window.addEventListener('pagehide', savePosition);
+  startMusic();
+})();
+
 // ============================================================
 // Flash auto-hide (re-bound on every fragment navigation)
 // ============================================================
@@ -79,3 +138,81 @@ document.addEventListener('keydown', function (e) {
     });
   }
 });
+
+function showToast(message, type) {
+  const region = document.getElementById('toastRegion');
+  if (!region || !message) return;
+  const toast = document.createElement('div');
+  const tone = type === 'error' ? 'error' : type === 'success' ? 'success' : 'info';
+  toast.className = 'toast toast-' + tone;
+  toast.setAttribute('role', 'status');
+  toast.textContent = message;
+  region.appendChild(toast);
+  window.setTimeout(function () {
+    toast.remove();
+  }, 4200);
+}
+window.showToast = showToast;
+
+document.addEventListener('submit', function (event) {
+  const soundUrl = document.body.dataset.buttonClickSound;
+  if (!soundUrl) return;
+  const submitSound = new Audio(soundUrl);
+  submitSound.volume = 0.7;
+  submitSound.play().catch(function () {});
+});
+
+(function setupNavigationControls() {
+  const menu = document.getElementById('primaryMenu');
+  const menuToggle = document.getElementById('navToggle');
+  const sidebarClose = document.getElementById('sidebarClose');
+  const backdrop = document.getElementById('sidebarBackdrop');
+  const audioToggle = document.getElementById('audioToggle');
+  const music = document.getElementById('backgroundMusic');
+
+  function setMenuOpen(open) {
+    if (!menu || !menuToggle) return;
+    menu.classList.toggle('is-open', open);
+    if (backdrop) backdrop.hidden = !open;
+    menuToggle.setAttribute('aria-expanded', String(open));
+    menuToggle.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
+    document.body.classList.toggle('sidebar-open', open);
+  }
+
+  if (menu && menuToggle) {
+    menuToggle.addEventListener('click', function () {
+      setMenuOpen(!menu.classList.contains('is-open'));
+    });
+    if (sidebarClose) sidebarClose.addEventListener('click', function () { setMenuOpen(false); });
+    if (backdrop) backdrop.addEventListener('click', function () { setMenuOpen(false); });
+    menu.addEventListener('click', function (event) {
+      if (event.target.closest('a')) {
+        setMenuOpen(false);
+      }
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') setMenuOpen(false);
+    });
+    window.addEventListener('resize', function () {
+      if (window.innerWidth > 768) setMenuOpen(false);
+    });
+  }
+
+  if (audioToggle && music) {
+    audioToggle.addEventListener('click', function () {
+      music.muted = !music.muted;
+      audioToggle.setAttribute('aria-pressed', String(music.muted));
+      audioToggle.setAttribute('aria-label', music.muted ? 'Unmute background music' : 'Mute background music');
+      audioToggle.querySelector('.pixel-note').textContent = music.muted ? '×' : '♪';
+      try { localStorage.setItem('digits-background-music-muted', String(music.muted)); } catch (error) {}
+      showToast(music.muted ? 'Background music muted' : 'Background music on', 'info');
+    });
+    try {
+      const muted = localStorage.getItem('digits-background-music-muted') === 'true';
+      music.muted = muted;
+      audioToggle.setAttribute('aria-pressed', String(muted));
+      audioToggle.setAttribute('aria-label', muted ? 'Unmute background music' : 'Mute background music');
+      audioToggle.querySelector('.pixel-note').textContent = muted ? '×' : '♪';
+    } catch (error) {}
+  }
+})();

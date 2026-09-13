@@ -1,16 +1,39 @@
-{% extends "base.html" %} {% block title %}Login - DIGITS Attendance{% endblock
-%} {% block content %}
-<div class="auth-container">
-  <div class="auth-card">
-    <div class="auth-header">
-      <h1>🔐 Login</h1>
-      <p>Welcome back to DIGITS Attendance</p>
+{% extends "base.html" %}
+{% block title %}Login - DIGITS Attendance{% endblock %}
+{% block extra_css %}
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap"
+    rel="stylesheet"
+  />
+{% endblock %}
+{% block content %}
+<section class="auth-container auth-container-pixel" aria-labelledby="login-title">
+  <div class="auth-pixel-strip" aria-hidden="true"></div>
+  <span class="auth-pixel-star auth-pixel-star-1" aria-hidden="true"></span>
+  <span class="auth-pixel-star auth-pixel-star-2" aria-hidden="true"></span>
+  <span class="auth-pixel-star auth-pixel-star-3" aria-hidden="true"></span>
+  <span class="auth-pixel-star auth-pixel-star-4" aria-hidden="true"></span>
+  <span class="auth-pixel-star auth-pixel-star-5" aria-hidden="true"></span>
+
+  <div class="auth-card auth-card-pixel">
+    <div class="auth-header auth-pixel-header">
+      <div class="auth-pixel-lock" aria-hidden="true">🔒</div>
+      <h1 id="login-title" class="auth-pixel-font auth-pixel-title">Login</h1>
+      <p>
+        Welcome back to
+        <span class="auth-pixel-accent">DIGITS Attendance</span>
+      </p>
     </div>
 
-    <form method="POST" class="auth-form" id="loginForm">
-      <div class="form-group">
-        <label for="student_id">Student ID</label>
+    <form method="POST" class="auth-form auth-pixel-form" id="loginForm">
+      <div class="form-group auth-pixel-field">
+        <label class="auth-pixel-font auth-pixel-label" for="student_id">
+          Student ID
+        </label>
         <input
+          class="auth-pixel-input"
           type="text"
           id="student_id"
           name="student_id"
@@ -20,50 +43,75 @@
         />
       </div>
 
-      <div class="form-group">
-        <label for="password">Password</label>
-        <div style="position:relative;">
+      <div class="form-group auth-pixel-field">
+        <label class="auth-pixel-font auth-pixel-label" for="password">
+          Password
+        </label>
+        <div class="auth-pixel-password">
           <input
+            class="auth-pixel-input"
             type="password"
             id="password"
             name="password"
             placeholder="Enter your password"
             required
             autocomplete="current-password"
-            style="padding-right: 42px;"
           />
-          <button type="button" onclick="togglePwd('password', this)" aria-label="Show password" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; color:var(--muted); font-size:14px; padding:4px 6px;">👁️</button>
+          <button
+            type="button"
+            class="auth-pixel-toggle"
+            aria-label="Show password"
+            data-password-toggle="password"
+          >
+            👁
+          </button>
         </div>
-        <small>Default password is your last name (lowercase)</small>
+        <small class="auth-pixel-hint">
+          &raquo; Default password is your last name (lowercase)
+        </small>
       </div>
 
-      <div class="form-actions">
-        <button type="submit" class="btn btn-primary btn-block">Login</button>
-        <a href="{{ url_for('register_email') }}" class="btn btn-link"
-          >Don't have an account? Register</a
-        >
+      <div class="form-actions auth-pixel-actions">
+        <button type="submit" class="btn auth-pixel-submit">
+          <span class="auth-pixel-font">Login</span>
+        </button>
+        <a href="{{ url_for('register_email') }}" class="auth-pixel-register">
+          Don't have an account?
+          <span>Register</span>
+        </a>
       </div>
     </form>
 
-    <!-- Reset Password — intentionally outside the login <form> as requested -->
-    <div class="auth-aux" style="margin-top:16px; padding-top:16px; border-top:1px solid var(--border); display:flex; flex-direction:column; gap:10px;">
-      <a href="{{ url_for('reset_password') }}" class="btn btn-ghost btn-block" style="border-style:dashed;">
-        🔑 Forgot password? Reset it
+    <div class="auth-pixel-divider" aria-hidden="true"></div>
+
+    <div class="auth-aux auth-pixel-aux">
+      <a href="{{ url_for('reset_password') }}" class="auth-pixel-reset">
+        <span class="auth-pixel-font">🔑 Forgot password? Reset it</span>
       </a>
-      <p class="small muted" style="text-align:center; margin:0;">Reset works offline — verifies via Student ID + email/last name on file.</p>
+      <p class="small muted auth-pixel-note">
+        Reset works offline -- verifies via Student ID + email/last name on file.
+      </p>
     </div>
 
-    <p class="small muted" style="text-align:center; margin-top:12px;">Need help? Contact your DIGITS officer.</p>
+    <p class="small muted auth-pixel-note auth-pixel-help">
+      Need help? Contact your DIGITS officer.
+    </p>
   </div>
-</div>
+</section>
 {% endblock %}
 {% block extra_js %}
   <script>
-    function togglePwd(id, btn){
-      const el=document.getElementById(id);
-      const isPwd=el.type==="password";
-      el.type=isPwd?"text":"password";
-      btn.textContent=isPwd?"🙈":"👁️";
-    }
+    (function(){
+      const toggle = document.querySelector('[data-password-toggle]');
+      if(!toggle) return;
+      toggle.addEventListener('click', function(){
+        const input = document.getElementById(toggle.dataset.passwordToggle);
+        if(!input) return;
+        const isPassword = input.type === 'password';
+        input.type = isPassword ? 'text' : 'password';
+        toggle.textContent = isPassword ? '🙈' : '👁';
+        toggle.setAttribute('aria-label', isPassword ? 'Hide password' : 'Show password');
+      });
+    })();
   </script>
 {% endblock %}

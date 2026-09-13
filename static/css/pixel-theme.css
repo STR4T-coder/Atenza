@@ -68,6 +68,27 @@ body {
   background-size: 22px 22px;
 }
 
+/* Low-contrast pixel sprites sit behind the page grid without affecting UI readability. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: .1;
+  background-image:
+    url("../img/pixel-sprite.svg"),
+    url("../img/pixel-sprite.svg"),
+    url("../img/pixel-sprite.svg"),
+    url("../img/pixel-sprite.svg"),
+    url("../img/pixel-sprite.svg");
+  background-repeat: no-repeat;
+  background-position: 8% 18%, 82% 28%, 24% 72%, 92% 84%, 54% 52%;
+  background-size: 108px 36px, 156px 52px, 72px 24px, 124px 41px, 92px 31px;
+}
+
+body > * { position: relative; z-index: 1; }
+
 img, .brand-logo img, .qr-image-container img, .student-avatar img,
 .profile-photo img, #photoPreviewImg, .qr-image-container canvas {
   image-rendering: pixelated;

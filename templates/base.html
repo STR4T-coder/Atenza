@@ -15,6 +15,12 @@
     />
     <meta name="apple-mobile-web-app-title" content="DIGITS" />
     <title>{% block title %}DIGITS Attendance System{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap"
+      rel="stylesheet"
+    />
     <link
       rel="manifest"
       href="{{ url_for('static', filename='manifest.json') }}"
@@ -28,6 +34,10 @@
       href="../static/css/style.css"
     />
     {% block extra_css %}{% endblock %}
+    <link
+      rel="stylesheet"
+      href="../static/css/pixel-theme.css"
+    />
   </head>
   <body>
     <a href="#main" class="sr-only">Skip to content</a>
@@ -69,7 +79,9 @@
       <div class="nav-container">
         <div class="nav-brand">
           <a href="{{ url_for('index') }}" aria-label="DIGITS home">
-            <span class="brand-logo" aria-hidden="true">🎓</span>
+            <span class="brand-logo" aria-hidden="true">
+              <img src="../static/img/digits_logo.png" alt="" />
+            </span>
             <span class="brand-text">DIGITS</span>
           </a>
         </div>

@@ -421,8 +421,10 @@ body:not(.app-authenticated) .app-shell { margin-left: 0; }
   pointer-events: none;
 }
 .toast {
+  position: relative;
   padding: 12px 14px;
   border: 3px solid currentColor;
+  border-left-width: 10px;
   box-shadow: 4px 4px 0 var(--ink);
   background: var(--surface);
   font-family: var(--font-pixel);
@@ -430,10 +432,27 @@ body:not(.app-authenticated) .app-shell { margin-left: 0; }
   pointer-events: auto;
   animation: slideDown .16s steps(3, end);
 }
-.toast-success { color: #155724; background: #d4edda; }
-.toast-error { color: #721c24; background: #f8d7da; }
-.toast-info { color: #0c5460; background: #d1ecf1; }
-.toast-warning { color: #7a5a00; background: #fff3cd; }
+.toast::before {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-right: 8px;
+  border: 2px solid currentColor;
+  background: rgba(255,255,255,.55);
+  font-family: var(--font-display);
+  font-size: 10px;
+  vertical-align: -2px;
+  box-shadow: 2px 2px 0 rgba(0,0,0,.15);
+}
+.toast-success { color: #0b5d2a; background: #c8f0d2; border-left-color: #18a957; }
+.toast-success::before { content: "+"; }
+.toast-error { color: #8b1724; background: #ffd6da; border-left-color: #d62f45; }
+.toast-error::before { content: "X"; }
+.toast-info { color: #075a73; background: #ccecf5; border-left-color: #168aad; }
+.toast-info::before { content: "i"; }
+.toast-warning { color: #7a4c00; background: #ffe8a8; border-left-color: #e09f00; }
+.toast-warning::before { content: "!"; }
 
 .page-loading-screen {
   position: fixed;

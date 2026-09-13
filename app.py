@@ -882,6 +882,18 @@ def register():
         conn.commit()
 
         sent = send_verification_email(email, verification_token)
+
+        # Grace mode: if no mail server is configured, sending always fails and the
+        # user would be stranded unverified with no way to login. Activate the
+        # account immediately instead — the email gate becomes effective the moment
+        # MAIL_SERVER is configured.
+        if not sent:
+            cursor.execute('''
+                UPDATE users SET is_verified = 1, email_verification_token = NULL
+                WHERE id = ?
+            ''', (user_id,))
+            conn.commit()
+
         conn.close()
 
         # Clear one-shot email/session so a fresh /register starts clean.
@@ -889,12 +901,12 @@ def register():
         session.pop('pending_password_hash', None)
 
         # Log registration
-        log_action(user_id, 'register', f"Student {student_id} registered; verification email sent={sent}")
+        log_action(user_id, 'register', f"Student {student_id} registered; email_verified={int(sent)}")
 
         if sent:
-            flash(f'Registration successful! Check your email to verify your account.', 'success')
+            flash('Registration successful! Check your email to verify your account.', 'success')
         else:
-            flash(f'Registration successful! Verification email delivery is not configured. A verification link will be available in the admin route.', 'warning')
+            flash('Registration successful! Your account is active — email verification is skipped until a mail server is configured.', 'warning')
         return redirect(url_for('login'))
     
     return render_template('register.html')
@@ -928,6 +940,60 @@ def verify_email(token):
     flash(f'Thank you, {user["first_name"]}! Your email is now verified.', 'success')
     return redirect(url_for('login'))
 
+@app.route('/verify-email/resend/<student_id>', methods=['GET'])
+def resend_verification(student_id):
+    """Resend the verification email for an unverified account. In grace mode
+    (no mail server configured) the account is activated immediately instead
+    of stranding the user."""
+    if not student_id:
+        flash('Missing student ID.', 'danger')
+        return redirect(url_for('login'))
+
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        SELECT id, email, first_name, is_verified
+        FROM users
+        WHERE student_id = ? AND is_active = 1
+    ''', (student_id,))
+    user = cursor.fetchone()
+    if not user:
+        conn.close()
+        flash('Account not found.', 'danger')
+        return redirect(url_for('login'))
+
+    if user['is_verified']:
+        conn.close()
+        flash('This account is already verified. You can login now.', 'success')
+        return redirect(url_for('login'))
+
+    # Issue a fresh one-time token so no stale link is reused.
+    token = secrets.token_urlsafe(32)
+    cursor.execute('''
+        UPDATE users SET email_verification_token = ?, email_verified_at = NULL
+        WHERE id = ?
+    ''', (token, user['id']))
+    conn.commit()
+
+    sent = send_verification_email(user['email'], token)
+    if not sent:
+        # Grace mode — no mail server, so verify directly instead of failing.
+        cursor.execute('''
+            UPDATE users SET is_verified = 1, email_verification_token = NULL
+            WHERE id = ?
+        ''', (user['id'],))
+        conn.commit()
+        conn.close()
+        log_action(user['id'], 'verify_manual',
+                   f"Account {student_id} auto-activated (mail delivery not configured)")
+        flash(f'{user["first_name"]}, your account is now active. Email verification is skipped because no mail server is configured.', 'success')
+        return redirect(url_for('login'))
+
+    conn.close()
+    log_action(user['id'], 'verification_resent', f"Verification email resent to {user['email']}")
+    flash('Verification email resent. Check your inbox.', 'success')
+    return redirect(url_for('login'))
+
 # ===== LOGIN =====
 @app.route('/login', methods=['GET', 'POST'])
 def login():
@@ -956,8 +1022,8 @@ def login():
         if user:
             if not user['is_verified']:
                 conn.close()
-                flash('Email is not verified yet. Check your email for a verification link.', 'warning')
-                return render_template('login.html')
+                flash('Email is not verified yet. Check your email for a verification link, or resend it below.', 'warning')
+                return render_template('login.html', unverified_student_id=user['student_id'])
 
             # Check password (supports legacy SHA-256 + current PBKDF2)
             matched, needs_upgrade = verify_password(password, user['password_hash'])
@@ -1653,7 +1719,18 @@ def admin_panel():
         LIMIT 20
     ''')
     recent_users = cursor.fetchall()
-    
+
+    # Pending email verification — includes the token so admins can copy a link
+    cursor.execute('''
+        SELECT u.id, u.student_id, u.first_name, u.last_name, u.email,
+               u.email_verification_token, u.created_at
+        FROM users u
+        WHERE u.is_active = 1 AND u.is_verified = 0
+        ORDER BY u.created_at ASC
+        LIMIT 25
+    ''')
+    unverified_users = cursor.fetchall()
+
     conn.close()
     
     return render_template('admin.html',
@@ -1662,7 +1739,32 @@ def admin_panel():
                          total_officers=total_officers,
                          upcoming_events=upcoming_events,
                          active_events=active_events,
-                         recent_users=recent_users)
+                         recent_users=recent_users,
+                         unverified_users=unverified_users)
+
+@app.route('/api/admin/verify-user', methods=['POST'])
+@login_required
+@admin_required
+def admin_verify_user():
+    """Manually verify an unverified account — admin escape hatch."""
+    data = request.get_json(silent=True) or {}
+    try:
+        user_id = int(data.get('user_id'))
+    except (TypeError, ValueError):
+        return jsonify({'success': False, 'error': 'Invalid user_id'}), 400
+
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        UPDATE users SET is_verified = 1, email_verification_token = NULL,
+            email_verified_at = CURRENT_TIMESTAMP::text
+        WHERE id = ? AND is_active = 1
+    ''', (user_id,))
+    conn.commit()
+    conn.close()
+
+    log_action(session['user_id'], 'verify_manual', f"Admin manually verified user id={user_id}")
+    return jsonify({'success': True, 'message': 'User verified successfully.'})
 
 @app.route('/api/events', methods=['GET'])
 @login_required

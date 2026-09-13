@@ -47,6 +47,11 @@
 
     <!-- Reset Password — intentionally outside the login <form> as requested -->
     <div class="auth-aux" style="margin-top:16px; padding-top:16px; border-top:1px solid var(--border); display:flex; flex-direction:column; gap:10px;">
+      {% if unverified_student_id %}
+      <a href="{{ url_for('resend_verification', student_id=unverified_student_id) }}" class="btn btn-ghost btn-block" style="border-style:dashed;">
+        ✉️ Resend verification email
+      </a>
+      {% endif %}
       <a href="{{ url_for('reset_password') }}" class="btn btn-ghost btn-block" style="border-style:dashed;">
         🔑 Forgot password? Reset it
       </a>

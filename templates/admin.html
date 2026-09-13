@@ -142,6 +142,66 @@ endblock %} {% block content %}
     </div>
   </section>
 
+  <!-- Pending Email Verification -->
+  {% if unverified_users %}
+  <section class="admin-section" aria-label="Pending email verification">
+    <div class="section-header">
+      <h2>📧 Pending Email Verification</h2>
+      <div style="display: flex; gap: 8px; align-items: center">
+        <span class="badge badge-warning">{{ unverified_users|length }} to verify</span>
+        <span class="small muted">Use Copy Link to share, or Verify Now to skip</span>
+      </div>
+    </div>
+    <div class="table-responsive">
+      <table class="admin-table" id="verifyTable">
+        <thead>
+          <tr>
+            <th>Student ID</th>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Registered</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for u in unverified_users %}
+          <tr>
+            <td>
+              <strong style="color: var(--maroon-900)">{{ u.student_id }}</strong>
+            </td>
+            <td>{{ u.last_name }}, {{ u.first_name }}</td>
+            <td class="small muted">{{ u.email }}</td>
+            <td class="small">{{ u.created_at[:10] if u.created_at else '' }}</td>
+            <td>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap">
+                {% if u.email_verification_token %}
+                <button
+                  type="button"
+                  class="btn btn-sm btn-ghost"
+                  data-link="{{ url_for('verify_email', token=u.email_verification_token, _external=True) }}"
+                  onclick="copyVerifyLink(this)"
+                  title="Copy verification link"
+                >
+                  🔗 Copy Link
+                </button>
+                {% endif %}
+                <button
+                  type="button"
+                  class="btn btn-sm btn-primary"
+                  onclick="verifyUser('{{ u.id }}','{{ u.student_id }}')"
+                >
+                  ✅ Verify Now
+                </button>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+
   <!-- Recent Users — arranged by year level -->
   <section class="admin-section" aria-label="Recent users">
     <div class="section-header">
@@ -592,6 +652,53 @@ endblock %} {% block content %}
     } catch (e) {
       alert("Error: " + e.message);
     }
+  }
+  function copyVerifyLink(btn) {
+    const url = btn ? btn.getAttribute("data-link") : "";
+    if (!url) {
+      alert("No verification link on file — use Verify Now.");
+      return;
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard
+        .writeText(url)
+        .then(() => alert("Verification link copied to clipboard."))
+        .catch(() => fallbackCopy(url));
+    } else {
+      fallbackCopy(url);
+    }
+  }
+  function fallbackCopy(text) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand("copy");
+      alert("Verification link copied to clipboard.");
+    } catch (e) {
+      alert("Copy failed — link: " + text);
+    }
+    document.body.removeChild(ta);
+  }
+  function verifyUser(userId, studentId) {
+    if (!confirm(`Manually verify ${studentId}? This skips email confirmation.`)) return;
+    fetch("/api/admin/verify-user", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ user_id: userId }),
+    })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.success) {
+          alert(data.message);
+          location.reload();
+        } else alert("Error: " + (data.error || "failed"));
+      })
+      .catch((e) => alert("Error: " + e.message));
   }
   function deleteUser(userId, studentId, displayName) {
     if (

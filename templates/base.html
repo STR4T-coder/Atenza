@@ -31,12 +31,12 @@
     />
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/style.css', v='sidebar-20260914') }}"
+      href="{{ url_for('static', filename='css/style.css', v='audio-dock-20260914') }}"
     />
     {% block extra_css %}{% endblock %}
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/pixel-theme.css', v='sidebar-20260914') }}"
+      href="{{ url_for('static', filename='css/pixel-theme.css', v='audio-dock-20260914') }}"
     />
   </head>
   <body data-button-click-sound="{{ url_for('static', filename='sound/UI sfx/BUTTON  CLICK.mp3') }}">
@@ -90,12 +90,6 @@
           <span class="nav-tool-label">Menu</span>
         </button>
         <div class="nav-context">{% block nav_context %}DIGITS ATTENDANCE{% endblock %}</div>
-        <div class="nav-tools">
-          <button id="audioToggle" class="nav-tool" type="button" aria-label="Mute background music" aria-pressed="false">
-            <span aria-hidden="true">♫</span>
-            <span class="nav-tool-label">Music</span>
-          </button>
-        </div>
       </div>
     </nav>
     <aside id="primaryMenu" class="sidebar" aria-label="Application navigation">
@@ -203,6 +197,10 @@
     </footer>
     </div>
 
+    <button id="audioToggle" class="audio-dock" type="button" aria-label="Mute background music" aria-pressed="false" title="Toggle background music">
+      <span class="pixel-note" aria-hidden="true">♪</span>
+    </button>
+
     <div
       id="offlineBanner"
       style="
@@ -225,7 +223,7 @@
       📴 Offline — scans will be queued locally
     </div>
     <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="true"></div>
-    <script src="{{ url_for('static', filename='js/script.js', v='sidebar-20260914') }}"></script>
+    <script src="{{ url_for('static', filename='js/script.js', v='audio-dock-20260914') }}"></script>
     <script src="{{ url_for('static', filename='js/offline-db.js') }}"></script>
     <script src="{{ url_for('static', filename='js/fragment-nav.js') }}"></script>
     <script>

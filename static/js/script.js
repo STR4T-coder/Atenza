@@ -203,7 +203,7 @@ document.addEventListener('submit', function (event) {
       music.muted = !music.muted;
       audioToggle.setAttribute('aria-pressed', String(music.muted));
       audioToggle.setAttribute('aria-label', music.muted ? 'Unmute background music' : 'Mute background music');
-      audioToggle.querySelector('span').textContent = music.muted ? '×' : '♫';
+      audioToggle.querySelector('.pixel-note').textContent = music.muted ? '×' : '♪';
       try { localStorage.setItem('digits-background-music-muted', String(music.muted)); } catch (error) {}
       showToast(music.muted ? 'Background music muted' : 'Background music on', 'info');
     });
@@ -212,7 +212,7 @@ document.addEventListener('submit', function (event) {
       music.muted = muted;
       audioToggle.setAttribute('aria-pressed', String(muted));
       audioToggle.setAttribute('aria-label', muted ? 'Unmute background music' : 'Mute background music');
-      audioToggle.querySelector('span').textContent = muted ? '×' : '♫';
+      audioToggle.querySelector('.pixel-note').textContent = muted ? '×' : '♪';
     } catch (error) {}
   }
 })();

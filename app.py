@@ -432,22 +432,25 @@ def init_db():
     conn.commit()
     
     # ===== CREATE DEFAULT ADMIN =====
-    cursor.execute("SELECT COUNT(*) FROM users WHERE student_id = 'ADMIN001'")
-    admin_exists = cursor.fetchone()[0]
-    
-    if not admin_exists:
-        try:
-            print("Creating default admin account...")
-        except Exception:
-            pass
-        password_hash = hash_password('admin123')
+    try:
+        print("Creating default admin account...")
+    except Exception:
+        pass
+    password_hash = hash_password('admin123')
+    try:
         cursor.execute('''
             INSERT INTO users (
-                student_id, last_name, first_name, section, year_level, gender, 
+                student_id, last_name, first_name, section, year_level, gender,
                 password_hash, is_admin, is_verified, is_active
             ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (student_id) DO NOTHING
         ''', ('ADMIN001', 'Admin', 'System', 'ADMIN', 'N/A', 'N/A', password_hash, 1, 1, 1))
         conn.commit()
+        print("Admin seed ensured: ADMIN001 / admin123")
+    except Exception:
+        # Be non-fatal on repeated imports if the database already contains ADMIN001.
+        conn.rollback()
+        print("Admin seed already available or skipped.")
         try:
             print("Admin created: ADMIN001 / admin123")
         except Exception:
@@ -2047,7 +2050,7 @@ def api_scan_qr():
 @app.route('/api/debug', methods=['GET'])
 @login_required
 def api_debug():
-    """Return a safe debug metadata contract for the UI modal."""
+    """Return a safe debug metadata + request flow/log contract for the UI modal."""
     try:
         database_url = os.environ.get('DATABASE_URL') or ''
         database_host = 'unknown'
@@ -2062,9 +2065,47 @@ def api_debug():
         supabase_url = os.environ.get('SUPABASE_URL') or os.environ.get('SUPABASE_PROJECT_URL')
         allowed_domains = os.environ.get('ALLOWED_EMAIL_DOMAINS')
 
+        roles = session.get('roles') or []
+        role_text = ', '.join(roles) if roles else ('admin' if session.get('is_admin') else ('officer' if session.get('is_officer') else 'student'))
+
+        flow = [
+            {'step': 'flask.request', 'path': request.path, 'method': request.method, 'status': 'logged_in'},
+            {'step': 'session.roles', 'roles': role_text, 'user': session.get('full_name') or session.get('student_id') or 'anonymous'},
+            {'step': 'database.source', 'host': database_host, 'type': 'PostgreSQL'},
+            {'step': 'queue', 'client': 'IndexedDB', 'batch_sync': '/api/scan-qr/batch', 'fallback_sync': '/api/scan-qr', 'timer': '60000 ms'},
+            {'step': 'exports', 'analytics': '/api/analytics/data', 'reports': '/api/reports/attendance/excel'},
+        ]
+
+        # Safe audit trail: recent user-visible audit rows only, no secrets.
+        logs = []
+        conn = get_db()
+        cursor = conn.cursor()
+        try:
+            cursor.execute('''
+                SELECT action, details, ip_address, created_at
+                FROM audit_logs
+                WHERE user_id = ?
+                ORDER BY id DESC
+                LIMIT 10
+            ''', (session.get('user_id'),))
+            for row in cursor.fetchall():
+                logs.append({
+                    'action': row['action'],
+                    'details': row['details'],
+                    'ip': row['ip_address'],
+                    'created_at': row['created_at'],
+                })
+        except Exception:
+            pass
+        finally:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
         return jsonify({
             'user': session.get('full_name') or session.get('student_id') or 'anonymous',
-            'roles': ', '.join(session.get('roles') or []) or ('admin' if session.get('is_admin') else ('officer' if session.get('is_officer') else 'student')),
+            'roles': role_text,
             'route': request.path,
             'environment': 'local' if 'localhost' in (database_host or '') or not os.environ.get('FLASK_ENV') else 'production',
             'source_of_truth': 'PostgreSQL',
@@ -2079,6 +2120,8 @@ def api_debug():
             'supabase_configured': bool(supabase_url),
             'allowed_email_domains': allowed_domains or 'none',
             'has_local_queue': True,
+            'flow': flow,
+            'logs': logs,
         })
     except Exception as exc:
         return jsonify({'error': str(exc)}), 500

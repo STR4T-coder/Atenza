@@ -5,7 +5,7 @@
   <section class="welcome-section">
     <div>
       <div class="kicker">History</div>
-      <h1>🗄️ Archive</h1>
+      <h1><span class="pixel-icon pixel-icon-archive" aria-hidden="true"></span> Archive</h1>
       <p class="welcome-sub">Completed & cancelled events — kept out of main dashboards, still exportable</p>
     </div>
     <div class="header-actions">
@@ -63,7 +63,7 @@
     </div>
     {% else %}
     <div class="empty-state">
-      <div class="empty-state-icon">🗄️</div>
+      <div class="empty-state-icon pixel-icon pixel-icon-archive"></div>
       <p><strong>No archived events</strong><br>When you mark an event <code>completed</code> or <code>cancelled</code> it moves here — still exportable via Excel/PDF/Sheets.</p>
       <a href="{{ url_for('officer_dashboard') }}" class="btn btn-sm btn-primary">Create / Manage Events</a>
     </div>

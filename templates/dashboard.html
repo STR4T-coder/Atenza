@@ -115,35 +115,35 @@
   <section aria-label="Attendance statistics">
     <div class="stats-grid">
       <div class="stat-card">
-        <div class="stat-icon">📊</div>
+        <div class="stat-icon pixel-icon pixel-icon-chart"></div>
         <div class="stat-info">
           <span class="stat-value">{{ stats.total or 0 }}</span>
           <span class="stat-label">Total Events</span>
         </div>
       </div>
       <div class="stat-card stat-present">
-        <div class="stat-icon">✅</div>
+        <div class="stat-icon pixel-icon pixel-icon-success"></div>
         <div class="stat-info">
           <span class="stat-value">{{ stats.present or 0 }}</span>
           <span class="stat-label">Present</span>
         </div>
       </div>
       <div class="stat-card stat-late">
-        <div class="stat-icon">⏰</div>
+        <div class="stat-icon pixel-icon pixel-icon-clock"></div>
         <div class="stat-info">
           <span class="stat-value">{{ stats.late or 0 }}</span>
           <span class="stat-label">Late</span>
         </div>
       </div>
       <div class="stat-card stat-incomplete">
-        <div class="stat-icon">⚠️</div>
+        <div class="stat-icon pixel-icon pixel-icon-warning"></div>
         <div class="stat-info">
           <span class="stat-value">{{ stats.incomplete or 0 }}</span>
           <span class="stat-label">Incomplete</span>
         </div>
       </div>
       <div class="stat-card stat-absent">
-        <div class="stat-icon">❌</div>
+        <div class="stat-icon pixel-icon pixel-icon-danger"></div>
         <div class="stat-info">
           <span class="stat-value">{{ stats.absent or 0 }}</span>
           <span class="stat-label">Absent</span>
@@ -155,52 +155,52 @@
   <!-- Quick Actions -->
   <section class="quick-actions" aria-label="Quick actions">
     <div class="section-header">
-      <h2 class="section-title">⚡ Quick Actions</h2>
+      <h2 class="section-title"><span class="pixel-icon pixel-icon-menu" aria-hidden="true"></span> Quick Actions</h2>
       <p class="small muted">Jump to what you need</p>
     </div>
     <div class="action-grid">
       <a href="{{ url_for('generate_qr_page') }}" class="action-card">
-        <span class="action-icon">🎫</span>
+        <span class="action-icon pixel-icon pixel-icon-qr"></span>
         <span class="action-label">Generate QR</span>
         <span class="small muted">For your next event</span>
       </a>
       {% if session.is_officer or session.is_admin %}
       <a href="{{ url_for('scan_qr_page') }}" class="action-card">
-        <span class="action-icon">📷</span>
+        <span class="action-icon pixel-icon pixel-icon-scan"></span>
         <span class="action-label">Scan QR</span>
         <span class="small muted">Record attendance</span>
       </a>
       {% endif %}
       <a href="{{ url_for('settings') }}" class="action-card">
-        <span class="action-icon">⚙️</span>
+        <span class="action-icon pixel-icon pixel-icon-settings"></span>
         <span class="action-label">Settings</span>
         <span class="small muted">Password & profile</span>
       </a>
       {% if session.is_admin %}
       <a href="{{ url_for('admin_panel') }}" class="action-card action-admin">
-        <span class="action-icon">🛡️</span>
+        <span class="action-icon pixel-icon pixel-icon-admin"></span>
         <span class="action-label">Admin Panel</span>
         <span class="small muted">Manage system</span>
       </a>
       {% elif session.is_officer %}
       <a href="{{ url_for('officer_dashboard') }}" class="action-card">
-        <span class="action-icon">👔</span>
+        <span class="action-icon pixel-icon pixel-icon-officer"></span>
         <span class="action-label">Officer Hub</span>
         <span class="small muted">Events & tools</span>
       </a>
       {% endif %}
       <a href="{{ url_for('analytics_page') }}" class="action-card">
-        <span class="action-icon">📈</span>
+        <span class="action-icon pixel-icon pixel-icon-chart"></span>
         <span class="action-label">Analytics</span>
         <span class="small muted">Trends & ML</span>
       </a>
       <a href="{{ url_for('announcements_page') }}" class="action-card">
-        <span class="action-icon">📢</span>
+        <span class="action-icon pixel-icon pixel-icon-announce"></span>
         <span class="action-label">Announcements</span>
         <span class="small muted">Push & updates</span>
       </a>
       <a href="{{ url_for('archive_page') }}" class="action-card">
-        <span class="action-icon">🗄️</span>
+        <span class="action-icon pixel-icon pixel-icon-archive"></span>
         <span class="action-label">Archive</span>
         <span class="small muted">Past events</span>
       </a>
@@ -210,7 +210,7 @@
   <!-- Upcoming Events — any date/time shows immediately, polling for new -->
   <section class="events-section" aria-label="Upcoming events" id="upcomingSection">
     <div class="section-header">
-      <h2>📅 Upcoming Events</h2>
+      <h2><span class="pixel-icon pixel-icon-calendar" aria-hidden="true"></span> Upcoming Events</h2>
       <div style="display:flex; gap:8px; align-items:center;">
         {% if upcoming_events %}<span class="badge badge-muted" id="upcomingCount">{{ upcoming_events|length }} scheduled</span>{% endif %}
         <span class="small muted" style="font-size:11px;">auto-refresh 15s</span>
@@ -243,7 +243,7 @@
     </div>
     {% else %}
     <div class="empty-state">
-      <div class="empty-state-icon">📭</div>
+      <div class="empty-state-icon pixel-icon pixel-icon-empty"></div>
       <p><strong>No upcoming events</strong><br/>Check back later or ask your officer to create one.</p>
       {% if session.is_officer or session.is_admin %}
       <a href="{{ url_for('officer_dashboard') }}" class="btn btn-sm btn-ghost">Go to Officer Hub</a>
@@ -259,7 +259,7 @@
   <div id="eventsPopup" class="modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="popupTitle">
     <div class="modal-content modal-large">
       <div class="modal-head">
-        <h2 id="popupTitle">📣 New Events — Generate Your QR</h2>
+        <h2 id="popupTitle"><span class="pixel-icon pixel-icon-announce" aria-hidden="true"></span> New Events — Generate Your QR</h2>
         <button class="close" type="button" aria-label="Close" onclick="closeEventsPopup()">×</button>
       </div>
       <div class="modal-body">
@@ -296,7 +296,7 @@
   <!-- Recent Attendance -->
   <section class="events-section" aria-label="Recent attendance">
     <div class="section-header">
-      <h2>🕘 Recent Attendance</h2>
+      <h2><span class="pixel-icon pixel-icon-clock" aria-hidden="true"></span> Recent Attendance</h2>
       <span class="small muted">Latest scans for your ID</span>
     </div>
     {% if recent_attendance and recent_attendance|length > 0 %}
@@ -324,7 +324,7 @@
     </div>
     {% else %}
     <div class="empty-state">
-      <div class="empty-state-icon">📊</div>
+      <div class="empty-state-icon pixel-icon pixel-icon-chart"></div>
       <p><strong>No attendance yet</strong><br/>Your scan history will appear here after your first event.</p>
       <a href="{{ url_for('generate_qr_page') }}" class="btn btn-sm btn-primary">Generate your QR</a>
     </div>

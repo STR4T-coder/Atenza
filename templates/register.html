@@ -3,7 +3,7 @@ endblock %} {% block content %}
 <div class="auth-container register-page">
   <div class="auth-card">
     <div class="auth-header">
-      <h1>📝 Create Account</h1>
+      <h1><span class="pixel-icon pixel-icon-form" aria-hidden="true"></span> Create Account</h1>
       <p>Register as a DIGITS member</p>
     </div>
 
@@ -145,7 +145,7 @@ endblock %} {% block content %}
               required
               style="padding-right: 42px;"
             />
-            <button type="button" class="pwd-toggle" onclick="togglePwd('password', this)" aria-label="Show password" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; font-size:14px; color:var(--muted); padding:4px 6px; border-radius:6px;">👁️</button>
+            <button type="button" class="pwd-toggle" onclick="togglePwd('password', this)" aria-label="Show password" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; font-size:14px; color:var(--muted); padding:4px 6px; border-radius:6px;"><span class="pixel-icon pixel-icon-eye" aria-hidden="true"></span></button>
           </div>
           <small>Default is your last name (lowercase)</small>
         </div>
@@ -160,7 +160,7 @@ endblock %} {% block content %}
               required
               style="padding-right: 42px;"
             />
-            <button type="button" class="pwd-toggle" onclick="togglePwd('confirm_password', this)" aria-label="Show password" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; font-size:14px; color:var(--muted); padding:4px 6px; border-radius:6px;">👁️</button>
+            <button type="button" class="pwd-toggle" onclick="togglePwd('confirm_password', this)" aria-label="Show password" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; font-size:14px; color:var(--muted); padding:4px 6px; border-radius:6px;"><span class="pixel-icon pixel-icon-eye" aria-hidden="true"></span></button>
           </div>
         </div>
       </div>
@@ -216,7 +216,7 @@ endblock %} {% block content %}
     const el=document.getElementById(id);
     const isPwd=el.type==="password";
     el.type=isPwd?"text":"password";
-    btn.textContent=isPwd?"🙈":"👁️";
+    btn.querySelector('.pixel-icon-eye').classList.toggle('is-hidden', !isPwd);
     btn.setAttribute("aria-label", isPwd?"Hide password":"Show password");
   }
   window.togglePwd = togglePwd;

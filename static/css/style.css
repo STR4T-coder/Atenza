@@ -125,6 +125,64 @@ body:not(.app-authenticated) .navbar { left: 0; }
 body:not(.app-authenticated) .app-shell { margin-left: 0; }
 .nav-context { color: rgba(255,255,255,.78); font-family: var(--font-display); font-size: 10px; letter-spacing: .08em; }
 .nav-guest-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+
+/* CSS pixel icons replace platform-dependent emoji glyphs. */
+.pixel-icon {
+  --pixel-icon-color: currentColor;
+  position: relative;
+  display: inline-block;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  vertical-align: middle;
+  color: var(--pixel-icon-color);
+}
+.pixel-icon::before {
+  content: attr(data-icon);
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border: 2px solid currentColor;
+  background: var(--gold);
+  color: var(--maroon-900);
+  font: 700 8px/1 var(--font-display);
+  letter-spacing: 0;
+  box-shadow: 2px 2px 0 rgba(0,0,0,.28);
+}
+.pixel-icon-menu::before { content: "="; font-size: 16px; }
+.pixel-icon-qr::before { content: "QR"; }
+.pixel-icon-scan::before { content: "SC"; }
+.pixel-icon-officer::before { content: "OF"; }
+.pixel-icon-announce::before { content: "!"; }
+.pixel-icon-chart::before { content: "CH"; }
+.pixel-icon-archive::before { content: "AR"; }
+.pixel-icon-admin::before { content: "AD"; }
+.pixel-icon-download::before { content: "↓"; font-size: 13px; }
+.pixel-icon-user::before { content: "ID"; }
+.pixel-icon-success::before { content: "+"; }
+.pixel-icon-danger::before { content: "X"; }
+.pixel-icon-warning::before { content: "!"; }
+.pixel-icon-clock::before { content: "TM"; }
+.pixel-icon-calendar::before { content: "DT"; }
+.pixel-icon-users::before { content: "US"; }
+.pixel-icon-lock::before { content: "LK"; }
+.pixel-icon-settings::before { content: "ST"; }
+.pixel-icon-empty::before { content: "--"; }
+.pixel-icon-import::before { content: "IN"; }
+.pixel-icon-sync::before { content: "SY"; }
+.pixel-icon-bot::before { content: "AI"; }
+.pixel-icon-student::before { content: "ID"; }
+.pixel-icon-form::before { content: "FM"; }
+.pixel-icon-eye::before { content: "O"; font-size: 11px; }
+.pixel-icon-eye.is-hidden::before { content: "-"; }
+.pixel-icon-mail::before { content: "@"; }
+.pixel-icon-generic { width: 16px; height: 16px; flex-basis: 16px; margin: 0 2px; }
+.pixel-icon-generic::before { content: "*"; font-size: 10px; box-shadow: 1px 1px 0 rgba(0,0,0,.28); }
+.pixel-icon-info::before { content: "i"; }
+.pixel-icon-danger::before { background: #f8d7da; }
+.pixel-icon-warning::before { background: #fff3cd; }
+.pixel-icon-success::before { background: #d4edda; }
 .sidebar {
   position: fixed;
   inset: 0 auto 0 0;

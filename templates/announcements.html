@@ -5,7 +5,7 @@
   <section class="welcome-section">
     <div>
       <div class="kicker">Communications</div>
-      <h1>📢 Event Announcements</h1>
+      <h1><span class="pixel-icon pixel-icon-announce" aria-hidden="true"></span> Event Announcements</h1>
       <p class="welcome-sub">Push + in-app notifications • Maroon & Gold</p>
     </div>
     <div class="header-actions">
@@ -34,7 +34,7 @@
 {% if session.is_officer or session.is_admin %}
 <div id="annModal" class="modal" aria-hidden="true" role="dialog" aria-modal="true">
   <div class="modal-content">
-    <div class="modal-head"><h2>📢 New Announcement</h2><button class="close" onclick="closeAnnModal()">×</button></div>
+    <div class="modal-head"><h2><span class="pixel-icon pixel-icon-announce" aria-hidden="true"></span> New Announcement</h2><button class="close" onclick="closeAnnModal()">×</button></div>
     <div class="modal-body">
       <div class="form-group">
         <label>Event *</label>

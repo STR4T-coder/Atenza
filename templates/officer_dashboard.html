@@ -5,7 +5,7 @@
   <section class="dashboard-header">
     <div style="flex: 1; min-width: 240px">
       <div class="kicker">Officer Workspace</div>
-      <h1>👔 Officer Dashboard</h1>
+      <h1><span class="pixel-icon pixel-icon-officer" aria-hidden="true"></span> Officer Dashboard</h1>
       <p class="welcome-text">
         Welcome, {{ user.first_name }} {{ user.last_name }}
         <span style="opacity: 0.35">•</span> {{ user.section }}
@@ -29,10 +29,10 @@
         ＋ Create Event</button
       >{% endif %}
       <a href="{{ url_for('archive_page') }}" class="btn btn-ghost"
-        >🗄️ Archive</a
+        ><span class="pixel-icon pixel-icon-archive" aria-hidden="true"></span> Archive</a
       >
       <a href="{{ url_for('scan_qr_page') }}" class="btn btn-ghost"
-        >📷 Scan QR</a
+        ><span class="pixel-icon pixel-icon-scan" aria-hidden="true"></span> Scan QR</a
       >
     </div>
   </section>
@@ -40,21 +40,21 @@
   <!-- Stats -->
   <section class="stats-grid" aria-label="Officer statistics">
     <div class="stat-card">
-      <div class="stat-icon">📅</div>
+      <div class="stat-icon pixel-icon pixel-icon-calendar"></div>
       <div class="stat-info">
         <span class="stat-value">{{ events|length }}</span
         ><span class="stat-label">Upcoming Events</span>
       </div>
     </div>
     <div class="stat-card">
-      <div class="stat-icon">✅</div>
+      <div class="stat-icon pixel-icon pixel-icon-success"></div>
       <div class="stat-info">
         <span class="stat-value">{{ today_attendance }}</span
         ><span class="stat-label">Today's Attendance</span>
       </div>
     </div>
     <div class="stat-card">
-      <div class="stat-icon">👥</div>
+      <div class="stat-icon pixel-icon pixel-icon-users"></div>
       <div class="stat-info">
         <span class="stat-value">{{ roles|length }}</span
         ><span class="stat-label">My Roles</span>
@@ -62,7 +62,7 @@
     </div>
     {% if is_full_access %}
     <div class="stat-card">
-      <div class="stat-icon">📊</div>
+      <div class="stat-icon pixel-icon pixel-icon-chart"></div>
       <div class="stat-info">
         <span class="stat-value"
           >{{ events|selectattr('status','equalto','active')|list|length if
@@ -72,7 +72,7 @@
     </div>
     {% else %}
     <div class="stat-card">
-      <div class="stat-icon">🔒</div>
+      <div class="stat-icon pixel-icon pixel-icon-lock"></div>
       <div class="stat-info">
         <span class="stat-value" style="font-size: 16px">Limited</span
         ><span class="stat-label">Access Level</span>
@@ -89,19 +89,19 @@
     </div>
     <div class="action-grid">
       <a href="{{ url_for('scan_qr_page') }}" class="action-card">
-        <span class="action-icon">📷</span
+        <span class="action-icon pixel-icon pixel-icon-scan"></span
         ><span class="action-label">Scan QR</span
         ><span class="small muted">AM / PM sessions</span>
       </a>
       {% if is_full_access %}
       <a href="{{ url_for('announcements_page') }}" class="action-card">
-        <span class="action-icon">📢</span
+        <span class="action-icon pixel-icon pixel-icon-announce"></span
         ><span class="action-label">Announcements</span
         ><span class="small muted">Notify students</span>
       </a>
       {% endif %}
       <a href="{{ url_for('settings') }}" class="action-card">
-        <span class="action-icon">⚙️</span
+        <span class="action-icon pixel-icon pixel-icon-settings"></span
         ><span class="action-label">Settings</span
         ><span class="small muted">Profile & password</span>
       </a>
@@ -179,7 +179,7 @@
     </div>
     {% else %}
     <div class="empty-state">
-      <div class="empty-state-icon">🗓️</div>
+      <div class="empty-state-icon pixel-icon pixel-icon-calendar"></div>
       <p>
         <strong>No upcoming events</strong><br />Create your first event to
         start taking attendance.
@@ -200,7 +200,7 @@
   <!-- Reports -->
   <section class="events-section" aria-label="Reports and sync">
     <div class="section-header">
-      <h2>📊 Reports & Cloud Sync</h2>
+      <h2><span class="pixel-icon pixel-icon-chart" aria-hidden="true"></span> Reports & Cloud Sync</h2>
       <span class="small muted">Excel (surname A-Z) • PDF • Sheets</span>
     </div>
     <div style="display: flex; flex-wrap: wrap; gap: 8px">
@@ -315,7 +315,7 @@
 >
   <div class="modal-content modal-large">
     <div class="modal-head">
-      <h2 id="createEventTitle">📅 Create New Event</h2>
+      <h2 id="createEventTitle"><span class="pixel-icon pixel-icon-calendar" aria-hidden="true"></span> Create New Event</h2>
       <button
         type="button"
         class="close"

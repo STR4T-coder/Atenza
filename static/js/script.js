@@ -27,6 +27,37 @@ function runWhenAllReady(fn) {
 }
 window.runWhenAllReady = runWhenAllReady;
 
+// Convert any remaining visible emoji glyphs into the shared pixel icon style.
+function replaceEmojiIcons() {
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const textNodes = [];
+  let node;
+  while ((node = walker.nextNode())) {
+    if (node.parentElement && !node.parentElement.closest('script, style, .pixel-icon')) {
+      textNodes.push(node);
+    }
+  }
+  const emojiPattern = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]\uFE0F?/gu;
+  textNodes.forEach(function (textNode) {
+    if (!emojiPattern.test(textNode.nodeValue)) return;
+    emojiPattern.lastIndex = 0;
+    const fragment = document.createDocumentFragment();
+    let lastIndex = 0;
+    textNode.nodeValue.replace(emojiPattern, function (match, offset) {
+      fragment.appendChild(document.createTextNode(textNode.nodeValue.slice(lastIndex, offset)));
+      const icon = document.createElement('span');
+      icon.className = 'pixel-icon pixel-icon-generic';
+      icon.setAttribute('aria-hidden', 'true');
+      fragment.appendChild(icon);
+      lastIndex = offset + match.length;
+      return match;
+    });
+    fragment.appendChild(document.createTextNode(textNode.nodeValue.slice(lastIndex)));
+    textNode.parentNode.replaceChild(fragment, textNode);
+  });
+}
+runWhenAllReady(replaceEmojiIcons);
+
 // Shared page loader for full loads and fragment navigation.
 (function setupPageLoader() {
   const loader = document.getElementById('pageLoadingScreen');

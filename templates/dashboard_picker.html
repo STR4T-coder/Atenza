@@ -9,7 +9,7 @@ endblock %} {% block content %}
 
   <div class="picker-grid">
     <a href="{{ url_for('dashboard') }}" class="picker-card">
-      <span class="picker-icon">🎓</span>
+      <span class="picker-icon pixel-icon pixel-icon-student"></span>
       <span class="picker-title">Student Dashboard</span>
       <span class="picker-desc">
         Your attendance stats, event schedules, QR codes, announcements and
@@ -23,7 +23,7 @@ endblock %} {% block content %}
       href="{% if only_class_rep %}{{ url_for('scan_qr_page', autostart=1) }}{% else %}{{ url_for('officer_dashboard') }}{% endif %}"
       class="picker-card picker-officer"
     >
-      <span class="picker-icon">👔</span>
+      <span class="picker-icon pixel-icon pixel-icon-officer"></span>
       <span class="picker-title">Officer Dashboard</span>
       <span class="picker-desc"
         >{% if only_class_rep %}Class Representative — the QR scanner opens

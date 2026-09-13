@@ -31,12 +31,12 @@
     />
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/style.css', v='tristan-loader-20260914') }}"
+      href="{{ url_for('static', filename='css/style.css', v='pixel-icons-20260914') }}"
     />
     {% block extra_css %}{% endblock %}
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/pixel-theme.css', v='tristan-loader-20260914') }}"
+      href="{{ url_for('static', filename='css/pixel-theme.css', v='pixel-icons-20260914') }}"
     />
   </head>
   <body class="{% if session.user_id %}app-authenticated{% endif %}" data-button-click-sound="{{ url_for('static', filename='sound/UI sfx/BUTTON  CLICK.mp3') }}">
@@ -57,8 +57,7 @@
       {% for category, message in messages %}
       <div class="flash-message flash-{{ category }}">
         <span style="font-size: 16px; flex-shrink: 0">
-          {% if category == 'success' %}✅{% elif category == 'danger' %}⛔{%
-          elif category == 'warning' %}⚠️{% else %}ℹ️{% endif %}
+          <span class="pixel-icon pixel-icon-{{ category }}" aria-hidden="true"></span>
         </span>
         <span style="flex: 1">{{ message }}</span>
         <button
@@ -87,7 +86,7 @@
       <div class="nav-container">
         {% if session.user_id %}
         <button id="navToggle" class="nav-tool nav-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primaryMenu">
-          <span aria-hidden="true">☰</span>
+          <span class="pixel-icon pixel-icon-menu" aria-hidden="true"></span>
           <span class="nav-tool-label">Menu</span>
         </button>
         {% endif %}
@@ -124,24 +123,24 @@
       <div class="nav-menu">
           {% if session.user_id %}
           <a href="{{ url_for('generate_qr_page') }}" class="nav-link"
-            >🎫 QR Code</a
+            ><span class="pixel-icon pixel-icon-qr" aria-hidden="true"></span> QR Code</a
           >
           {% if session.is_officer or session.is_admin %}
-          <a href="{{ url_for('scan_qr_page') }}" class="nav-link">📷 Scan</a>
+          <a href="{{ url_for('scan_qr_page') }}" class="nav-link"><span class="pixel-icon pixel-icon-scan" aria-hidden="true"></span> Scan</a>
           <a href="{{ url_for('officer_dashboard') }}" class="nav-link"
-            >👔 Officer</a
+            ><span class="pixel-icon pixel-icon-officer" aria-hidden="true"></span> Officer</a
           >
           {% endif %}
           <a href="{{ url_for('dashboard') }}" class="nav-link">Dashboard</a>
           <a href="{{ url_for('announcements_page') }}" class="nav-link"
-            >📢 Announce</a
+            ><span class="pixel-icon pixel-icon-announce" aria-hidden="true"></span> Announce</a
           >
           {% if session.is_officer or session.is_admin %}
           <a href="{{ url_for('analytics_page') }}" class="nav-link"
-            >📈 Analytics</a
+            ><span class="pixel-icon pixel-icon-chart" aria-hidden="true"></span> Analytics</a
           >
           <a href="{{ url_for('archive_page') }}" class="nav-link"
-            >🗄️ Archive</a
+            ><span class="pixel-icon pixel-icon-archive" aria-hidden="true"></span> Archive</a
           >
           {% endif %}
           <a href="{{ url_for('settings') }}" class="nav-link">Settings</a>
@@ -150,7 +149,7 @@
             href="{{ url_for('admin_panel') }}"
             class="nav-link"
             style="color: var(--gold)"
-            >🛡️ Admin</a
+            ><span class="pixel-icon pixel-icon-admin" aria-hidden="true"></span> Admin</a
           >
           {% endif %}
           <button
@@ -166,10 +165,10 @@
             "
             aria-label="Install DIGITS app"
           >
-            ⬇ Install App
+            <span class="pixel-icon pixel-icon-download" aria-hidden="true"></span> Install App
           </button>
           <span class="nav-user" title="{{ session.full_name }}"
-            >👋 {{ session.full_name }}</span
+            ><span class="pixel-icon pixel-icon-user" aria-hidden="true"></span> {{ session.full_name }}</span
           >
           {% if session.is_officer %}<span class="nav-badge officer"
             >Officer</span
@@ -243,7 +242,7 @@
       📴 Offline — scans will be queued locally
     </div>
     <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="true"></div>
-    <script src="{{ url_for('static', filename='js/script.js', v='tristan-loader-10s-20260914') }}"></script>
+    <script src="{{ url_for('static', filename='js/script.js', v='pixel-icons-20260914') }}"></script>
     <script src="{{ url_for('static', filename='js/offline-db.js') }}"></script>
     <script src="{{ url_for('static', filename='js/fragment-nav.js') }}"></script>
     <script>

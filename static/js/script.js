@@ -138,3 +138,65 @@ document.addEventListener('keydown', function (e) {
     });
   }
 });
+
+function showToast(message, type) {
+  const region = document.getElementById('toastRegion');
+  if (!region || !message) return;
+  const toast = document.createElement('div');
+  const tone = type === 'error' ? 'error' : type === 'success' ? 'success' : 'info';
+  toast.className = 'toast toast-' + tone;
+  toast.setAttribute('role', 'status');
+  toast.textContent = message;
+  region.appendChild(toast);
+  window.setTimeout(function () {
+    toast.remove();
+  }, 4200);
+}
+window.showToast = showToast;
+
+document.addEventListener('submit', function (event) {
+  const soundUrl = document.body.dataset.buttonClickSound;
+  if (!soundUrl) return;
+  const submitSound = new Audio(soundUrl);
+  submitSound.volume = 0.7;
+  submitSound.play().catch(function () {});
+});
+
+(function setupNavigationControls() {
+  const menu = document.getElementById('primaryMenu');
+  const menuToggle = document.getElementById('navToggle');
+  const audioToggle = document.getElementById('audioToggle');
+  const music = document.getElementById('backgroundMusic');
+
+  if (menu && menuToggle) {
+    menuToggle.addEventListener('click', function () {
+      const open = menu.classList.toggle('is-open');
+      menuToggle.setAttribute('aria-expanded', String(open));
+      menuToggle.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
+    });
+    menu.addEventListener('click', function (event) {
+      if (event.target.closest('a')) {
+        menu.classList.remove('is-open');
+        menuToggle.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+
+  if (audioToggle && music) {
+    audioToggle.addEventListener('click', function () {
+      music.muted = !music.muted;
+      audioToggle.setAttribute('aria-pressed', String(music.muted));
+      audioToggle.setAttribute('aria-label', music.muted ? 'Unmute background music' : 'Mute background music');
+      audioToggle.querySelector('span').textContent = music.muted ? '×' : '♫';
+      try { localStorage.setItem('digits-background-music-muted', String(music.muted)); } catch (error) {}
+      showToast(music.muted ? 'Background music muted' : 'Background music on', 'info');
+    });
+    try {
+      const muted = localStorage.getItem('digits-background-music-muted') === 'true';
+      music.muted = muted;
+      audioToggle.setAttribute('aria-pressed', String(muted));
+      audioToggle.setAttribute('aria-label', muted ? 'Unmute background music' : 'Mute background music');
+      audioToggle.querySelector('span').textContent = muted ? '×' : '♫';
+    } catch (error) {}
+  }
+})();

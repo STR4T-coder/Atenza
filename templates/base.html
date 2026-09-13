@@ -88,12 +88,25 @@
         <div class="nav-brand">
           <a href="{{ url_for('index') }}" aria-label="DIGITS home">
             <span class="brand-logo" aria-hidden="true">
-              <img src="../static/img/digits_logo.png" alt="" />
+              <img
+                src="{{ url_for('static', filename='img/digits-nav-logo.svg') }}"
+                alt=""
+              />
             </span>
             <span class="brand-text">DIGITS</span>
           </a>
         </div>
-        <div class="nav-menu">
+        <div class="nav-tools">
+          <button id="audioToggle" class="nav-tool" type="button" aria-label="Mute background music" aria-pressed="false">
+            <span aria-hidden="true">♫</span>
+            <span class="nav-tool-label">Music</span>
+          </button>
+          <button id="navToggle" class="nav-tool nav-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primaryMenu">
+            <span aria-hidden="true">☰</span>
+            <span class="nav-tool-label">Menu</span>
+          </button>
+        </div>
+        <div id="primaryMenu" class="nav-menu">
           {% if session.user_id %}
           <a href="{{ url_for('generate_qr_page') }}" class="nav-link"
             >🎫 QR Code</a
@@ -197,6 +210,7 @@
     >
       📴 Offline — scans will be queued locally
     </div>
+    <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="true"></div>
     <script src="{{ url_for('static', filename='js/script.js') }}"></script>
     <script src="{{ url_for('static', filename='js/offline-db.js') }}"></script>
     <script src="{{ url_for('static', filename='js/fragment-nav.js') }}"></script>

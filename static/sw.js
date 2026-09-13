@@ -11,6 +11,9 @@ const STATIC_ASSETS = [
   '/static/js/fragment-nav.js',
   '/static/manifest.json',
   '/static/digits_logo.PNG',
+  '/static/img/digits-nav-logo.svg',
+  '/static/sound/UI%20sfx/8BIT%20BGM.mp3',
+  '/static/sound/UI%20sfx/BUTTON%20%20CLICK.mp3',
   '/offline'
 ];
 // Never cache dashboards — must show new events immediately

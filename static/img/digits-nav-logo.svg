@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-labelledby="title">
+  <title>DIGITS</title>
+  <circle cx="16" cy="16" r="14" fill="#ffd700" stroke="#2d1b2b" stroke-width="3" />
+  <path d="M11 8h7c4.4 0 7 3.1 7 8s-2.6 8-7 8h-7V8Zm5 4v8h2c1.8 0 2.8-1.2 2.8-4s-1-4-2.8-4h-2Z" fill="#2d1b2b" />
+</svg>

@@ -170,8 +170,14 @@ endblock %} {% block content %}
       </div>
 
       <div class="form-actions">
-        <button type="submit" class="btn btn-primary btn-block">
-          Register
+        <button type="submit" class="btn btn-primary btn-block auth-submit-button">
+          <span class="auth-submit-text">Register</span>
+          <span class="auth-loader-shell auth-loader-hidden" aria-label="Loading">
+            <span class="auth-loader-icon" aria-hidden="true">
+              <img src="{{ url_for('static', filename='img/digits_logo.png') }}" alt="" />
+            </span>
+            <span class="auth-loader-text">Loading...</span>
+          </span>
         </button>
         <a href="{{ url_for('login') }}" class="btn btn-link"
           >Already have an account? Login</a

@@ -127,27 +127,38 @@ function bindPasswordValidation() {
 }
 runWhenAllReady(bindPasswordValidation);
 
-// Auth form submit loading treatment: the same logo image is shown as a tiny loader
-// while the login/register form is submitting.
+// Auth submit loader: appear immediately when the user clicks Login/Register,
+// before the form navigation or submission starts to throw a new page.
 function bindAuthSubmitLoading() {
+  document.querySelectorAll('button.auth-submit-button').forEach(function (button) {
+    if (button.dataset.authLoaderBound === '1') return;
+    button.dataset.authLoaderBound = '1';
+
+    button.addEventListener('click', function () {
+      const form = button.closest('form');
+      if (!form || !form.checkValidity()) return;
+
+      const text = button.querySelector('.auth-submit-text');
+      const loader = button.querySelector('.auth-loader-shell');
+      if (text) text.style.display = 'none';
+      if (loader) loader.classList.remove('auth-loader-hidden');
+
+      button.classList.add('auth-loading-button');
+    });
+
+    button.addEventListener('submit', function () {
+      // no-op, kept to stay compatible with any submit-event based form path
+    });
+  });
+
   document.querySelectorAll('form.auth-form').forEach(function (form) {
-    if (form.dataset.submitLoadingBound) return;
-    form.dataset.submitLoadingBound = '1';
+    if (form.dataset.authSubmitBound === '1') return;
+    form.dataset.authSubmitBound = '1';
 
     form.addEventListener('submit', function () {
-      const submit = form.querySelector('button[type="submit"]');
-      if (!submit || submit.dataset.loadingBound === '1') return;
-
-      submit.dataset.loadingBound = '1';
-      submit.dataset.originalText = submit.innerHTML.trim();
-      submit.disabled = true;
-
-      const loader = document.createElement('span');
-      loader.className = 'auth-loader-shell';
-      loader.innerHTML = '<span class="auth-loader-icon" aria-hidden="true"><img src="../static/img/digits_logo.png" alt="" /></span><span class="auth-loader-text">Loading...</span>';
-
-      submit.innerHTML = loader.outerHTML;
-      submit.classList.add('auth-loading-button');
+      const button = form.querySelector('button.auth-submit-button');
+      if (!button) return;
+      button.disabled = true;
     });
   });
 }

@@ -133,7 +133,7 @@ body:not(.app-authenticated) .app-shell { margin-left: 0; }
   display: flex;
   flex-direction: column;
   padding: 22px 16px;
-  background: var(--maroon-900);
+  background: linear-gradient(180deg, #24151f 0%, var(--maroon-900) 46%, var(--maroon) 100%);
   border-right: 4px solid var(--gold);
   box-shadow: 5px 0 0 rgba(45,27,43,.22);
 }

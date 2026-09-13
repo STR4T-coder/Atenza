@@ -190,13 +190,15 @@
     <div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
     {% endif %}
 
-    <div id="pageLoadingScreen" class="page-loading-screen" role="status" aria-live="polite" aria-label="Loading page">
+    {% if request.endpoint == 'login' %}
+    <div id="pageLoadingScreen" class="page-loading-screen" role="status" aria-live="polite" aria-label="Loading login page">
       <div class="page-loading-panel">
         <img src="{{ url_for('static', filename='img/GIF/Tristan.gif') }}" alt="" class="page-loading-sprite" />
         <p class="page-loading-title">LOADING</p>
         <span class="page-loading-dots" aria-hidden="true">...</span>
       </div>
     </div>
+    {% endif %}
 
     <div class="app-shell">
     <!-- Main Content -->

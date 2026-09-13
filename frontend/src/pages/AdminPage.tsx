@@ -1,0 +1,459 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useAuth } from '../context/AuthContext'
+import { supabase } from '../lib/supabase'
+import type { OfficerRole, UserProfile } from '../lib/types'
+import { ALL_OFFICER_ROLES } from '../lib/types'
+import { parseCsv } from '../lib/csv'
+
+type Tab = 'users' | 'officers' | 'import'
+
+const ROLE_LABELS: Record<string, string> = {
+  President: 'President',
+  'Vice President': 'Vice President',
+  Secretary: 'Secretary',
+  'Deputy Secretary': 'Deputy Secretary',
+  Treasurer: 'Treasurer',
+  'Deputy Treasurer': 'Deputy Treasurer',
+  Auditor: 'Auditor',
+  'Deputy Auditor': 'Deputy Auditor',
+  PIO: 'PIO',
+  'Deputy PIO': 'Deputy PIO',
+  'Year Representative': 'Year Rep',
+  'Class Representative': 'Class Rep',
+}
+
+interface RecordSet {
+  users: UserProfile[]
+  roles: OfficerRole[]
+}
+
+function loadRecords(): Promise<RecordSet> {
+  return Promise.all([
+    supabase.from('users').select('*').order('id', { ascending: true }),
+    supabase.from('officer_roles').select('*'),
+  ]).then(([usersRes, rolesRes]) => ({
+    users: (usersRes.data ?? []) as UserProfile[],
+    roles: (rolesRes.data ?? []) as OfficerRole[],
+  }))
+}
+
+export default function AdminPage() {
+  const { profile } = useAuth()
+  const [tab, setTab] = useState<Tab>('users')
+  const [records, setRecords] = useState<RecordSet | null>(null)
+  const [flash, setFlash] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
+
+  useEffect(() => {
+    void refresh()
+  }, [])
+
+  async function refresh() {
+    setRecords(await loadRecords())
+  }
+
+  async function flashMsg(kind: 'ok' | 'err', text: string) {
+    if (!text) return
+    setFlash({ kind, text })
+    await new Promise((r) => setTimeout(r, 2200))
+    setFlash((f) => (f?.text === text ? null : f))
+  }
+
+  async function run(fn: () => Promise<string | null>) {
+    const err = await fn()
+    if (err) await flashMsg('err', err)
+    else await refresh()
+  }
+
+  async function verifyUser(u: UserProfile) {
+    await run(async () => {
+      const { error } = await supabase.rpc('verify_user', { p_user_id: u.id })
+      return error ? `Verify failed: ${error.message}` : null
+    })
+  }
+
+  async function toggleActive(u: UserProfile) {
+    await run(async () => {
+      const { error } = await supabase.rpc('set_user_active', {
+        p_user_id: u.id,
+        p_active: u.is_active !== 1,
+      })
+      return error ? `Update failed: ${error.message}` : null
+    })
+  }
+
+  async function deleteUser(u: UserProfile) {
+    const ok = window.confirm(
+      `Delete ${u.last_name}, ${u.first_name} (${u.student_id})?\nThis also removes their attendance, summary, notifications and officer roles.`
+    )
+    if (!ok) return
+    await run(async () => {
+      const { error } = await supabase.rpc('delete_user_local', { p_user_id: u.id })
+      return error ? `Delete failed: ${error.message}` : null
+    })
+  }
+
+  async function assignOfficer(u: UserProfile, role: string) {
+    await run(async () => {
+      const { error } = await supabase.rpc('assign_officer', {
+        p_student_id: u.student_id,
+        p_role: role,
+      })
+      return error ? `Assign failed: ${error.message}` : null
+    })
+  }
+
+  async function removeOfficer(u: UserProfile, role: string) {
+    await run(async () => {
+      const { error } = await supabase.rpc('remove_officer', {
+        p_user_id: u.id,
+        p_role: role,
+      })
+      return error ? `Remove failed: ${error.message}` : null
+    })
+  }
+
+  const rolesByUser = useMemo(() => {
+    const map = new Map<number, string[]>()
+    for (const r of records?.roles ?? []) {
+      if (r.is_active !== 1) continue
+      const list = map.get(r.user_id) ?? []
+      list.push(r.role)
+      map.set(r.user_id, list)
+    }
+    return map
+  }, [records])
+
+  // Render body
+  let body: React.ReactNode = null
+  if (!records) {
+    body = <span className="spinner" />
+  } else if (tab === 'users') {
+    body = <UsersTab records={records} onVerify={verifyUser} onToggle={toggleActive} onDelete={deleteUser} />
+  } else if (tab === 'officers') {
+    body = (
+      <OfficersTab
+        records={records}
+        rolesByUser={rolesByUser}
+        onAssign={assignOfficer}
+        onRemove={removeOfficer}
+      />
+    )
+  } else {
+    body = <ImportTab onDone={() => refresh()} />
+  }
+
+  return (
+    <div>
+      <h2 className="page-title">Admin</h2>
+      <p className="muted">Signed in as {profile?.student_id}</p>
+      {flash && flash.text && (
+        <div className={flash.kind === 'ok' ? 'flash flash-success' : 'flash flash-error'}>
+          {flash.text}
+        </div>
+      )}
+      <div style={{ display: 'flex', gap: '.5rem', margin: '0 0 1rem' }}>
+        {(
+          [
+            ['users', 'Users'],
+            ['officers', 'Officers'],
+            ['import', 'Bulk import'],
+          ] as [Tab, string][]
+        ).map(([t, label]) => (
+          <button
+            key={t}
+            className={tab === t ? 'btn btn-primary' : 'btn'}
+            type="button"
+            onClick={() => setTab(t)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {body}
+    </div>
+  )
+}
+
+function UsersTab({
+  records,
+  onVerify,
+  onToggle,
+  onDelete,
+}: {
+  records: RecordSet
+  onVerify: (u: UserProfile) => Promise<void>
+  onToggle: (u: UserProfile) => Promise<void>
+  onDelete: (u: UserProfile) => Promise<void>
+}) {
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<'all' | 'pending' | 'active' | 'disabled'>('all')
+
+  const rows = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return records.users.filter((u) => {
+      if (q && !`${u.student_id} ${u.last_name} ${u.first_name} ${u.section}`.toLowerCase().includes(q)) {
+        return false
+      }
+      if (filter === 'pending' && u.is_verified === 1) return false
+      if (filter === 'active' && (u.is_active !== 1 || u.is_admin === 1)) return false
+      if (filter === 'disabled' && u.is_active !== 0) return false
+      return true
+    })
+  }, [records.users, query, filter])
+
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', marginBottom: '.5rem' }}>
+        <input
+          placeholder="Search ID / name / section…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          style={{ flex: 1, maxWidth: 320 }}
+        />
+        <select value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
+          <option value="all">All</option>
+          <option value="pending">Unverified</option>
+          <option value="active">Students</option>
+          <option value="disabled">Disabled</option>
+        </select>
+      </div>
+      {rows.length === 0 ? (
+        <p className="muted">No matching users.</p>
+      ) : (
+        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <thead>
+            <tr>
+              <th className="muted" style={{ textAlign: 'left' }}>ID</th>
+              <th className="muted" style={{ textAlign: 'left' }}>Name</th>
+              <th className="muted" style={{ textAlign: 'left' }}>Section</th>
+              <th className="muted" style={{ textAlign: 'left' }}>Status</th>
+              <th className="muted" style={{ textAlign: 'left' }}>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((u) => (
+              <tr key={u.id} style={{ borderBottom: '1px solid #333' }}>
+                <td>{u.student_id}</td>
+                <td>
+                  {u.last_name}, {u.first_name}
+                  {u.is_admin === 1 ? ' (admin)' : ''}
+                  {u.auth_user_id ? '' : ' *'}
+                </td>
+                <td>{u.section}</td>
+                <td>
+                  {u.is_active !== 1 ? (
+                    <span className="pill" style={{ color: '#FF6347' }}>disabled</span>
+                  ) : u.is_verified !== 1 ? (
+                    <span className="pill" style={{ color: '#FFA500' }}>unverified</span>
+                  ) : (
+                    <span className="pill" style={{ color: '#7CFC00' }}>active</span>
+                  )}
+                </td>
+                <td style={{ whiteSpace: 'nowrap' }}>
+                  {u.is_verified !== 1 && (
+                    <>
+                      <button className="btn" type="button" onClick={() => void onVerify(u)}>
+                        Verify
+                      </button>{' '}
+                    </>
+                  )}
+                  <button className="btn" type="button" onClick={() => void onToggle(u)}>
+                    {u.is_active === 1 ? 'Disable' : 'Enable'}
+                  </button>{' '}
+                  {u.is_admin !== 1 && (
+                    <button className="btn" type="button" onClick={() => void onDelete(u)}>
+                      Delete
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p className="muted">
+        <span className="muted">*</span> no Supabase login linked (pre-imported profile).
+      </p>
+    </div>
+  )
+}
+
+function OfficersTab({
+  records,
+  rolesByUser,
+  onAssign,
+  onRemove,
+}: {
+  records: RecordSet
+  rolesByUser: Map<number, string[]>
+  onAssign: (u: UserProfile, role: string) => Promise<void>
+  onRemove: (u: UserProfile, role: string) => Promise<void>
+}) {
+  const [assignRole, setAssignRole] = useState<Record<number, string>>({})
+  const nonAdmins = records.users.filter(
+    (u) => u.is_admin !== 1 && u.is_active === 1
+  ).sort((a, b) => {
+    const ay = a.year_level ?? ''
+    const by = b.year_level ?? ''
+    return ay.localeCompare(by) || a.section.localeCompare(b.section) || a.last_name.localeCompare(b.last_name)
+  })
+
+  return (
+    <div>
+      {nonAdmins.length === 0 ? (
+        <p className="muted">No active non-admin users.</p>
+      ) : (
+        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <thead>
+            <tr>
+              <th className="muted" style={{ textAlign: 'left' }}>Student</th>
+              <th className="muted" style={{ textAlign: 'left' }}>Section</th>
+              <th className="muted" style={{ textAlign: 'left' }}>Officer roles</th>
+              <th className="muted" style={{ textAlign: 'left' }}>Assign</th>
+            </tr>
+          </thead>
+          <tbody>
+            {nonAdmins.map((u) => {
+              const myRoles = rolesByUser.get(u.id) ?? []
+              return (
+                <tr key={u.id} style={{ borderBottom: '1px solid #333' }}>
+                  <td>
+                    {u.last_name}, {u.first_name} {`(${u.student_id})`}
+                  </td>
+                  <td>
+                    {u.section} {u.year_level}
+                  </td>
+                  <td>
+                    {myRoles.length === 0 ? (
+                      <span className="muted">—</span>
+                    ) : (
+                      myRoles.map((r) => (
+                        <span key={r} style={{ display: 'inline-flex', alignItems: 'center', gap: '.35rem', marginRight: '.5rem' }}>
+                          <span className="pill">{ROLE_LABELS[r] ?? r}</span>
+                          <button
+                            className="btn btn-xs"
+                            type="button"
+                            onClick={() => void onRemove(u, r)}
+                            aria-label={`Remove ${r}`}
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))
+                    )}
+                  </td>
+                  <td>
+                    <div style={{ display: 'flex', gap: '.35rem', alignItems: 'center' }}>
+                      <select
+                        value={assignRole[u.id] ?? ''}
+                        onChange={(e) => setAssignRole((s) => ({ ...s, [u.id]: e.target.value }))}
+                      >
+                        <option value="">Choose role…</option>
+                        {ALL_OFFICER_ROLES.map((r) => (
+                          <option key={r} value={r}>
+                            {r}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        className="btn"
+                        type="button"
+                        disabled={!assignRole[u.id]}
+                        onClick={() => void onAssign(u, assignRole[u.id])}
+                      >
+                        Assign
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      )}
+    </div>
+  )
+}
+
+function ImportTab({ onDone }: { onDone: () => Promise<void> }) {
+  const [csv, setCsv] = useState('')
+  const [result, setResult] = useState<{ inserted: number; skipped: number; errors: string[] } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const TEMPLATE = [
+    'student_id,last_name,first_name,section,year_level,gender,email,contact,date_of_birth',
+    '2401001,Dela Cruz,Juan,AI11,1st Year,Male,juan.delacruz@example.com,09171234567,2008-03-15',
+    '2401002,Santos,Maria,AI11,1st Year,Female,,09179876543,',
+  ].join('\n')
+
+  async function doImport() {
+    setError(null)
+    setResult(null)
+    const rows = parseCsv(csv)
+    if (rows.length === 0) {
+      setError('No rows found. Paste the CSV below (with a header row).')
+      return
+    }
+    setBusy(true)
+    const { data, error } = await supabase.rpc('bulk_import_profiles', { p_rows: rows })
+    setBusy(false)
+    if (error) {
+      setError(error.message)
+      return
+    }
+    const res = (data ?? { inserted: 0, skipped: 0, errors: [] }) as {
+      inserted: number
+      skipped: number
+      errors: string[]
+    }
+    setResult(res)
+    await onDone()
+  }
+
+  return (
+    <div>
+      <div className="card">
+        <h3>Import student profiles</h3>
+        <p className="muted">
+          Paste CSV/XLSX-exported rows. Required columns:{' '}
+          <strong>student_id, last_name, first_name, section, year_level, gender</strong>; optional:{' '}
+          <em>email, contact, date_of_birth</em>. Student IDs must be 7 digits.
+        </p>
+        <textarea
+          value={csv}
+          onChange={(e) => setCsv(e.target.value)}
+          rows={8}
+          style={{ width: '100%', fontFamily: 'monospace', fontSize: '.85rem' }}
+          placeholder={TEMPLATE}
+          spellCheck={false}
+        />
+        <div style={{ marginTop: '.5rem' }}>
+          <button className="btn btn-primary" type="button" onClick={() => void doImport()} disabled={busy}>
+            {busy ? <span className="spinner" /> : 'Import'}
+          </button>
+          <button className="btn" type="button" onClick={() => setCsv(TEMPLATE)} style={{ marginLeft: '.5rem' }}>
+            Fill example
+          </button>
+        </div>
+        {error && <div className="flash flash-error" style={{ marginTop: '.75rem' }}>{error}</div>}
+        {result && (
+          <div className="flash flash-success" style={{ marginTop: '.75rem' }}>
+            Imported {result.inserted}, skipped {result.skipped}.
+            {result.errors.length > 0 && (
+              <ul style={{ marginTop: '.4rem', paddingLeft: '1.2rem' }}>
+                {result.errors.slice(0, 10).map((e, i) => (
+                  <li key={i}>{e}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
+      <p className="muted" style={{ marginTop: '1rem' }}>
+        Imported students get a profile now, and claim it when they self-register with their own
+        email + password (the register form links the same student ID to their new login).
+      </p>
+    </div>
+  )
+}

@@ -981,9 +981,6 @@ def logout():
 @login_required
 def dashboard():
     """User dashboard"""
-    # Class reps have no dashboard — the scanner is their only page.
-    if is_class_rep_only():
-        return redirect(url_for('scan_qr_page', autostart=1))
     conn = get_db()
     cursor = conn.cursor()
     
@@ -1647,9 +1644,6 @@ def api_events_archive():
 @login_required
 def generate_qr_page():
     """Page for students to generate their QR code"""
-    # Class reps only have the scanner.
-    if is_class_rep_only():
-        return redirect(url_for('scan_qr_page', autostart=1))
     conn = get_db()
     cursor = conn.cursor()
     
@@ -1674,9 +1668,6 @@ def generate_qr_page():
 def api_generate_qr():
     """Generate QR code for student"""
     try:
-        # Class reps only have the scanner.
-        if is_class_rep_only():
-            return jsonify({'error': 'Class Representatives only have scanner access'}), 403
         data = request.get_json()
         event_id = data.get('event_id')
         

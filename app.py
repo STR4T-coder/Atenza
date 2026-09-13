@@ -196,6 +196,22 @@ def _auth_user_id_from(response):
         return str(user.get('id') or '') or None
     return str(getattr(user, 'id', '') or '') or None
 
+
+def _auth_user_email_confirmed(response):
+    """True when the response's auth user has already confirmed their email
+    (email_confirmed_at set). Happens when Supabase 'Confirm email' is OFF or
+    the account was created via the admin API with email_confirm."""
+    user = None
+    if hasattr(response, 'user'):
+        user = response.user
+    elif isinstance(response, dict):
+        user = response.get('user') or response.get('data', {}).get('user')
+    if user is None:
+        return False
+    if isinstance(user, dict):
+        return bool(user.get('email_confirmed_at'))
+    return bool(getattr(user, 'email_confirmed_at', None))
+
 def create_supabase_auth_user(email, password):
     """Create a Supabase Auth account required for the registration flow.
 
@@ -219,7 +235,10 @@ def create_supabase_auth_user(email, password):
         })
         auth_user_id = _auth_user_id_from(response)
         if auth_user_id:
-            return auth_user_id, None, False
+            # Confirmed when Supabase "Confirm email" is OFF (or this
+            # environment treats sign-up as confirmed) — reflected in
+            # email_confirmed_at on the returned user.
+            return auth_user_id, None, _auth_user_email_confirmed(response)
         err = 'Supabase Auth did not return a user record.'
     except Exception as exc:
         err = str(exc)
@@ -271,6 +290,61 @@ def send_supabase_reset_email(email, redirect_to=None):
     try:
         target = redirect_to or os.environ.get('SUPABASE_RESET_REDIRECT_URL') or request.url_root.rstrip('/') + '/login'
         response = client.auth.reset_password_for_email(email, redirect_to=target)
+        return True
+    except Exception:
+        return False
+
+
+def send_supabase_verification_email(email):
+    """Ask Supabase Auth to (re)send its own confirmation email.
+    Returns True on success; respects Supabase's rate limits (throws on hit)."""
+    client = get_supabase_client()
+    if not client or not email:
+        return False
+    try:
+        client.auth.resend({'type': 'signup', 'email': email})
+        return True
+    except Exception:
+        return False
+
+
+def is_supabase_confirmed(auth_user_id):
+    """Poll Supabase Auth for the user's current email-confirmation status.
+    Returns True when confirmed, False when not / unreachable."""
+    client = get_supabase_client()
+    if not client or not auth_user_id:
+        return False
+    try:
+        response = client.auth.admin.get_user_by_id(auth_user_id)
+        user = getattr(response, 'user', None)
+        if user is None and isinstance(response, dict):
+            user = response.get('user') or response.get('data', {}).get('user')
+        if user is None:
+            return False
+        if isinstance(user, dict):
+            return bool(user.get('email_confirmed_at'))
+        return bool(getattr(user, 'email_confirmed_at', None))
+    except Exception:
+        return False
+
+
+def sync_supabase_confirmation(user_id, auth_user_id):
+    """If the Supabase Auth identity for this local user is now email-confirmed,
+    activate the local account (source of truth for access) and return True."""
+    if not auth_user_id or not is_supabase_confirmed(auth_user_id):
+        return False
+    try:
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute('''
+            UPDATE users
+            SET is_verified = 1,
+                email_verification_token = NULL,
+                email_verified_at = CURRENT_TIMESTAMP::text
+            WHERE id = ?
+        ''', (user_id,))
+        conn.commit()
+        conn.close()
         return True
     except Exception:
         return False
@@ -1056,22 +1130,31 @@ def register():
         user_id = cursor.fetchone()[0]
 
         if auth_confirmed:
-            # Auth identity was email-confirmed at creation — skip the local gate.
+            # Auth identity was email-confirmed at creation (Confirm-email OFF in
+            # Supabase, or admin-created identity) — skip the local gate.
             cursor.execute('''UPDATE users SET is_verified = 1, email_verification_token = NULL, email_verified_at = CURRENT_TIMESTAMP WHERE id = ?''', (user_id,))
             conn.commit()
             sent = True
+        elif auth_user_id:
+            # Supabase Auth owns the email gate: sign_up already dispatched (or is
+            # queued to dispatch) Supabase's own confirmation email because "Confirm
+            # email" is ON. Do NOT fabricate a local token/email — the account stays
+            # pending here until login syncs the confirmed flag from Supabase.
+            cursor.execute('''UPDATE users SET email_verification_token = NULL, email_verified_at = NULL WHERE id = ?''', (user_id,))
+            conn.commit()
+            sent = False
         else:
-            # Store a random verification token and attempt SMTP delivery.
+            # No Supabase identity (unconfigured or recoverable fallback) — use the
+            # app's own SMTP. Grace mode: if no mail server is configured, sending
+            # always fails and the user would be stranded unverified with no way to
+            # login. Activate the account immediately instead — the email gate
+            # becomes effective the moment MAIL_SERVER is configured.
             verification_token = secrets.token_urlsafe(32)
             cursor.execute('''UPDATE users SET email_verification_token = ?, email_verified_at = NULL WHERE id = ?''', (verification_token, user_id))
             conn.commit()
 
             sent = send_verification_email(email, verification_token)
 
-            # Grace mode: if no mail server is configured, sending always fails and the
-            # user would be stranded unverified with no way to login. Activate the
-            # account immediately instead — the email gate becomes effective the moment
-            # MAIL_SERVER is configured.
             if not sent:
                 cursor.execute('''
                     UPDATE users SET is_verified = 1, email_verification_token = NULL
@@ -1087,10 +1170,12 @@ def register():
         session.pop('pending_password_hash', None)
 
         # Log registration
-        log_action(user_id, 'register', f"Student {student_id} registered; email_verified={int(sent)}; auth_confirmed={auth_confirmed}; auth_user_id={auth_user_id[:8] if auth_user_id else 'local'}")
+        log_action(user_id, 'register', f"Student {student_id} registered; email_verified={int(auth_confirmed)}; source={'supabase' if auth_user_id else 'local'}; auth_user_id={auth_user_id[:8] if auth_user_id else 'local'}")
 
         if auth_confirmed:
             flash('Registration successful! Your account is active — email verification was handled at authentication.', 'success')
+        elif auth_user_id:
+            flash(f'Registration successful! Check your email — Supabase sent a verification link to {email}. You will be able to log in once it is confirmed.', 'success')
         elif sent:
             flash('Registration successful! Check your email to verify your account.', 'success')
         else:
@@ -1130,9 +1215,11 @@ def verify_email(token):
 
 @app.route('/verify-email/resend/<student_id>', methods=['GET'])
 def resend_verification(student_id):
-    """Resend the verification email for an unverified account. In grace mode
-    (no mail server configured) the account is activated immediately instead
-    of stranding the user."""
+    """Resend the verification email for an unverified account. Supabase-managed
+    accounts (auth_user_id present) resend through Supabase Auth so the email
+    comes from Supabase. Local-only accounts use the app's own SMTP; in grace
+    mode (no mail server configured) the account is activated immediately
+    instead of stranding the user."""
     if not student_id:
         flash('Missing student ID.', 'danger')
         return redirect(url_for('login'))
@@ -1140,7 +1227,7 @@ def resend_verification(student_id):
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute('''
-        SELECT id, email, first_name, is_verified
+        SELECT id, email, first_name, is_verified, auth_user_id
         FROM users
         WHERE student_id = ? AND is_active = 1
     ''', (student_id,))
@@ -1153,6 +1240,21 @@ def resend_verification(student_id):
     if user['is_verified']:
         conn.close()
         flash('This account is already verified. You can login now.', 'success')
+        return redirect(url_for('login'))
+
+    # Supabase-managed account: ask Supabase Auth to resend its own
+    # confirmation email. Never auto-activate here — the email gate is owned by
+    # Supabase and login will sync the confirmed flag when it lands.
+    if user['auth_user_id']:
+        conn.close()
+        if send_supabase_verification_email(user['email']):
+            log_action(user['id'], 'verification_resent',
+                       f"Supabase confirmation email resent to {user['email']}")
+            flash('Verification email resent (sent by Supabase). Check your inbox, including spam.', 'success')
+        else:
+            log_action(user['id'], 'verification_resent_failed',
+                       f"Supabase resend failed for {user['email']}")
+            flash('Verification email could not be resent (Supabase may be rate-limiting). Try again in a few minutes.', 'danger')
         return redirect(url_for('login'))
 
     # Issue a fresh one-time token so no stale link is reused.
@@ -1227,6 +1329,15 @@ def login():
                 log_action(user['id'], 'verify_first_login',
                            f"Account {student_id} verified on first login (no email on file)")
                 user = dict(user); user['is_verified'] = 1
+
+            if matched and not user['is_verified'] and user['auth_user_id']:
+                # Supabase owns the email gate: the student clicked Supabase's
+                # confirmation link, so the auth identity is now confirmed —
+                # mirror that into the local account (source of truth for access).
+                if sync_supabase_confirmation(user['id'], user['auth_user_id']):
+                    log_action(user['id'], 'verify_supabase_sync',
+                               f"Account {student_id} auto-activated via Supabase email confirmation")
+                    user = dict(user); user['is_verified'] = 1
 
             if not matched:
                 conn.close()
@@ -1963,12 +2074,29 @@ def admin_verify_user():
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute('''
+        SELECT auth_user_id FROM users WHERE id = ?
+    ''', (user_id,))
+    row = cursor.fetchone()
+    auth_user_id = row['auth_user_id'] if row else None
+
+    cursor.execute('''
         UPDATE users SET is_verified = 1, email_verification_token = NULL,
             email_verified_at = CURRENT_TIMESTAMP::text
         WHERE id = ? AND is_active = 1
     ''', (user_id,))
     conn.commit()
     conn.close()
+
+    # Keep Supabase Auth in sync: officially confirm the identity there so the
+    # two stores don't drift. Best-effort only — local verification is what
+    # actually grants access.
+    if auth_user_id:
+        client = get_supabase_client()
+        if client:
+            try:
+                client.auth.admin.update_user_by_id(auth_user_id, {'email_confirm': True})
+            except Exception:
+                pass
 
     log_action(session['user_id'], 'verify_manual', f"Admin manually verified user id={user_id}")
     return jsonify({'success': True, 'message': 'User verified successfully.'})

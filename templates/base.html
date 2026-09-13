@@ -202,7 +202,16 @@
           <div class="debug-modal-summary" id="debugModalSummary">
             <span class="debug-token">loading...</span>
           </div>
-          <pre class="debug-modal-output" id="debugModalOutput">{}</pre>
+          <div class="debug-modal-grid">
+            <section class="debug-panel">
+              <div class="debug-panel-title">Request Flow</div>
+              <pre class="debug-modal-output" id="debugFlowOutput">{}</pre>
+            </section>
+            <section class="debug-panel">
+              <div class="debug-panel-title">Audit Logs</div>
+              <pre class="debug-modal-output" id="debugLogsOutput">{}</pre>
+            </section>
+          </div>
         </div>
       </div>
     </div>
@@ -288,14 +297,21 @@
       // Debug modal integration from shared layout.
       (function(){
         const modal = document.getElementById('debugModalBackdrop');
-        const output = document.getElementById('debugModalOutput');
+        const flowOutput = document.getElementById('debugFlowOutput');
+        const logsOutput = document.getElementById('debugLogsOutput');
         const summary = document.getElementById('debugModalSummary');
         const close = document.getElementById('debugModalClose');
         const brand = document.getElementById('brandLogoLink');
 
         function setContent(payload){
-          if (!(modal && output && summary)) return;
-          output.textContent = JSON.stringify(payload, null, 2);
+          if (!(modal && flowOutput && logsOutput && summary)) return;
+
+          const flow = payload.flow || [];
+          const logs = payload.logs || [];
+
+          flowOutput.textContent = JSON.stringify(flow, null, 2);
+          logsOutput.textContent = JSON.stringify(logs, null, 2);
+
           const roles = Array.isArray(payload.roles) ? payload.roles.join(', ') : String(payload.roles || 'unknown');
           summary.innerHTML = '<span class="debug-token">user: ' + escapeHtml(payload.user || 'anonymous') + '</span>' +
             '<span class="debug-token">roles: ' + escapeHtml(roles) + '</span>' +
@@ -314,7 +330,8 @@
             .then(resp => resp.ok ? resp.json() : Promise.reject(resp))
             .then(setContent)
             .catch(() => {
-              output.textContent = '{\n  "error": "debug metadata is not available for this session"\n}';
+              flowOutput.textContent = '{\n  "error": "debug metadata is not available for this session"\n}';
+              logsOutput.textContent = '{\n  "error": "no logs"\n}';
             });
         }
 

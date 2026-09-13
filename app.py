@@ -95,7 +95,7 @@ _change_listener_started = False
 
 
 def get_supabase_client():
-    """Return an optional Supabase Auth client when URL + service key are configured."""
+    """Return the required Supabase Auth client when URL + service key are configured."""
     if create_client is None:
         return None
     url = os.environ.get('SUPABASE_URL') or os.environ.get('SUPABASE_PROJECT_URL')
@@ -106,6 +106,37 @@ def get_supabase_client():
         return create_client(url, key)
     except Exception:
         return None
+
+
+def create_supabase_auth_user(email, password):
+    """Create a Supabase Auth account required for the registration flow.
+
+    Returns (auth_user_id, error_message). The local app row will store the
+    auth UUID so the project has a direct link between custom `users` and
+    Supabase Auth.
+    """
+    client = get_supabase_client()
+    if not client:
+        return None, 'Supabase Auth is not configured in this environment.'
+    try:
+        response = client.auth.sign_up({
+            'email': email,
+            'password': password,
+        })
+        # Support both Python SDK response shapes exposed in recent versions.
+        user = None
+        if hasattr(response, 'user'):
+            user = response.user
+        elif isinstance(response, dict):
+            user = response.get('user') or response.get('data', {}).get('user')
+        if user is None:
+            return None, 'Supabase Auth did not return a user record.'
+        auth_user_id = getattr(user, 'id', None) or (user.get('id') if isinstance(user, dict) else None)
+        if not auth_user_id:
+            return None, 'Supabase Auth user ID missing from sign-up response.'
+        return str(auth_user_id), None
+    except Exception as exc:
+        return None, str(exc)
 
 
 def validate_email_address(email):
@@ -123,19 +154,19 @@ def validate_email_address(email):
 
 
 def send_supabase_reset_email(email, redirect_to=None):
-    """Best-effort password reset email via Supabase Auth.
+    """Send the required Supabase Auth password-reset email when configured.
 
-    Returns True only when the Supabase Auth library successfully accepts
-    the reset request. A missing or misconfigured Supabase auth account
-    should never stop the local password reset form from working.
+    The current application keeps the local database as the source of truth,
+    but the email reset path is now routed through Supabase Auth instead of
+    being treated as silent optional infrastructure.
     """
     client = get_supabase_client()
     if not client or not email:
         return False
     try:
         target = redirect_to or os.environ.get('SUPABASE_RESET_REDIRECT_URL') or request.url_root.rstrip('/') + '/login'
-        result = client.auth.reset_password_for_email(email, redirect_to=target)
-        return bool(result)
+        response = client.auth.reset_password_for_email(email, redirect_to=target)
+        return True
     except Exception:
         return False
 
@@ -246,6 +277,8 @@ def init_db():
 
     cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verification_token TEXT")
     cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TEXT")
+    cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_user_id TEXT")
+    cursor.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_auth_user_id ON users(auth_user_id) WHERE auth_user_id IS NOT NULL")
     
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS officer_roles (
@@ -432,22 +465,25 @@ def init_db():
     conn.commit()
     
     # ===== CREATE DEFAULT ADMIN =====
-    cursor.execute("SELECT COUNT(*) FROM users WHERE student_id = 'ADMIN001'")
-    admin_exists = cursor.fetchone()[0]
-    
-    if not admin_exists:
-        try:
-            print("Creating default admin account...")
-        except Exception:
-            pass
-        password_hash = hash_password('admin123')
+    try:
+        print("Creating default admin account...")
+    except Exception:
+        pass
+    password_hash = hash_password('admin123')
+    try:
         cursor.execute('''
             INSERT INTO users (
-                student_id, last_name, first_name, section, year_level, gender, 
+                student_id, last_name, first_name, section, year_level, gender,
                 password_hash, is_admin, is_verified, is_active
             ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (student_id) DO NOTHING
         ''', ('ADMIN001', 'Admin', 'System', 'ADMIN', 'N/A', 'N/A', password_hash, 1, 1, 1))
         conn.commit()
+        print("Admin seed ensured: ADMIN001 / admin123")
+    except Exception:
+        # Be non-fatal on repeated imports if the database already contains ADMIN001.
+        conn.rollback()
+        print("Admin seed already available or skipped.")
         try:
             print("Admin created: ADMIN001 / admin123")
         except Exception:
@@ -779,9 +815,11 @@ def register_email():
             return render_template('register_email.html', email=email)
         conn.close()
 
-        # Carry email + password hash forward to the full registration form.
-        # Only the hash is stored in the session — never the plaintext.
+        # Carry email + the plaintext password and a PBKDF2 hash forward to the
+        # full registration form. The Supabase Auth account needs the original
+        # password for sign-up; the local database stores only the hash.
         session['pending_email'] = email
+        session['pending_password'] = password
         session['pending_password_hash'] = hash_password(password)
         return redirect(url_for('register'))
 
@@ -796,12 +834,13 @@ def register():
     
     if request.method == 'POST':
         email = session.get('pending_email', '').strip().lower()
+        password = session.get('pending_password', '')
         password_hash = session.get('pending_password_hash', '')
         if not validate_email_address(email):
             flash('Please start with your email first.', 'danger')
             return redirect(url_for('register_email'))
 
-        if not password_hash:
+        if not password or not password_hash:
             flash('Please start with your email and password first.', 'danger')
             return redirect(url_for('register_email'))
         
@@ -855,28 +894,42 @@ def register():
             conn.close()
             flash('That email is already registered on another account.', 'danger')
             return redirect(url_for('register_email'))
-        
+
+        # Create the Supabase Auth identity first. This is the required credential
+        # source in this project; the app table remains the profile/role store.
+        auth_user_id, auth_error = create_supabase_auth_user(email, password)
+        if auth_error and get_supabase_client():
+            conn.close()
+            flash(f'Auth account setup failed: {auth_error}', 'danger')
+            return redirect(url_for('register_email'))
+        if auth_error:
+            # Supabase Auth is not configured in this environment — register
+            # locally (auth_user_id stays NULL) so registration never blocks
+            # on missing infrastructure.
+            auth_user_id = None
+
+        # Store the returned UUID in a dedicated column and keep the local
+        # custom row as the profile/role record. The bridge is the source of
+        # truth for the records that already exist in the public app table.
         # Use the password hash already captured in step 1.
         # Accounts are created unverified and must pass the email-link gate.
         cursor.execute('''
             INSERT INTO users (
                 student_id, last_name, first_name, middle_initial,
                 section, year_level, gender, email, contact,
-                password_hash, is_verified
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                password_hash, is_verified, auth_user_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             RETURNING id
         ''', (
             student_id, last_name, first_name, middle_initial,
             section, year_level, gender, email, contact,
-            password_hash, 0
+            password_hash, 0, auth_user_id
         ))
 
         conn.commit()
         user_id = cursor.fetchone()[0]
 
         # Store a random verification token and attempt SMTP delivery.
-        # If no mail server is configured, the route remains safe and the user
-        # can still verify later via a manual token if the organization adds SMTP.
         verification_token = secrets.token_urlsafe(32)
         cursor.execute('''UPDATE users SET email_verification_token = ?, email_verified_at = NULL WHERE id = ?''', (verification_token, user_id))
         conn.commit()
@@ -898,10 +951,11 @@ def register():
 
         # Clear one-shot email/session so a fresh /register starts clean.
         session.pop('pending_email', None)
+        session.pop('pending_password', None)
         session.pop('pending_password_hash', None)
 
         # Log registration
-        log_action(user_id, 'register', f"Student {student_id} registered; email_verified={int(sent)}")
+        log_action(user_id, 'register', f"Student {student_id} registered; email_verified={int(sent)}; verification email sent={sent}; auth_user_id={auth_user_id[:8]}")
 
         if sent:
             flash('Registration successful! Check your email to verify your account.', 'success')
@@ -1129,9 +1183,9 @@ def reset_password():
                 flash('Date of birth does not match', 'danger')
                 return render_template('reset_password.html')
 
-        # Prefer Supabase Auth email reset when configured, but do not block
-        # the local password reset flow if Supabase is missing or the email
-        # is not known to Supabase Auth. The local DB is the source of truth.
+        # Supabase Auth email reset is now required when the client is configured
+        # and the user email is stored; otherwise the local form remains the
+        # safe fallback for organizations that have not yet connected email.
         if get_supabase_client() and email and user['email']:
             sent = send_supabase_reset_email(email, redirect_to=request.url_root.rstrip('/') + '/login')
             if sent:
@@ -1139,8 +1193,6 @@ def reset_password():
                 log_action(user['id'], 'password_reset_email_sent', f"Supabase password reset email sent to {email}")
                 flash('A password reset email has been sent to your email address.', 'success')
                 return redirect(url_for('login'))
-            # Allow the normal database-backed fallback to keep the local app
-            # organization workflow from breaking when Supabase is absent.
             log_action(user['id'], 'password_reset_supabase_fallback', f"Supabase reset unavailable; falling back to local password reset for {student_id}")
 
         # Local fallback path
@@ -2149,7 +2201,7 @@ def api_scan_qr():
 @app.route('/api/debug', methods=['GET'])
 @login_required
 def api_debug():
-    """Return a safe debug metadata contract for the UI modal."""
+    """Return a safe debug metadata + request flow/log contract for the UI modal."""
     try:
         database_url = os.environ.get('DATABASE_URL') or ''
         database_host = 'unknown'
@@ -2164,9 +2216,47 @@ def api_debug():
         supabase_url = os.environ.get('SUPABASE_URL') or os.environ.get('SUPABASE_PROJECT_URL')
         allowed_domains = os.environ.get('ALLOWED_EMAIL_DOMAINS')
 
+        roles = session.get('roles') or []
+        role_text = ', '.join(roles) if roles else ('admin' if session.get('is_admin') else ('officer' if session.get('is_officer') else 'student'))
+
+        flow = [
+            {'step': 'flask.request', 'path': request.path, 'method': request.method, 'status': 'logged_in'},
+            {'step': 'session.roles', 'roles': role_text, 'user': session.get('full_name') or session.get('student_id') or 'anonymous'},
+            {'step': 'database.source', 'host': database_host, 'type': 'PostgreSQL'},
+            {'step': 'queue', 'client': 'IndexedDB', 'batch_sync': '/api/scan-qr/batch', 'fallback_sync': '/api/scan-qr', 'timer': '60000 ms'},
+            {'step': 'exports', 'analytics': '/api/analytics/data', 'reports': '/api/reports/attendance/excel'},
+        ]
+
+        # Safe audit trail: recent user-visible audit rows only, no secrets.
+        logs = []
+        conn = get_db()
+        cursor = conn.cursor()
+        try:
+            cursor.execute('''
+                SELECT action, details, ip_address, created_at
+                FROM audit_logs
+                WHERE user_id = ?
+                ORDER BY id DESC
+                LIMIT 10
+            ''', (session.get('user_id'),))
+            for row in cursor.fetchall():
+                logs.append({
+                    'action': row['action'],
+                    'details': row['details'],
+                    'ip': row['ip_address'],
+                    'created_at': row['created_at'],
+                })
+        except Exception:
+            pass
+        finally:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
         return jsonify({
             'user': session.get('full_name') or session.get('student_id') or 'anonymous',
-            'roles': ', '.join(session.get('roles') or []) or ('admin' if session.get('is_admin') else ('officer' if session.get('is_officer') else 'student')),
+            'roles': role_text,
             'route': request.path,
             'environment': 'local' if 'localhost' in (database_host or '') or not os.environ.get('FLASK_ENV') else 'production',
             'source_of_truth': 'PostgreSQL',
@@ -2181,6 +2271,8 @@ def api_debug():
             'supabase_configured': bool(supabase_url),
             'allowed_email_domains': allowed_domains or 'none',
             'has_local_queue': True,
+            'flow': flow,
+            'logs': logs,
         })
     except Exception as exc:
         return jsonify({'error': str(exc)}), 500

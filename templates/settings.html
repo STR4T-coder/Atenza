@@ -1,7 +1,7 @@
 {% extends "base.html" %} {% block title %}Settings - DIGITS Attendance{%
 endblock %} {% block content %}
 <div class="settings-container">
-  <h1>⚙️ Settings</h1>
+  <h1><span class="pixel-icon pixel-icon-settings" aria-hidden="true"></span> Settings</h1>
 
   <div class="settings-grid">
     <div class="settings-card">
@@ -19,7 +19,7 @@ endblock %} {% block content %}
               required
               style="padding-right:42px;"
             />
-            <button type="button" onclick="togglePwd('current_password', this)" aria-label="Show password" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; color:var(--muted);">👁️</button>
+            <button type="button" onclick="togglePwd('current_password', this)" aria-label="Show password" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; color:var(--muted);"><span class="pixel-icon pixel-icon-eye" aria-hidden="true"></span></button>
           </div>
         </div>
 
@@ -34,7 +34,7 @@ endblock %} {% block content %}
               minlength="6"
               style="padding-right:42px;"
             />
-            <button type="button" onclick="togglePwd('new_password', this)" aria-label="Show password" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; color:var(--muted);">👁️</button>
+            <button type="button" onclick="togglePwd('new_password', this)" aria-label="Show password" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; color:var(--muted);"><span class="pixel-icon pixel-icon-eye" aria-hidden="true"></span></button>
           </div>
           <small>Minimum 6 characters</small>
         </div>
@@ -49,7 +49,7 @@ endblock %} {% block content %}
               required
               style="padding-right:42px;"
             />
-            <button type="button" onclick="togglePwd('confirm_password', this)" aria-label="Show password" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; color:var(--muted);">👁️</button>
+            <button type="button" onclick="togglePwd('confirm_password', this)" aria-label="Show password" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; color:var(--muted);"><span class="pixel-icon pixel-icon-eye" aria-hidden="true"></span></button>
           </div>
         </div>
 
@@ -160,7 +160,7 @@ endblock %} {% block content %}
     if(!el) return;
     const isPwd=el.type==="password";
     el.type=isPwd?"text":"password";
-    btn.textContent=isPwd?"🙈":"👁️";
+    btn.querySelector('.pixel-icon-eye').classList.toggle('is-hidden', !isPwd);
   }
   var preview = document.getElementById('photoPreview');
   var previewImg = document.getElementById('photoPreviewImg');

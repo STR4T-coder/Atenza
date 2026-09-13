@@ -27,6 +27,62 @@ function runWhenAllReady(fn) {
 }
 window.runWhenAllReady = runWhenAllReady;
 
+// Convert any remaining visible emoji glyphs into the shared pixel icon style.
+function replaceEmojiIcons() {
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const textNodes = [];
+  let node;
+  while ((node = walker.nextNode())) {
+    if (node.parentElement && !node.parentElement.closest('script, style, .pixel-icon')) {
+      textNodes.push(node);
+    }
+  }
+  const emojiPattern = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]\uFE0F?/gu;
+  textNodes.forEach(function (textNode) {
+    if (!emojiPattern.test(textNode.nodeValue)) return;
+    emojiPattern.lastIndex = 0;
+    const fragment = document.createDocumentFragment();
+    let lastIndex = 0;
+    textNode.nodeValue.replace(emojiPattern, function (match, offset) {
+      fragment.appendChild(document.createTextNode(textNode.nodeValue.slice(lastIndex, offset)));
+      const icon = document.createElement('span');
+      icon.className = 'pixel-icon pixel-icon-generic';
+      icon.setAttribute('aria-hidden', 'true');
+      fragment.appendChild(icon);
+      lastIndex = offset + match.length;
+      return match;
+    });
+    fragment.appendChild(document.createTextNode(textNode.nodeValue.slice(lastIndex)));
+    textNode.parentNode.replaceChild(fragment, textNode);
+  });
+}
+runWhenAllReady(replaceEmojiIcons);
+
+// Shared page loader for full loads and fragment navigation.
+(function setupPageLoader() {
+  const loader = document.getElementById('pageLoadingScreen');
+  if (!loader) return;
+  let fallbackTimer;
+
+  window.showPageLoader = function () {
+    window.clearTimeout(fallbackTimer);
+    loader.classList.add('is-active');
+    document.body.classList.add('page-is-loading');
+    fallbackTimer = window.setTimeout(window.hidePageLoader, 10000);
+  };
+
+  window.hidePageLoader = function () {
+    window.clearTimeout(fallbackTimer);
+    loader.classList.remove('is-active');
+    document.body.classList.remove('page-is-loading');
+  };
+
+  window.showPageLoader();
+  window.addEventListener('load', function () {
+    window.setTimeout(window.hidePageLoader, 350);
+  }, { once: true });
+})();
+
 // Play the shared click effect for buttons, including dynamically rendered ones.
 document.addEventListener('click', function (event) {
   const button = event.target.closest('button');
@@ -48,7 +104,7 @@ document.addEventListener('click', function (event) {
   const music = document.getElementById('backgroundMusic');
   if (!music) return;
 
-  music.volume = 0.6;
+  music.volume = 0.2;
   music.loop = true;
 
   try {

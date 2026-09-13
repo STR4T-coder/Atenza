@@ -1341,6 +1341,19 @@ def login():
 
             if not matched:
                 conn.close()
+                
+                session['is_officer'] = len(roles) > 0
+                session['roles'] = [r['role'] for r in roles]
+                
+                # Log login
+                log_action(user['id'], 'login', f"User logged in")
+                
+                flash(f'Welcome back, {user["first_name"]}!', 'success')
+                # Officers/admins pick which dashboard after login; students go straight in.
+                if session.get('is_officer') or session.get('is_admin'):
+                    return redirect(url_for('dashboard_picker'))
+                return redirect(url_for('dashboard'))
+            else:
                 flash('Invalid password. Default password is your last name (lowercase).', 'danger')
                 return render_template('login.html')
 

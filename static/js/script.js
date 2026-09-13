@@ -42,6 +42,50 @@ document.addEventListener('click', function (event) {
   });
 });
 
+// Start the looping background music and retry after the first user gesture
+// when the browser blocks autoplay until interaction.
+(function setupBackgroundMusic() {
+  const music = document.getElementById('backgroundMusic');
+  if (!music) return;
+
+  music.volume = 0.6;
+  music.loop = true;
+
+  try {
+    const savedTime = Number(localStorage.getItem('digits-background-music-time'));
+    if (Number.isFinite(savedTime) && savedTime > 0) {
+      music.addEventListener('loadedmetadata', function restorePosition() {
+        music.currentTime = Math.min(savedTime, music.duration || savedTime);
+        music.removeEventListener('loadedmetadata', restorePosition);
+      });
+    }
+  } catch (error) {
+    // Storage may be unavailable in private browsing modes.
+  }
+
+  function startMusic() {
+    music.play().then(function () {
+      document.removeEventListener('pointerdown', startMusic);
+      document.removeEventListener('keydown', startMusic);
+    }).catch(function () {
+      // Autoplay will be retried after the next user gesture.
+    });
+  }
+
+  function savePosition() {
+    try {
+      localStorage.setItem('digits-background-music-time', String(music.currentTime));
+    } catch (error) {
+      // Storage may be unavailable in private browsing modes.
+    }
+  }
+
+  document.addEventListener('pointerdown', startMusic);
+  document.addEventListener('keydown', startMusic);
+  window.addEventListener('pagehide', savePosition);
+  startMusic();
+})();
+
 // ============================================================
 // Flash auto-hide (re-bound on every fragment navigation)
 // ============================================================

@@ -40,6 +40,13 @@
     />
   </head>
   <body data-button-click-sound="{{ url_for('static', filename='sound/UI sfx/BUTTON  CLICK.mp3') }}">
+    <audio
+      id="backgroundMusic"
+      src="{{ url_for('static', filename='sound/UI sfx/8BIT BGM.mp3') }}"
+      loop
+      preload="auto"
+      aria-hidden="true"
+    ></audio>
     <a href="#main" class="sr-only">Skip to content</a>
 
     <!-- Flash Messages -->

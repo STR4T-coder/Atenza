@@ -1177,24 +1177,15 @@ h1, h2, h3, h4 { font-family: var(--font-display); text-transform: uppercase; le
   display: none;
 }
 
-.auth-loader-icon {
-  width: 26px;
-  height: 26px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.auth-loader-gif {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
   border-radius: 50%;
-  background: var(--maroon);
   border: 2px solid var(--gold);
   box-shadow: 0 0 0 2px var(--auth-pixel-ink);
-  animation: authLogoSpin 900ms linear infinite;
-}
-
-.auth-loader-icon img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  border-radius: 50%;
+  background: var(--maroon);
+  display: inline-block;
 }
 
 .auth-loader-text {
@@ -1207,10 +1198,6 @@ h1, h2, h3, h4 { font-family: var(--font-display); text-transform: uppercase; le
 
 .auth-loading-button {
   cursor: wait;
-}
-
-@keyframes authLogoSpin {
-  to { transform: rotate(360deg); }
 }
 
 .auth-pixel-divider {

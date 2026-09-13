@@ -27,6 +27,31 @@ function runWhenAllReady(fn) {
 }
 window.runWhenAllReady = runWhenAllReady;
 
+// Shared page loader for full loads and fragment navigation.
+(function setupPageLoader() {
+  const loader = document.getElementById('pageLoadingScreen');
+  if (!loader) return;
+  let fallbackTimer;
+
+  window.showPageLoader = function () {
+    window.clearTimeout(fallbackTimer);
+    loader.classList.add('is-active');
+    document.body.classList.add('page-is-loading');
+    fallbackTimer = window.setTimeout(window.hidePageLoader, 6000);
+  };
+
+  window.hidePageLoader = function () {
+    window.clearTimeout(fallbackTimer);
+    loader.classList.remove('is-active');
+    document.body.classList.remove('page-is-loading');
+  };
+
+  window.showPageLoader();
+  window.addEventListener('load', function () {
+    window.setTimeout(window.hidePageLoader, 350);
+  }, { once: true });
+})();
+
 // Play the shared click effect for buttons, including dynamically rendered ones.
 document.addEventListener('click', function (event) {
   const button = event.target.closest('button');

@@ -31,12 +31,12 @@
     />
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/style.css', v='sidebar-gradient-20260914') }}"
+      href="{{ url_for('static', filename='css/style.css', v='tristan-loader-20260914') }}"
     />
     {% block extra_css %}{% endblock %}
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/pixel-theme.css', v='sprite-bg-20260914') }}"
+      href="{{ url_for('static', filename='css/pixel-theme.css', v='tristan-loader-20260914') }}"
     />
   </head>
   <body class="{% if session.user_id %}app-authenticated{% endif %}" data-button-click-sound="{{ url_for('static', filename='sound/UI sfx/BUTTON  CLICK.mp3') }}">
@@ -190,6 +190,14 @@
     <div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
     {% endif %}
 
+    <div id="pageLoadingScreen" class="page-loading-screen" role="status" aria-live="polite" aria-label="Loading page">
+      <div class="page-loading-panel">
+        <img src="{{ url_for('static', filename='img/GIF/Tristan.gif') }}" alt="" class="page-loading-sprite" />
+        <p class="page-loading-title">LOADING</p>
+        <span class="page-loading-dots" aria-hidden="true">...</span>
+      </div>
+    </div>
+
     <div class="app-shell">
     <!-- Main Content -->
     <main id="main" class="main-content" aria-busy="false">
@@ -233,7 +241,7 @@
       📴 Offline — scans will be queued locally
     </div>
     <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="true"></div>
-    <script src="{{ url_for('static', filename='js/script.js', v='bgm-20-20260914') }}"></script>
+    <script src="{{ url_for('static', filename='js/script.js', v='tristan-loader-20260914') }}"></script>
     <script src="{{ url_for('static', filename='js/offline-db.js') }}"></script>
     <script src="{{ url_for('static', filename='js/fragment-nav.js') }}"></script>
     <script>

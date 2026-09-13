@@ -318,6 +318,39 @@ body:not(.app-authenticated) .app-shell { margin-left: 0; }
 .toast-error { color: #721c24; background: #f8d7da; }
 .toast-info { color: #0c5460; background: #d1ecf1; }
 
+.page-loading-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 2200;
+  display: grid;
+  place-items: center;
+  background: rgba(45, 27, 43, .96);
+  color: var(--gold);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .16s steps(2, end), visibility 0s linear .16s;
+}
+.page-loading-screen.is-active {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+.page-loading-panel {
+  min-width: 220px;
+  padding: 22px 28px;
+  border: 3px solid var(--gold);
+  box-shadow: 6px 6px 0 #150d18;
+  background: var(--maroon-900);
+  text-align: center;
+}
+.page-loading-sprite { display: block; width: 112px; height: 112px; margin: 0 auto 10px; object-fit: contain; image-rendering: pixelated; }
+.page-loading-title { margin: 0; font-family: var(--font-display); font-size: 12px; letter-spacing: .08em; }
+.page-loading-dots { display: inline-block; width: 24px; overflow: hidden; font-family: var(--font-display); font-size: 13px; animation: loadingDots .7s steps(4, end) infinite; }
+body.page-is-loading > *:not(#pageLoadingScreen) { visibility: hidden; }
+body.page-is-loading > #pageLoadingScreen { visibility: visible; }
+
 @keyframes slideDown { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
 
 /* ============================================================

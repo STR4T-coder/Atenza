@@ -131,6 +131,7 @@
     reexecScripts(pageScripts ? pageScripts.querySelectorAll('script') : [], function () {
       // Let runWhenAllReady() re-bind flash auto-hide / validation on new content.
       document.dispatchEvent(new CustomEvent('fragment:navigated'));
+      if (window.hidePageLoader) window.hidePageLoader();
       window.scrollTo(0, 0);
     });
   }
@@ -146,6 +147,7 @@
 
   function go(url, push) {
     if (!sameOrigin(url)) { window.location.href = url; return; }
+    if (window.showPageLoader) window.showPageLoader();
     beforeLeave();
     var main = document.getElementById('main');
     if (main) main.setAttribute('aria-busy', 'true');
@@ -160,6 +162,7 @@
       })
       .catch(function () {
         // Offline or server error → let the SW / server handle a full navigation.
+        if (window.hidePageLoader) window.hidePageLoader();
         window.location.href = url;
       });
   }

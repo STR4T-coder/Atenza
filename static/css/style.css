@@ -329,6 +329,7 @@ h1, h2, h3, h4 { font-family: var(--font-display); text-transform: uppercase; le
   text-align: center;
   animation: loginLoadingOut .35s steps(3, end) 1.35s forwards;
 }
+.login-loading-screen.login-loading-finished { opacity: 0; visibility: hidden; pointer-events: none; }
 .login-loading-title, .login-loading-status { font-family: var(--font-display); margin: 0; }
 .login-loading-title { font-size: 14px; letter-spacing: .08em; }
 .login-loading-status { color: rgba(255,255,255,.82); font-size: 10px; }
@@ -343,10 +344,10 @@ h1, h2, h3, h4 { font-family: var(--font-display); text-transform: uppercase; le
 .fox-body::after { content: ''; position: absolute; left: 16px; top: 8px; width: 16px; height: 10px; background: #ffd700; box-shadow: 0 0 0 3px #150d18; }
 .fox-tail { position: absolute; left: 18px; top: 78px; width: 42px; height: 28px; background: #f28c28; border: 6px solid #150d18; transform: skewY(24deg); box-shadow: inset 10px -4px 0 #bf4b27; }
 .fox-leg { position: absolute; top: 106px; width: 13px; height: 24px; background: #49e6ef; border: 4px solid #150d18; }
-.fox-leg-left { left: 58px; animation: foxLegA .28s steps(2, end) infinite; }.fox-leg-right { left: 94px; animation: foxLegB .28s steps(2, end) infinite; }
+.fox-leg-left { left: 58px; animation: foxLegA .36s steps(2, end) infinite; }.fox-leg-right { left: 94px; animation: foxLegB .36s steps(2, end) infinite; }
 @keyframes foxWalk { 50% { transform: translateY(-3px); } }
-@keyframes foxLegA { 50% { transform: translateY(-4px); } }
-@keyframes foxLegB { 50% { transform: translateY(3px); } }
+@keyframes foxLegA { 0%, 100% { transform: translateY(2px); } 50% { transform: translateY(-5px); } }
+@keyframes foxLegB { 0%, 100% { transform: translateY(-5px); } 50% { transform: translateY(2px); } }
 @keyframes loadingDots { 0% { width: 8px; } 50% { width: 16px; } 100% { width: 24px; } }
 @keyframes loginLoadingOut { to { opacity: 0; visibility: hidden; pointer-events: none; } }
 

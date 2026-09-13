@@ -31,12 +31,12 @@
     />
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/style.css', v='login-fox-20260914') }}"
+      href="{{ url_for('static', filename='css/style.css', v='login-fox-v2-20260914') }}"
     />
     {% block extra_css %}{% endblock %}
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/pixel-theme.css', v='login-fox-20260914') }}"
+      href="{{ url_for('static', filename='css/pixel-theme.css', v='login-fox-v2-20260914') }}"
     />
   </head>
   <body data-button-click-sound="{{ url_for('static', filename='sound/UI sfx/BUTTON  CLICK.mp3') }}">
@@ -205,6 +205,24 @@
       <p class="login-loading-title">ACCESS GRANTED</p>
       <p class="login-loading-status">CYBER FOX ONLINE <span class="loading-dots">...</span></p>
     </div>
+    <script>
+      (function () {
+        var loadingScreen = document.getElementById('loginLoadingScreen');
+        if (!loadingScreen) return;
+        var destinationUrl = new URL(window.location.href);
+        destinationUrl.searchParams.delete('login_transition');
+        var destination = destinationUrl.pathname + destinationUrl.search + destinationUrl.hash;
+        var watchdog = window.setTimeout(function () {
+          window.location.replace(destination);
+        }, 5000);
+        function finishLoginTransition() {
+          window.clearTimeout(watchdog);
+          loadingScreen.classList.add('login-loading-finished');
+          window.history.replaceState({}, document.title, destination);
+        }
+        window.setTimeout(finishLoginTransition, 1350);
+      })();
+    </script>
     {% endif %}
     <!-- Main Content -->
     <main id="main" class="main-content" aria-busy="false">

@@ -647,13 +647,22 @@ def index():
 # ===== REGISTRATION =====
 @app.route('/register/email', methods=['GET', 'POST'])
 def register_email():
-    """Step 1 of registration: collect the email before showing the full form.
-    The registration form already has many inputs, so email is grabbed first."""
+    """Step 1 of registration: collect email + password before the full form."""
     if request.method == 'POST':
         email = request.form.get('email', '').strip().lower()
+        password = request.form.get('password', '')
+        confirm_password = request.form.get('confirm_password', '')
         
         if not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]+$', email):
             flash('Please enter a valid email address.', 'danger')
+            return render_template('register_email.html', email=email)
+        
+        if len(password) < 6:
+            flash('Password must be at least 6 characters.', 'danger')
+            return render_template('register_email.html', email=email)
+
+        if password != confirm_password:
+            flash('Passwords do not match.', 'danger')
             return render_template('register_email.html', email=email)
         
         # Check email uniqueness
@@ -666,8 +675,10 @@ def register_email():
             return render_template('register_email.html', email=email)
         conn.close()
         
-        # Carry it forward to the full registration form
+        # Carry email + password hash forward to the full registration form.
+        # Only the hash is stored in the session — never the plaintext.
         session['pending_email'] = email
+        session['pending_password_hash'] = hash_password(password)
         return redirect(url_for('register'))
     
     return render_template('register_email.html')
@@ -681,8 +692,13 @@ def register():
     
     if request.method == 'POST':
         email = session.get('pending_email', '').strip().lower()
+        password_hash = session.get('pending_password_hash', '')
         if not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]+$', email):
             flash('Please start with your email first.', 'danger')
+            return redirect(url_for('register_email'))
+        
+        if not password_hash:
+            flash('Please start with your email and password first.', 'danger')
             return redirect(url_for('register_email'))
         
         # Get form data
@@ -694,17 +710,10 @@ def register():
         year_level = request.form.get('year_level', '').strip()
         gender = request.form.get('gender', '').strip()
         contact = request.form.get('contact', '').strip()
-        password = request.form.get('password', '').strip()
-        confirm_password = request.form.get('confirm_password', '').strip()
         
         # Validate required fields
-        if not all([student_id, last_name, first_name, section, year_level, gender, password]):
+        if not all([student_id, last_name, first_name, section, year_level, gender]):
             flash('Please fill in all required fields', 'danger')
-            return render_template('register.html')
-        
-        # Validate password match
-        if password != confirm_password:
-            flash('Passwords do not match', 'danger')
             return render_template('register.html')
         
         # Validate student ID format (e.g., 2402417)
@@ -743,11 +752,7 @@ def register():
             flash('That email is already registered on another account.', 'danger')
             return redirect(url_for('register_email'))
         
-        # Hash password (default: last name, but use provided password)
-        password_hash = hash_password(password)
-        
-        # Insert user (returning the new auto id — Postgres has no lastrowid)
-        # NOTE: photo is uploaded later from Settings; DOB is no longer collected.
+        # Use the password hash already captured in step 1
         cursor.execute('''
             INSERT INTO users (
                 student_id, last_name, first_name, middle_initial,
@@ -765,8 +770,9 @@ def register():
         user_id = cursor.fetchone()[0]
         conn.close()
         
-        # Clear the one-shot email so a fresh /register starts clean
+        # Clear the one-shot session data so a fresh /register starts clean
         session.pop('pending_email', None)
+        session.pop('pending_password_hash', None)
         
         # Log registration
         log_action(user_id, 'register', f"Student {student_id} registered")

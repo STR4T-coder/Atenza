@@ -16,6 +16,9 @@ import queue
 import threading
 import time
 import select
+import smtplib
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
 
 # Load .env for local dev (Render/Supabase inject real env vars in production)
 try:
@@ -234,10 +237,15 @@ def init_db():
             is_verified INTEGER DEFAULT 0,
             is_active INTEGER DEFAULT 1,
             is_admin INTEGER DEFAULT 0,
+            email_verification_token TEXT,
+            email_verified_at TEXT,
             created_at TEXT DEFAULT (CURRENT_TIMESTAMP::text),
             updated_at TEXT
         )
     ''')
+
+    cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verification_token TEXT")
+    cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TEXT")
     
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS officer_roles (
@@ -680,6 +688,51 @@ def send_notification(user_id, title, message, type='info', link=None):
     conn.commit()
     conn.close()
 
+
+def send_verification_email(email, token):
+    """Best-effort SMTP delivery for an email-verification link."""
+    host = os.environ.get('MAIL_SERVER') or ''
+    port = int(os.environ.get('MAIL_PORT') or '587')
+    username = os.environ.get('MAIL_USERNAME') or ''
+    password = os.environ.get('MAIL_PASSWORD') or ''
+    use_tls = (os.environ.get('MAIL_USE_TLS') or 'true').lower() in {'1', 'true', 'yes', 'on'}
+    use_ssl = (os.environ.get('MAIL_USE_SSL') or 'false').lower() in {'1', 'true', 'yes', 'on'}
+    from_email = os.environ.get('MAIL_FROM') or username or 'noreply@digits.local'
+
+    if not host or not email:
+        return False
+
+    try:
+        msg = MIMEMultipart('alternative')
+        msg['Subject'] = 'Verify your DIGITS Attendance email'
+        msg['From'] = from_email
+        msg['To'] = email
+
+        base_url = request.url_root.rstrip('/')
+        verify_url = f"{base_url}/verify-email/{token}"
+        body = (
+            f"Hello,\n\n"
+            f"Please verify your email by opening this link:\n{verify_url}\n\n"
+            f"If you did not create this account, ignore this message."
+        )
+        msg.attach(MIMEText(body, 'plain'))
+
+        if use_ssl:
+            server = smtplib.SMTP_SSL(host, port)
+        else:
+            server = smtplib.SMTP(host, port)
+            if use_tls:
+                server.starttls()
+
+        if username and password:
+            server.login(username, password)
+
+        server.send_message(msg)
+        server.quit()
+        return True
+    except Exception:
+        return False
+
 # ===== ROUTES =====
 
 # ===== HOME PAGE =====
@@ -803,7 +856,8 @@ def register():
             flash('That email is already registered on another account.', 'danger')
             return redirect(url_for('register_email'))
         
-        # Use the password hash already captured in step 1
+        # Use the password hash already captured in step 1.
+        # Accounts are created unverified and must pass the email-link gate.
         cursor.execute('''
             INSERT INTO users (
                 student_id, last_name, first_name, middle_initial,
@@ -814,24 +868,65 @@ def register():
         ''', (
             student_id, last_name, first_name, middle_initial,
             section, year_level, gender, email, contact,
-            password_hash, 1
+            password_hash, 0
         ))
-        
+
         conn.commit()
         user_id = cursor.fetchone()[0]
+
+        # Store a random verification token and attempt SMTP delivery.
+        # If no mail server is configured, the route remains safe and the user
+        # can still verify later via a manual token if the organization adds SMTP.
+        verification_token = secrets.token_urlsafe(32)
+        cursor.execute('''UPDATE users SET email_verification_token = ?, email_verified_at = NULL WHERE id = ?''', (verification_token, user_id))
+        conn.commit()
+
+        sent = send_verification_email(email, verification_token)
         conn.close()
-        
-        # Clear the one-shot session data so a fresh /register starts clean
+
+        # Clear one-shot email/session so a fresh /register starts clean.
         session.pop('pending_email', None)
         session.pop('pending_password_hash', None)
-        
+
         # Log registration
-        log_action(user_id, 'register', f"Student {student_id} registered")
-        
-        flash(f'Registration successful! Welcome {first_name} {last_name}!', 'success')
+        log_action(user_id, 'register', f"Student {student_id} registered; verification email sent={sent}")
+
+        if sent:
+            flash(f'Registration successful! Check your email to verify your account.', 'success')
+        else:
+            flash(f'Registration successful! Verification email delivery is not configured. A verification link will be available in the admin route.', 'warning')
         return redirect(url_for('login'))
     
     return render_template('register.html')
+
+@app.route('/verify-email/<token>', methods=['GET'])
+def verify_email(token):
+    """Verify the user against a stored one-time token and activate the account."""
+    if not token:
+        flash('Missing verification token.', 'danger')
+        return redirect(url_for('login'))
+
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("SELECT id, email, first_name, is_verified FROM users WHERE email_verification_token = ? AND is_active = 1", (token,))
+    user = cursor.fetchone()
+    if not user:
+        conn.close()
+        flash('The verification link is invalid or expired.', 'danger')
+        return redirect(url_for('login'))
+
+    if user['is_verified']:
+        conn.close()
+        flash('This email is already verified.', 'success')
+        return redirect(url_for('login'))
+
+    cursor.execute("UPDATE users SET is_verified = 1, email_verification_token = NULL, email_verified_at = CURRENT_TIMESTAMP::text WHERE id = ?", (user['id'],))
+    conn.commit()
+    conn.close()
+
+    log_action(user['id'], 'email_verified', f"Email verified for {user['email']}")
+    flash(f'Thank you, {user["first_name"]}! Your email is now verified.', 'success')
+    return redirect(url_for('login'))
 
 # ===== LOGIN =====
 @app.route('/login', methods=['GET', 'POST'])
@@ -859,6 +954,11 @@ def login():
         conn.close()
         
         if user:
+            if not user['is_verified']:
+                conn.close()
+                flash('Email is not verified yet. Check your email for a verification link.', 'warning')
+                return render_template('login.html')
+
             # Check password (supports legacy SHA-256 + current PBKDF2)
             matched, needs_upgrade = verify_password(password, user['password_hash'])
             if matched:

@@ -12,10 +12,12 @@
     <span id="syncStatus" class="small muted" role="status" aria-live="polite">Checking sync status…</span>
     <span id="queueEventLabel" class="small muted" style="margin-left:4px;"></span>
     <div style="flex:1;"></div>
+    {% if not is_class_rep_only %}
     <button class="btn btn-sm btn-ghost" onclick="exportOfflineExcel()" title="Export queued scans to Excel (Date, Timestamp, Name, Section sorted A-Z by surname)">📊 Export Excel</button>
-    <button class="btn btn-sm btn-primary" onclick="syncOfflineQueue()" title="Push queued scans to server when back online">🔄 Sync Now</button>
     <button class="btn btn-sm btn-ghost" onclick="syncToSheets()" title="Sync to Google Sheets (needs GOOGLE_SHEET_ID env)">☁️ Sheets Sync</button>
-    {% if not is_class_rep_only %}<a class="btn btn-sm btn-ghost" href="{{ url_for('officer_dashboard') }}#savedReports" title="Download reports saved in Supabase">⬇ Saved Reports</a>{% endif %}
+    <a class="btn btn-sm btn-ghost" href="{{ url_for('officer_dashboard') }}#savedReports" title="Download reports saved in Supabase">⬇ Saved Reports</a>
+    {% endif %}
+    <button class="btn btn-sm btn-primary" onclick="syncOfflineQueue()" title="Push queued scans to server when back online">🔄 Sync Now</button>
     <button class="btn btn-sm btn-ghost" onclick="clearOfflineQueue()" title="Clear local queue">🗑 Clear</button>
   </div>
 
@@ -82,7 +84,7 @@
       <h2 style="margin:0;">📋 Scan History</h2>
       <div style="display:flex; gap:8px;">
         <button class="btn btn-sm btn-ghost" onclick="loadScanHistory()" title="Refresh history">🔄 Refresh</button>
-        <button class="btn btn-sm btn-primary" onclick="exportServerExcel()" title="Export scan history (current event, or all events) to Excel">⬇ Export Excel</button>
+        {% if not is_class_rep_only %}<button class="btn btn-sm btn-primary" onclick="exportServerExcel()" title="Export scan history (current event, or all events) to Excel">⬇ Export Excel</button>{% endif %}
       </div>
     </div>
     <div id="scanList" class="scan-list">

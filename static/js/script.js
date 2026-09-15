@@ -108,6 +108,18 @@ document.addEventListener('click', function (event) {
   document.addEventListener('pointerdown', startMusic);
   document.addEventListener('keydown', startMusic);
   window.addEventListener('pagehide', savePosition);
+  var wasPlaying = false;
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      if (!music.paused) {
+        wasPlaying = true;
+        music.pause();
+      }
+    } else if (wasPlaying && music.paused) {
+      music.play().catch(function () {});
+      wasPlaying = false;
+    }
+  });
   startMusic();
 })();
 

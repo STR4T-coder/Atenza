@@ -203,7 +203,7 @@ document.addEventListener('submit', function (event) {
   submitSound.play().catch(function () {});
 });
 
-(function setupNavigationControls() {
+runWhenReady(function setupNavigationControls() {
   const menu = document.getElementById('primaryMenu');
   const menuToggle = document.getElementById('navToggle');
   const desktopSidebarToggle = document.getElementById('sidebarDesktopToggle');
@@ -282,4 +282,4 @@ document.addEventListener('submit', function (event) {
       audioToggle.querySelector('.pixel-note').textContent = muted ? '×' : '♪';
     } catch (error) {}
   }
-})();
+});

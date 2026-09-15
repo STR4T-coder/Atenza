@@ -90,6 +90,10 @@
           <span aria-hidden="true">☰</span>
           <span class="nav-tool-label">Menu</span>
         </button>
+        <button id="sidebarDesktopToggle" class="nav-tool sidebar-desktop-toggle" type="button" aria-label="Hide sidebar" aria-pressed="false" aria-controls="primaryMenu">
+          <span aria-hidden="true">◀</span>
+          <span class="nav-tool-label">Hide sidebar</span>
+        </button>
         {% endif %}
         <div class="nav-context">{% block nav_context %}DIGITS ATTENDANCE{% endblock %}</div>
         {% if not session.user_id %}

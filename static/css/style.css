@@ -239,6 +239,9 @@ h1, h2, h3, h4 { font-family: var(--font-display); text-transform: uppercase; le
 .app-shell { min-height: 100vh; margin-left: 260px; padding-top: 68px; display: flex; flex-direction: column; }
 body:not(.app-authenticated) .navbar { left: 0; }
 body:not(.app-authenticated) .app-shell { margin-left: 0; }
+body.sidebar-collapsed .navbar { left: 0; }
+body.sidebar-collapsed .app-shell { margin-left: 0; }
+body.sidebar-collapsed .sidebar { transform: translateX(-105%); pointer-events: none; }
 .nav-context { color: rgba(255,255,255,.78); font-family: var(--font-display); font-size: 10px; letter-spacing: .08em; }
 .nav-guest-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .sidebar {
@@ -310,6 +313,8 @@ body:not(.app-authenticated) .app-shell { margin-left: 0; }
 }
 .nav-tool:hover, .nav-tool[aria-pressed="true"] { background: var(--gold); color: var(--maroon-900); }
 .nav-toggle { display: none; }
+.sidebar-desktop-toggle { display: inline-flex; }
+body.sidebar-collapsed .sidebar-desktop-toggle .nav-tool-label { display: inline; }
 .audio-dock {
   position: fixed;
   left: calc(260px + 18px);
@@ -1539,10 +1544,12 @@ body.page-is-loading > #pageLoadingScreen { visibility: visible; }
   .nav-container { height: 62px; padding: 8px 0; gap: 10px; }
   .nav-tools { margin-left: auto; }
   .nav-toggle { display: inline-flex; }
+  .sidebar-desktop-toggle { display: none; }
   .nav-context { font-size: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .audio-dock { left: 16px; bottom: 16px; }
   .sidebar { width: min(290px, 88vw); transform: translateX(-105%); transition: transform .18s steps(3, end); }
   .sidebar.is-open { transform: translateX(0); }
+  body.sidebar-collapsed .sidebar { transform: translateX(-105%); }
   .sidebar-close { display: inline-grid; place-items: center; width: 30px; height: 30px; border: 2px solid var(--gold); background: var(--gold); color: var(--maroon-900); font-family: var(--font-display); font-size: 16px; cursor: pointer; }
   .sidebar-backdrop { position: fixed; inset: 0; z-index: 150; display: block; background: rgba(20,8,12,.72); }
   .sidebar-backdrop[hidden] { display: none; }

@@ -206,6 +206,7 @@ document.addEventListener('submit', function (event) {
 (function setupNavigationControls() {
   const menu = document.getElementById('primaryMenu');
   const menuToggle = document.getElementById('navToggle');
+  const desktopSidebarToggle = document.getElementById('sidebarDesktopToggle');
   const sidebarClose = document.getElementById('sidebarClose');
   const backdrop = document.getElementById('sidebarBackdrop');
   const audioToggle = document.getElementById('audioToggle');
@@ -218,6 +219,27 @@ document.addEventListener('submit', function (event) {
     menuToggle.setAttribute('aria-expanded', String(open));
     menuToggle.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
     document.body.classList.toggle('sidebar-open', open);
+  }
+
+  function setDesktopSidebarHidden(hidden, persist) {
+    if (!desktopSidebarToggle) return;
+    document.body.classList.toggle('sidebar-collapsed', hidden);
+    desktopSidebarToggle.setAttribute('aria-pressed', String(hidden));
+    desktopSidebarToggle.setAttribute('aria-label', hidden ? 'Show sidebar' : 'Hide sidebar');
+    desktopSidebarToggle.querySelector('.nav-tool-label').textContent = hidden ? 'Show sidebar' : 'Hide sidebar';
+    desktopSidebarToggle.querySelector('[aria-hidden="true"]').textContent = hidden ? '▶' : '◀';
+    if (persist) {
+      try { localStorage.setItem('digits-sidebar-collapsed', String(hidden)); } catch (error) {}
+    }
+  }
+
+  if (desktopSidebarToggle) {
+    var desktopSidebarHidden = false;
+    try { desktopSidebarHidden = localStorage.getItem('digits-sidebar-collapsed') === 'true'; } catch (error) {}
+    setDesktopSidebarHidden(window.innerWidth > 768 && desktopSidebarHidden, false);
+    desktopSidebarToggle.addEventListener('click', function () {
+      setDesktopSidebarHidden(!document.body.classList.contains('sidebar-collapsed'), true);
+    });
   }
 
   if (menu && menuToggle) {
@@ -235,7 +257,11 @@ document.addEventListener('submit', function (event) {
       if (event.key === 'Escape') setMenuOpen(false);
     });
     window.addEventListener('resize', function () {
-      if (window.innerWidth > 768) setMenuOpen(false);
+      if (window.innerWidth > 768) {
+        setMenuOpen(false);
+      } else {
+        setDesktopSidebarHidden(false, false);
+      }
     });
   }
 

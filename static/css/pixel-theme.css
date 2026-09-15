@@ -214,6 +214,10 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
   border: var(--pixel-border) solid var(--gold) !important;
   box-shadow: 4px 4px 0 rgba(0,0,0,.28) !important;
 }
+.btn-outline:hover {
+  background: var(--gold) !important;
+  color: var(--maroon) !important;
+}
 
 /* ---------------------------------------------------------
    5. FORMS — chunky pixel inputs (matches login page's style)

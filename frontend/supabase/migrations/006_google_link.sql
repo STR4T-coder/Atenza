@@ -17,17 +17,25 @@ BEGIN;
 CREATE OR REPLACE FUNCTION public.link_google_identity(p_student_id text, p_email text)
   RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
-  v_uid          text := auth.uid()::text;
-  v_jwt_email    text := lower(auth.jwt() ->> 'email');
-  v_jwt_domain   text := lower(split_part(COALESCE(auth.jwt() ->> 'email', ''), '@', 2));
-  v_confirmed_at text := auth.jwt() ->> 'email_confirmed_at';
+  v_uid          uuid := auth.uid();
+  v_email        text;
+  v_domain       text;
+  v_confirmed_at timestamptz;
   v_profile_id   int;
   v_updated      int;
 BEGIN
-  IF v_uid IS NULL OR v_uid = '' THEN
+  IF v_uid IS NULL THEN
     RAISE EXCEPTION 'Not authenticated';
   END IF;
-  IF v_jwt_email IS NULL OR v_jwt_email = '' OR v_jwt_email <> lower(p_email) THEN
+
+  -- Authoritative confirmation state comes from auth.users (SECURITY DEFINER
+  -- can read it), NOT the JWT: GoTrue omits email_confirmed_at from tokens for
+  -- admin-created users and only records it in user_metadata.
+  SELECT lower(email), lower(split_part(email, '@', 2)), email_confirmed_at
+    INTO v_email, v_domain, v_confirmed_at
+    FROM auth.users WHERE id = v_uid;
+
+  IF v_email IS NULL OR v_email = '' OR v_email <> lower(p_email) THEN
     RAISE EXCEPTION 'E-mail does not match your account';
   END IF;
   IF v_confirmed_at IS NULL THEN
@@ -37,11 +45,11 @@ BEGIN
   SELECT id INTO v_profile_id FROM public.users
     WHERE student_id = p_student_id
       AND is_active = 1
-      AND (auth_user_id IS NULL OR auth_user_id = v_uid)
+      AND (auth_user_id IS NULL OR auth_user_id = v_uid::text)
       AND (
         email IS NULL
-        OR lower(email) = v_jwt_email
-        OR lower(split_part(email, '@', 2)) = v_jwt_domain
+        OR lower(email) = v_email
+        OR lower(split_part(email, '@', 2)) = v_domain
       )
     LIMIT 1;
 
@@ -49,14 +57,19 @@ BEGIN
     RAISE EXCEPTION 'No unclaimed profile matches this student ID';
   END IF;
 
+  -- unique index idx_users_auth_user_id = one identity owns at most one profile.
+  IF EXISTS (SELECT 1 FROM public.users WHERE auth_user_id = v_uid::text AND id <> v_profile_id) THEN
+    RAISE EXCEPTION 'This account is already linked to another profile';
+  END IF;
+
   UPDATE public.users SET
     auth_user_id      = v_uid,
-    email             = COALESCE(email, v_jwt_email),
+    email             = COALESCE(email, v_email),
     is_verified       = 1,
-    email_verified_at = v_confirmed_at,
+    email_verified_at = v_confirmed_at::text,
     updated_at        = now()::text
     WHERE id = v_profile_id
-      AND (auth_user_id IS NULL OR auth_user_id = v_uid);
+      AND (auth_user_id IS NULL OR auth_user_id = v_uid::text);
 
   GET DIAGNOSTICS v_updated = ROW_COUNT;
   IF v_updated = 0 THEN

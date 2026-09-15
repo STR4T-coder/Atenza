@@ -24,7 +24,7 @@ interface AuthContextValue {
   loading: boolean
   recovery: boolean
   signIn: (email: string, password: string) => Promise<string | null>
-  signUp: (email: string, password: string) => Promise<SignUpResult>
+  signUp: (email: string, password: string, emailRedirectTo?: string) => Promise<SignUpResult>
   googleSignIn: () => Promise<string | null>
   signOut: () => Promise<void>
   refreshProfile: () => Promise<void>
@@ -99,16 +99,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return error?.message ?? null
   }, [])
 
-  const signUp = useCallback(async (email: string, password: string): Promise<SignUpResult> => {
-    const { data, error } = await supabase.auth.signUp({ email, password })
-    if (error) return { error: error.message, needsConfirmation: false, userId: null }
-    const needsConfirmation = !data.session
-    return {
-      error: null,
-      needsConfirmation,
-      userId: data.user?.id ?? null,
-    }
-  }, [])
+  const signUp = useCallback(
+    async (email: string, password: string, emailRedirectTo?: string): Promise<SignUpResult> => {
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: emailRedirectTo ? { emailRedirectTo } : undefined,
+      })
+      if (error) return { error: error.message, needsConfirmation: false, userId: null }
+      const needsConfirmation = !data.session
+      return {
+        error: null,
+        needsConfirmation,
+        userId: data.user?.id ?? null,
+      }
+    },
+    [],
+  )
 
   const googleSignIn = useCallback(async () => {
     const { error } = await supabase.auth.signInWithOAuth({

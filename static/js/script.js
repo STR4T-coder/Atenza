@@ -226,7 +226,7 @@ document.addEventListener('submit', function (event) {
     document.body.classList.toggle('sidebar-collapsed', hidden);
     desktopSidebarToggle.setAttribute('aria-pressed', String(hidden));
     desktopSidebarToggle.setAttribute('aria-label', hidden ? 'Show sidebar' : 'Hide sidebar');
-    desktopSidebarToggle.querySelector('.nav-tool-label').textContent = hidden ? 'Show sidebar' : 'Hide sidebar';
+    desktopSidebarToggle.setAttribute('title', hidden ? 'Show sidebar' : 'Hide sidebar');
     desktopSidebarToggle.querySelector('[aria-hidden="true"]').textContent = hidden ? '▶' : '◀';
     if (persist) {
       try { localStorage.setItem('digits-sidebar-collapsed', String(hidden)); } catch (error) {}

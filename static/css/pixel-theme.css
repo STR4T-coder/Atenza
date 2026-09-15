@@ -97,7 +97,11 @@ img, .brand-logo img, .qr-image-container img, .student-avatar img,
 }
 
 /* Flatten every soft/blurred shadow that isn't already a var() */
-.modal { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+.modal {
+  z-index: 3000 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
 .auth-container-pixel::before { image-rendering: auto; }
 
 /* small text bumped up slightly since VT323 renders thin/compact */

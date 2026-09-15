@@ -109,17 +109,26 @@ document.addEventListener('click', function (event) {
   document.addEventListener('keydown', startMusic);
   window.addEventListener('pagehide', savePosition);
   var wasPlaying = false;
-  document.addEventListener('visibilitychange', function () {
-    if (document.hidden) {
-      if (!music.paused) {
-        wasPlaying = true;
-        music.pause();
-      }
-    } else if (wasPlaying && music.paused) {
-      music.play().catch(function () {});
-      wasPlaying = false;
+
+  function pauseMusic() {
+    if (!music.paused) {
+      wasPlaying = true;
+      music.pause();
     }
+  }
+
+  function resumeMusic() {
+    if (wasPlaying && music.paused) {
+      music.play().catch(function () {});
+    }
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) pauseMusic();
+    else resumeMusic();
   });
+  window.addEventListener('blur', pauseMusic);
+  window.addEventListener('focus', resumeMusic);
   startMusic();
 })();
 

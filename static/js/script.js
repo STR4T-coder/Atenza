@@ -89,6 +89,7 @@ document.addEventListener('click', function (event) {
   }
 
   function startMusic() {
+    music.volume = 0.02;
     music.play().then(function () {
       document.removeEventListener('pointerdown', startMusic);
       document.removeEventListener('keydown', startMusic);

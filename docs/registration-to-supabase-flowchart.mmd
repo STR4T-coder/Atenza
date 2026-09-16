@@ -1,0 +1,34 @@
+flowchart TD
+    A[Student opens registration page] --> B[Fill registration form]
+    B --> C[Submit POST /register]
+    C --> D{Required fields valid?}
+    D -->|No| E[Show validation error]
+    E --> B
+    D -->|Yes| F{Password and confirmation match?}
+    F -->|No| E
+    F -->|Yes| G{Student ID format valid?}
+    G -->|No| E
+    G -->|Yes| H{Year and section valid?}
+    H -->|No| E
+    H -->|Yes| I{Student ID already exists?}
+    I -->|Yes| J[Show duplicate account error]
+    J --> B
+    I -->|No| K[Process optional photo]
+    K --> L[Convert photo to base64 data URI]
+    L --> M[Hash password with SHA-256]
+    M --> N[Connect using DATABASE_URL]
+    N --> O[(Supabase PostgreSQL)]
+    O --> P[INSERT row into users table]
+    P --> Q[COMMIT transaction]
+    Q --> R[Write registration audit log]
+    R --> S[Redirect to login page]
+    S --> T[Student logs in]
+    T --> U[Hash submitted password]
+    U --> V{Password matches users.password_hash?}
+    V -->|No| W[Show login error]
+    V -->|Yes| X[Create Flask session]
+    X --> Y[Open dashboard]
+
+    Z[Password recovery or password-change confirmation] --> AA[Supabase Auth email link]
+    AA --> AB[Validate Supabase Auth session]
+    AB --> AC[Update users.password_hash]

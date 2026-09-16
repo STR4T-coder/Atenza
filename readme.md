@@ -196,34 +196,36 @@ Admin ADMIN001 admin123
 System Workflow
 Complete User Flow
 
+Detailed registration data flow: [docs/registration-data-flow.md](docs/registration-data-flow.md)
+
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│ COMPLETE SYSTEM FLOW │
+│ COMPLETE SYSTEM FLOW                                                        │
 ├─────────────────────────────────────────────────────────────────────────────┤
-│ │
-│ 1. STUDENT REGISTRATION │
-│ └── Register with photo → Login → Dashboard │
-│ │
-│ 2. ADMIN (ADMIN001) │
-│ └── Login → Admin Panel │
-│ ├── Manage Officers (Assign roles) │
-│ ├── Create Events │
-│ └── View Statistics │
-│ │
-│ 3. OFFICER (Assigned by Admin) │
-│ └── Login → Officer Dashboard │
-│ ├── Create Events (Full Access) │
-│ ├── Scan QR Codes │
-│ └── Manual Entry │
-│ │
-│ 4. STUDENT (After Login) │
-│ └── Dashboard │
-│ ├── Generate QR for events │
-│ ├── View attendance history │
-│ └── View upcoming events │
-│ │
-│ 5. QR SCANNING │
-│ └── Officer scans QR → Attendance recorded → Summary updated │
-│ │
+│                                                                             │
+│ 1. STUDENT REGISTRATION                                                     │
+│ └── Register with photo → Login → Dashboard                                 │
+│                                                                             │
+│ 2. ADMIN (ADMIN001)                                                         │
+│ └── Login → Admin Panel                                                     │
+│ ├── Manage Officers (Assign roles)                                          │
+│ ├── Create Events                                                           │
+│ └── View Statistics                                                         │
+│                                                                             │
+│ 3. OFFICER (Assigned by Admin)                                              │
+│ └── Login → Officer Dashboard                                               │
+│ ├── Create Events (Full Access)                                             │
+│ ├── Scan QR Codes                                                           │
+│ └── Manual Entry                                                            │
+│                                                                             │
+│ 4. STUDENT (After Login)                                                    │
+│ └── Dashboard                                                               │
+│ ├── Generate QR for events                                                  │
+│ ├── View attendance history                                                 │
+│ └── View upcoming events                                                    │
+│                                                                             │
+│ 5. QR SCANNING                                                              │
+│ └── Officer scans QR → Attendance recorded → Summary updated                │
+│                                                                             │
 └─────────────────────────────────────────────────────────────────────────────┘
 ==============================================================================
 ==============================================================================

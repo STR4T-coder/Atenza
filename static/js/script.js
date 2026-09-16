@@ -282,4 +282,23 @@ runWhenReady(function setupNavigationControls() {
       audioToggle.querySelector('.pixel-note').textContent = muted ? '×' : '♪';
     } catch (error) {}
   }
+
+  // Keep dialogs clear of the navigation while preserving the user's sidebar preference.
+  let modalSidebarState = null;
+  function syncModalSidebar() {
+    const modalIsOpen = Boolean(document.querySelector('.modal.open'));
+    if (modalIsOpen && modalSidebarState === null) {
+      modalSidebarState = document.body.classList.contains('sidebar-collapsed');
+      setMenuOpen(false);
+      setDesktopSidebarHidden(true, false);
+    } else if (!modalIsOpen && modalSidebarState !== null) {
+      setDesktopSidebarHidden(modalSidebarState, false);
+      modalSidebarState = null;
+    }
+  }
+  if (document.body) {
+    const modalObserver = new MutationObserver(syncModalSidebar);
+    modalObserver.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    syncModalSidebar();
+  }
 });

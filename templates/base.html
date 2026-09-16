@@ -31,7 +31,7 @@
     />
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/style.css', v='modal-overlay-20260916') }}"
+      href="{{ url_for('static', filename='css/style.css', v='sidebar-audio-modal-20260916') }}"
     />
     {% block extra_css %}{% endblock %}
     <link
@@ -193,6 +193,10 @@
           >
           {% endif %}
       </div>
+      <button id="audioToggle" class="audio-dock" type="button" aria-label="Mute background music" aria-pressed="false" title="Toggle background music">
+        <span class="pixel-note" aria-hidden="true">♪</span>
+        <span class="audio-toggle-label">Music</span>
+      </button>
     </aside>
     <div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
     {% endif %}
@@ -224,10 +228,6 @@
     </footer>
     </div>
 
-    <button id="audioToggle" class="audio-dock" type="button" aria-label="Mute background music" aria-pressed="false" title="Toggle background music">
-      <span class="pixel-note" aria-hidden="true">♪</span>
-    </button>
-
     <div
       id="offlineBanner"
       style="
@@ -250,7 +250,7 @@
       📴 Offline — scans will be queued locally
     </div>
     <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="true"></div>
-    <script src="{{ url_for('static', filename='js/script.js', v='sidebar-toggle-20260915') }}"></script>
+    <script src="{{ url_for('static', filename='js/script.js', v='sidebar-modal-audio-20260916') }}"></script>
     <script src="{{ url_for('static', filename='js/offline-db.js') }}"></script>
     <script src="{{ url_for('static', filename='js/fragment-nav.js') }}"></script>
     <script>

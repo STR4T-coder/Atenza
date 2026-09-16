@@ -411,6 +411,15 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
   box-shadow: none !important;
   clip-path: none !important;
 }
+.register-page {
+  border: 0 !important;
+}
+.register-page .auth-card {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  clip-path: none !important;
+}
 .auth-form .form-section h3 { font-family: var(--font-display) !important; font-size: 10px !important; line-height: 1.8 !important; }
 .auth-form .form-section { border-bottom: 2px dashed var(--border-2) !important; }
 .pwd-toggle { border: none !important; }

@@ -1258,6 +1258,13 @@ body.page-is-loading > #pageLoadingScreen { visibility: visible; }
 }
 .register-page { padding-top: 34px; padding-bottom: 42px; }
 .register-page .auth-card { max-width: 720px; padding: 34px 36px; }
+.register-page { border: 0; }
+.register-page .auth-card {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  clip-path: none;
+}
 .register-page .auth-form .form-section {
   margin-bottom: 26px;
   padding: 8px 12px 22px;

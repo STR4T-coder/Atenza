@@ -1,6 +1,7 @@
 import { Navigate, useLocation } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { useAuth } from '../context/AuthContext'
+import { canAccessAdminPanel } from '../lib/types'
 
 export default function RouteGuard({ children }: { children: ReactNode }) {
   const { session, loading, profile } = useAuth()
@@ -24,7 +25,7 @@ export default function RouteGuard({ children }: { children: ReactNode }) {
 }
 
 export function AdminGuard({ children }: { children: ReactNode }) {
-  const { profile, session, loading } = useAuth()
+  const { profile, roles, session, loading } = useAuth()
   if (loading) {
     return (
       <div className="text-center" style={{ marginTop: '3rem' }}>
@@ -33,6 +34,21 @@ export function AdminGuard({ children }: { children: ReactNode }) {
     )
   }
   if (!session) return <Navigate to="/login" replace />
-  if (!profile || profile.is_admin !== 1) return <Navigate to="/" replace />
+  if (!canAccessAdminPanel(profile, roles)) return <Navigate to="/" replace />
+  return <>{children}</>
+}
+
+export function OfficerGuard({ children }: { children: ReactNode }) {
+  const { profile, roles, session, loading } = useAuth()
+  if (loading) {
+    return (
+      <div className="text-center" style={{ marginTop: '3rem' }}>
+        <span className="spinner" />
+      </div>
+    )
+  }
+  if (!session) return <Navigate to="/login" replace />
+  if (!profile) return <Navigate to="/" replace />
+  if (roles.length === 0 && profile.is_admin !== 1) return <Navigate to="/" replace />
   return <>{children}</>
 }

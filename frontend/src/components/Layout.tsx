@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
-import { fullName, isAdmin } from '../lib/types'
+import { canAccessAdminPanel, fullName, isAdmin } from '../lib/types'
 
 export default function Layout({ children }: { children: ReactNode }) {
   const { profile, roles, signOut } = useAuth()
@@ -36,6 +36,7 @@ export default function Layout({ children }: { children: ReactNode }) {
 
   const isAdminUser = isAdmin(profile)
   const isOfficer = roles.length > 0 || isAdminUser
+  const canAccessAdmin = canAccessAdminPanel(profile, roles)
 
   return (
     <div className="layout">
@@ -43,10 +44,10 @@ export default function Layout({ children }: { children: ReactNode }) {
         <h1>DIGITS Attendance</h1>
         <nav>
           <Link to="/">Dashboard</Link>
-          {isOfficer && <Link to="/events">Events</Link>}
+          <Link to="/events">Events</Link>
           {isOfficer && <Link to="/scan">Scan</Link>}
           {isOfficer && <Link to="/announcements">Announcements</Link>}
-          {isAdminUser && <Link to="/admin">Admin</Link>}
+          {canAccessAdmin && <Link to="/admin">Admin</Link>}
           {isOfficer && <Link to="/analytics">Analytics</Link>}
           <Link to="/my-qr">My QR</Link>
           <Link to="/settings">Settings</Link>

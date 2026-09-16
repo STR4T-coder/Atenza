@@ -97,7 +97,12 @@ img, .brand-logo img, .qr-image-container img, .student-avatar img,
 }
 
 /* Flatten every soft/blurred shadow that isn't already a var() */
-.modal { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+.modal {
+  z-index: 3000 !important;
+  background: rgba(20, 8, 12, 0.72) !important;
+  backdrop-filter: blur(6px) !important;
+  -webkit-backdrop-filter: blur(6px) !important;
+}
 .auth-container-pixel::before { image-rendering: auto; }
 
 /* small text bumped up slightly since VT323 renders thin/compact */
@@ -189,12 +194,14 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
 .btn-primary {
   background: var(--gold) !important;
   background-image: none !important;
+  color: var(--maroon) !important;
   box-shadow:
     inset -3px -3px 0 rgba(0,0,0,.22),
     inset 3px 3px 0 rgba(255,255,255,.45),
     4px 4px 0 var(--ink) !important;
 }
 .btn-primary:hover {
+  color: var(--maroon) !important;
   box-shadow:
     inset -3px -3px 0 rgba(0,0,0,.22),
     inset 3px 3px 0 rgba(255,255,255,.45),
@@ -204,20 +211,19 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
   box-shadow: inset 3px 3px 0 rgba(0,0,0,.22), 1px 1px 0 var(--ink) !important;
 }
 
-.btn-secondary { background: #6c757d !important; }
-.btn-danger { background: #d9314a !important; }
-.btn-ghost { background: var(--surface) !important; }
+.btn-secondary, .btn-secondary:hover { background: #6c757d !important; color: #fff !important; }
+.btn-danger, .btn-danger:hover { background: #d9314a !important; color: #fff !important; }
+.btn-ghost, .btn-ghost:hover { background: var(--surface) !important; color: var(--text) !important; }
 .btn-link { border: none !important; box-shadow: none !important; font-family: var(--font-pixel) !important; font-size: 16px !important; text-transform: none; }
+.btn-link:hover { color: var(--maroon) !important; }
 .btn-sm { font-size: 9px !important; padding: 7px 10px; box-shadow: 3px 3px 0 var(--ink) !important; }
 .btn-outline {
   background: transparent !important;
+  color: var(--gold) !important;
   border: var(--pixel-border) solid var(--gold) !important;
   box-shadow: 4px 4px 0 rgba(0,0,0,.28) !important;
 }
-.btn-outline:hover {
-  background: var(--gold) !important;
-  color: var(--maroon) !important;
-}
+.btn-outline:hover { background: var(--gold) !important; color: var(--maroon) !important; }
 
 /* ---------------------------------------------------------
    5. FORMS — chunky pixel inputs (matches login page's style)
@@ -393,6 +399,26 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
   background: #fbf3e2 !important;
   border: var(--pixel-border-thick) solid var(--ink) !important;
   box-shadow: 8px 8px 0 rgba(128,0,32,.55) !important;
+}
+.reset-page {
+  border: 0 !important;
+  padding-top: 34px !important;
+  padding-bottom: 42px !important;
+}
+.reset-page .auth-card {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  clip-path: none !important;
+}
+.register-page {
+  border: 0 !important;
+}
+.register-page .auth-card {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  clip-path: none !important;
 }
 .auth-form .form-section h3 { font-family: var(--font-display) !important; font-size: 10px !important; line-height: 1.8 !important; }
 .auth-form .form-section { border-bottom: 2px dashed var(--border-2) !important; }

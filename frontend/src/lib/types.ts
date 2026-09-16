@@ -126,6 +126,8 @@ export const FULL_ACCESS_ROLES = [
   'Deputy PIO',
 ]
 
+export const ADMIN_PANEL_ROLES = ['President', 'Vice President', 'PIO', 'Deputy PIO']
+
 export const ALL_OFFICER_ROLES = [
   ...FULL_ACCESS_ROLES,
   'Year Representative',
@@ -134,6 +136,10 @@ export const ALL_OFFICER_ROLES = [
 
 export function isAdmin(p: UserProfile | null): boolean {
   return !!p && p.is_admin === 1
+}
+
+export function canAccessAdminPanel(p: UserProfile | null, roles: string[]): boolean {
+  return isAdmin(p) || roles.some((role) => ADMIN_PANEL_ROLES.includes(role))
 }
 
 export function isOfficer(roles: string[]): boolean {

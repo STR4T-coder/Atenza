@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import type { AttendanceEvent } from '../lib/types'
-import { canCreateEvents, isAdmin } from '../lib/types'
+import { canAccessAdminPanel, canCreateEvents } from '../lib/types'
 import { supabase } from '../lib/supabase'
 
 export default function DashboardPage() {
@@ -23,14 +23,14 @@ export default function DashboardPage() {
   }, [])
 
   const canCreate = canCreateEvents(profile, roles)
-  const isAdminUser = isAdmin(profile)
+  const canAccessAdmin = canAccessAdminPanel(profile, roles)
 
   return (
     <div>
       <h2 className="page-title">Dashboard</h2>
       {error && <div className="flash flash-error">{error}</div>}
       {canCreate && <p className="muted">You can create events.</p>}
-      {isAdminUser && <p className="muted">You have admin access.</p>}
+      {canAccessAdmin && <p className="muted">You have admin access.</p>}
 
       <h3 style={{ marginTop: '1rem', marginBottom: '.5rem' }}>Recent events</h3>
       {!events ? (

@@ -1,6 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
-import RouteGuard, { AdminGuard } from './components/RouteGuard'
+import RouteGuard, { AdminGuard, OfficerGuard } from './components/RouteGuard'
 import Layout from './components/Layout'
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
@@ -79,11 +79,11 @@ function App() {
           <Route
             path="/scan"
             element={
-              <RouteGuard>
+              <OfficerGuard>
                 <Layout>
                   <ScanPage />
                 </Layout>
-              </RouteGuard>
+              </OfficerGuard>
             }
           />
           <Route

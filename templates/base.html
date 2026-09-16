@@ -32,12 +32,12 @@
     />
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/style.css', v='announcer-colors-20260914') }}"
+      href="{{ url_for('static', filename='css/style.css', v='sidebar-audio-modal-20260916') }}"
     />
     {% block extra_css %}{% endblock %}
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/pixel-theme.css', v='announcer-colors-20260914') }}"
+      href="{{ url_for('static', filename='css/pixel-theme.css', v='modal-overlay-20260916') }}"
     />
   </head>
   <body class="{% if session.user_id %}app-authenticated{% endif %}" data-button-click-sound="{{ url_for('static', filename='sound/UI sfx/BUTTON  CLICK.mp3') }}">
@@ -90,6 +90,9 @@
         <button id="navToggle" class="nav-tool nav-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primaryMenu">
           <span aria-hidden="true">☰</span>
           <span class="nav-tool-label">Menu</span>
+        </button>
+        <button id="sidebarDesktopToggle" class="nav-tool sidebar-desktop-toggle" type="button" aria-label="Hide sidebar" title="Hide sidebar" aria-pressed="false" aria-controls="primaryMenu">
+          <span aria-hidden="true">◀</span>
         </button>
         {% endif %}
         <div class="nav-context">{% block nav_context %}DIGITS ATTENDANCE{% endblock %}</div>
@@ -191,6 +194,10 @@
           >
           {% endif %}
       </div>
+      <button id="audioToggle" class="audio-dock" type="button" aria-label="Mute background music" aria-pressed="false" title="Toggle background music">
+        <span class="pixel-note" aria-hidden="true">♪</span>
+        <span class="audio-toggle-label">Music</span>
+      </button>
     </aside>
     <div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
     {% endif %}
@@ -219,10 +226,6 @@
     </footer>
     </div>
 
-    <button id="audioToggle" class="audio-dock" type="button" aria-label="Mute background music" aria-pressed="false" title="Toggle background music">
-      <span class="pixel-note" aria-hidden="true">♪</span>
-    </button>
-
     <div
       id="offlineBanner"
       style="
@@ -245,7 +248,7 @@
       📴 Offline — scans will be queued locally
     </div>
     <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="true"></div>
-    <script src="{{ url_for('static', filename='js/script.js', v='announcer-20260914') }}"></script>
+    <script src="{{ url_for('static', filename='js/script.js', v='sidebar-modal-audio-20260916') }}"></script>
     <script src="{{ url_for('static', filename='js/offline-db.js') }}"></script>
     <script src="{{ url_for('static', filename='js/fragment-nav.js') }}"></script>
     <script>

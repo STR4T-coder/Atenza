@@ -402,8 +402,8 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
 }
 .reset-page {
   border: 0 !important;
-  padding-top: 18px !important;
-  padding-bottom: 18px !important;
+  padding-top: 34px !important;
+  padding-bottom: 42px !important;
 }
 .reset-page .auth-card {
   background: transparent !important;

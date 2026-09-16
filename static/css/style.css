@@ -1228,7 +1228,7 @@ body.page-is-loading > #pageLoadingScreen { visibility: visible; }
 .auth-form .form-section { margin-bottom: 18px; padding-bottom: 16px; border-bottom: 2px dashed var(--border-2); }
 .auth-form .form-section:last-child { border-bottom: none; }
 .auth-form .form-section h3 { color: var(--maroon); font-family: var(--font-display); font-size: 10px; margin-bottom: 14px; letter-spacing: .04em; text-transform: uppercase; line-height: 1.8; }
-.reset-page { border: 0; padding-top: 18px; padding-bottom: 18px; }
+.reset-page { border: 0; padding-top: 34px; padding-bottom: 42px; }
 .reset-page .auth-card {
   padding: 0;
   background: transparent;
@@ -1237,11 +1237,12 @@ body.page-is-loading > #pageLoadingScreen { visibility: visible; }
   clip-path: none;
 }
 .reset-page .auth-header { margin-bottom: 22px; }
-.reset-page .auth-form .form-section { margin-bottom: 24px; padding-bottom: 20px; }
+.reset-page .auth-form .form-section { margin-bottom: 26px; padding: 8px 12px 22px; }
 .reset-page .auth-form .form-group { margin-bottom: 18px; }
 .reset-page .auth-form .form-group:last-child { margin-bottom: 0; }
 .reset-page .auth-form input { min-height: 42px; }
-.reset-page .auth-form .form-row { gap: 18px; }
+.reset-page .auth-form .form-section h3 { margin-bottom: 18px; }
+.reset-page .auth-form .form-row { column-gap: 20px; }
 .reset-page .auth-form > .btn { margin-top: 4px; }
 .static-email {
   width: 100%;

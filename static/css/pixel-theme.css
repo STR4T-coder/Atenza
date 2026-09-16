@@ -99,8 +99,9 @@ img, .brand-logo img, .qr-image-container img, .student-avatar img,
 /* Flatten every soft/blurred shadow that isn't already a var() */
 .modal {
   z-index: 3000 !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+  background: rgba(20, 8, 12, 0.72) !important;
+  backdrop-filter: blur(6px) !important;
+  -webkit-backdrop-filter: blur(6px) !important;
 }
 .auth-container-pixel::before { image-rendering: auto; }
 

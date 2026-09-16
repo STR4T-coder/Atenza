@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% block title %}{{ event.event_name }} — DIGITS{% endblock %}
+{% block content %}
+<div class="officer-dashboard">
+  <!-- Header -->
+  <section class="dashboard-header">
+    <div style="flex: 1; min-width: 240px">
+      <div class="kicker">Event Detail</div>
+      <h1>📅 {{ event.event_name }}</h1>
+      <p class="welcome-text">
+        <span>📅 {{ event.event_date }}</span>
+        <span style="opacity: 0.35">•</span>
+        <span>📍 {{ event.venue or 'TBA' }}</span>
+        <span style="opacity: 0.35">•</span>
+        <span class="status-badge status-{{ event.status }}">{{ event.status or 'upcoming' }}</span>
+      </p>
+      <div class="event-meta" style="margin-top: 8px">
+        {% if event.has_am_session %}<span class="session-pill am">🌅 AM</span>{% endif %}
+        {% if event.has_pm_session %}<span class="session-pill pm">🌇 PM</span>{% endif %}
+        <span class="small muted" style="margin-left: 6px">{{ event.event_id }}</span>
+      </div>
+    </div>
+    <div class="header-actions">
+      <a href="{{ url_for('officer_dashboard') }}" class="btn btn-ghost">← Back</a>
+      <a href="/api/reports/attendance/excel?event_id={{ event.event_id }}" class="btn btn-primary">⬇ Excel</a>
+      <a href="/api/reports/attendance/pdf?event_id={{ event.event_id }}" class="btn btn-ghost">⬇ PDF</a>
+    </div>
+  </section>
+
+  {% if event.description %}
+  <section class="quick-actions" aria-label="Event description">
+    <div class="section-header">
+      <h2 class="section-title">📝 Description</h2>
+    </div>
+    <p class="muted" style="line-height: 1.6">{{ event.description }}</p>
+  </section>
+  {% endif %}
+
+  <!-- Session windows -->
+  <section class="events-section" aria-label="Session windows">
+    <div class="section-header">
+      <h2>⏱️ Session Windows</h2>
+    </div>
+    <div class="events-list">
+      {% set ns = namespace(shown=false) %}
+      {% if event.has_am_session %}
+        {% set ns.shown = true %}
+        <div class="event-card">
+          <div class="event-info">
+            <h3>🌅 AM Session</h3>
+            <p>
+              <span>In: <strong>{{ event.am_timein_start or '—' }}</strong> → cutoff <strong>{{ event.am_timein_cutoff or '—' }}</strong></span>
+            </p>
+            <p>
+              <span>Out: <strong>{{ event.am_timeout_start or '—' }}</strong> → cutoff <strong>{{ event.am_timeout_cutoff or '—' }}</strong></span>
+            </p>
+          </div>
+        </div>
+      {% endif %}
+      {% if event.has_pm_session %}
+        {% set ns.shown = true %}
+        <div class="event-card">
+          <div class="event-info">
+            <h3>🌇 PM Session</h3>
+            <p>
+              <span>In: <strong>{{ event.pm_timein_start or '—' }}</strong> → cutoff <strong>{{ event.pm_timein_cutoff or '—' }}</strong></span>
+            </p>
+            <p>
+              <span>Out: <strong>{{ event.pm_timeout_start or '—' }}</strong> → cutoff <strong>{{ event.pm_timeout_cutoff or '—' }}</strong></span>
+            </p>
+          </div>
+        </div>
+      {% endif %}
+      {% if not ns.shown %}
+      <div class="empty-state">
+        <div class="empty-state-icon">⏱️</div>
+        <p><strong>No sessions configured</strong><br />This event has no AM/PM windows.</p>
+      </div>
+      {% endif %}
+    </div>
+  </section>
+
+  <!-- Attendance summary -->
+  <section class="events-section" aria-label="Attendance summary">
+    <div class="section-header">
+      <h2>✅ Attendance Summary</h2>
+      <span class="badge badge-muted">{{ summary|length }} students</span>
+    </div>
+    {% if summary %}
+    <div style="overflow-x: auto;">
+      <table class="data-table" style="width:100%; min-width:640px;">
+        <thead>
+          <tr>
+            <th>Student</th>
+            <th>Section</th>
+            <th>AM</th>
+            <th>AM in</th>
+            <th>AM out</th>
+            <th>PM</th>
+            <th>PM in</th>
+            <th>PM out</th>
+            <th>Overall</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for s in summary %}
+          <tr>
+            <td>{{ s.student_id }} — {{ (s.last_name ~ ', ' ~ s.first_name) if s.last_name else 'unknown' }}</td>
+            <td>{{ s.section or '-' }}</td>
+            <td>{{ s.am_status or '-' }}</td>
+            <td>{{ s.am_time_in or '' }}</td>
+            <td>{{ s.am_time_out or '' }}</td>
+            <td>{{ s.pm_status or '-' }}</td>
+            <td>{{ s.pm_time_in or '' }}</td>
+            <td>{{ s.pm_time_out or '' }}</td>
+            <td>
+              {% set sc = (s.overall_status or '').lower() %}
+              <span class="status-badge status-{{ 'active' if sc == 'present' else ('completed' if sc in ('late','incomplete') else (event.status if sc == 'absent' else 'upcoming')) }}">{{ s.overall_status or '-' }}</span>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <div class="empty-state-icon">📊</div>
+      <p><strong>No recorded scans yet</strong><br />Scans will appear here after officers use the QR scanner.</p>
+    </div>
+    {% endif %}
+  </section>
+
+  <!-- Raw scans -->
+  <section class="events-section" aria-label="Raw scans">
+    <div class="section-header">
+      <h2>📋 Raw Scans</h2>
+      <span class="badge badge-muted">{{ attendance|length }} scans</span>
+    </div>
+    {% if attendance %}
+    <div style="overflow-x: auto;">
+      <table class="data-table" style="width:100%; min-width:520px;">
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Student</th>
+            <th>Section</th>
+            <th>Session</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in attendance %}
+          <tr>
+            <td>{{ ((r.scan_time or '')|string|replace('T', ' '))[:19] }}</td>
+            <td>{{ r.student_name }}</td>
+            <td>{{ r.section or '-' }}</td>
+            <td>{{ r.session_type }}</td>
+            <td>{{ r.status }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <div class="empty-state-icon">📭</div>
+      <p><strong>No scans</strong><br />This event has no attendance records yet.</p>
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

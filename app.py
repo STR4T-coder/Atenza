@@ -1994,6 +1994,51 @@ def officer_dashboard():
                          is_full_access=is_full_access,
                          roles=roles)
 
+@app.route('/event/<event_id>')
+@login_required
+def event_detail_page(event_id):
+    """Officer/admin view of a single event: session windows, attendance
+    summary, raw scans, and per-event Excel/PDF exports."""
+    if not session.get('is_officer') and not session.get('is_admin'):
+        flash('Officer access required', 'danger')
+        return redirect(url_for('dashboard'))
+
+    conn = get_db()
+    cursor = conn.cursor()
+
+    cursor.execute("SELECT * FROM events WHERE event_id = ?", (event_id,))
+    event = cursor.fetchone()
+    if event is None:
+        conn.close()
+        flash('Event not found.', 'danger')
+        return redirect(url_for('officer_dashboard'))
+
+    cursor.execute('''
+        SELECT student_id, student_name, section, session_type, scan_time, status, is_verified
+        FROM attendance
+        WHERE event_id = ?
+        ORDER BY scan_time ASC
+    ''', (event_id,))
+    attendance = cursor.fetchall()
+
+    cursor.execute('''
+        SELECT s.student_id, s.am_status, s.pm_status, s.overall_status,
+               s.am_time_in, s.am_time_out, s.pm_time_in, s.pm_time_out,
+               u.last_name, u.first_name, u.section
+        FROM attendance_summary s
+        LEFT JOIN users u ON u.student_id = s.student_id
+        WHERE s.event_id = ?
+        ORDER BY s.student_id ASC
+    ''', (event_id,))
+    summary = cursor.fetchall()
+
+    conn.close()
+
+    return render_template('event_detail.html',
+                         event=event,
+                         attendance=attendance,
+                         summary=summary)
+
 @app.route('/admin')
 @login_required
 @admin_required

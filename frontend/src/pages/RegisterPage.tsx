@@ -47,7 +47,7 @@ export default function RegisterPage() {
       return
     }
     setLoading(true)
-    const res = await signUp(email, password)
+    const res = await signUp(email, password, `${window.location.origin}/login`)
     setLoading(false)
     if (res.error) {
       setError(res.error)

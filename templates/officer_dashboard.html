@@ -670,10 +670,10 @@
     }
   }
   function viewEvent(id) {
-    alert("Event " + id + " — details coming soon");
+    location.href = "/event/" + encodeURIComponent(id);
   }
   function manageEvent(id) {
-    alert("Manage " + id + " — coming soon");
+    location.href = "/event/" + encodeURIComponent(id);
   }
   window.addEventListener("click", (e) => {
     const m = document.getElementById("createEventModal");

@@ -2,7 +2,8 @@
    Caches static shell (maroon/gold) and queues scan API calls via IndexedDB fallback in page JS.
    Keep simple: cache-first for static, network-first for HTML/API.
 */
-const CACHE = 'digits-v28-announcer-colors';
+const CACHE = 'digits-v29-sw-guard';
+const _inFlight = new Map();
 const STATIC_ASSETS = [
   '/static/css/style.css',
   '/static/css/pixel-theme.css',
@@ -52,22 +53,41 @@ self.addEventListener('fetch', (e) => {
     if (isDashboard) return; // let browser fetch fresh, no SW cache
     e.respondWith(
       fetch(req).then(res => {
-        const copy = res.clone();
-        caches.open(CACHE).then(c => c.put(req, copy));
+        try {
+          const copy = res.clone();
+          caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
+        } catch (_) {
+          // Body already used (duplicate fetch event) — skip caching
+        }
         return res;
       }).catch(() => caches.match(req).then(r => r || caches.match('/offline')))
     );
     return;
   }
 
-  // For static: cache-first
+  // For static: cache-first (dedupe concurrent fetches for the same asset)
   if (url.pathname.startsWith('/static/')) {
-    e.respondWith(
-      caches.match(req).then(cached => cached || fetch(req).then(res => {
-        caches.open(CACHE).then(c => c.put(req, res.clone()));
+    if (_inFlight.has(req.url)) {
+      e.respondWith(_inFlight.get(req.url));
+      return;
+    }
+    const p = caches.match(req).then(cached => {
+      if (cached) return cached;
+      return fetch(req).then(res => {
+        if (res && res.ok) {
+          try {
+            const copy = res.clone();
+            caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
+          } catch (_) {
+            // Body already used (duplicate fetch event) — skip caching
+          }
+        }
         return res;
-      }))
-    );
+      });
+    }).catch(() => caches.match(req).then(r => r || Response.error()));
+    _inFlight.set(req.url, p);
+    p.then(() => _inFlight.delete(req.url), () => _inFlight.delete(req.url));
+    e.respondWith(p);
   }
 });
 

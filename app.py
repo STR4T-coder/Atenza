@@ -2686,6 +2686,7 @@ def api_scan_qr_batch():
             return jsonify({'error': 'scans[] required'}), 400
         synced = 0
         synced_indexes = []
+        already_scanned_indexes = []
         errors = []
         # Reuse api_scan_qr logic inline to avoid session overhead: we call helper
         for scan_index, item in enumerate(scans):
@@ -2721,6 +2722,7 @@ def api_scan_qr_batch():
             if cursor.fetchone():
                 conn.close()
                 errors.append(f"{user['first_name']} {user['last_name']} already scanned {session_type}")
+                already_scanned_indexes.append(scan_index)
                 continue
             try:
                 record_id = f"ATT-{datetime.now().strftime('%Y%m%d%H%M%S')}-{user['student_id']}-{secrets.token_hex(2).upper()}"
@@ -2741,10 +2743,14 @@ def api_scan_qr_batch():
                 synced_indexes.append(scan_index)
             except Exception as error:
                 conn.rollback()
-                errors.append(f"{user['student_id']}: {error}")
+                if isinstance(error, psycopg2.errors.UniqueViolation):
+                    already_scanned_indexes.append(scan_index)
+                    errors.append(f"{user['student_id']}: already scanned")
+                else:
+                    errors.append(f"{user['student_id']}: {error}")
             finally:
                 conn.close()
-        return jsonify({'success': True, 'synced': synced, 'failed': len(errors), 'synced_indexes': synced_indexes, 'errors': errors[:5]})
+        return jsonify({'success': True, 'synced': synced, 'failed': len(errors), 'synced_indexes': synced_indexes, 'already_scanned_indexes': already_scanned_indexes, 'errors': errors[:5]})
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 

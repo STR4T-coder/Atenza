@@ -142,7 +142,9 @@
         const j = await res.json();
         if(j.success){
           const indexes = Array.isArray(j.synced_indexes) ? j.synced_indexes : [];
-          if(indexes.length) await removeIds(indexes.map(index=>all[index].id));
+          const dupes = Array.isArray(j.already_scanned_indexes) ? j.already_scanned_indexes : [];
+          const toRemove = indexes.concat(dupes);
+          if(toRemove.length) await removeIds(toRemove.map(index=>all[index].id));
           return {synced:indexes.length, failed:j.failed||0, batch:true};
         }
       }catch(e){ /* fallback to sequential */ }
@@ -151,7 +153,9 @@
       try{
         const res = await fetch('/api/scan-qr', {method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin', body: JSON.stringify({qr_data:r.qr_data, event_id:r.event_id, session_type:r.session_type, scan_time:r.scan_time})});
         const j = await res.json();
-        if(j.success){ syncedIds.push(r.id); }
+        // already_scanned records are dropped from the queue too — they exist
+        // server-side already (deduped by attendance_scan_unique), no point retrying.
+        if(j.success || j.already_scanned){ syncedIds.push(r.id); }
         else { failed++; }
       }catch(e){ failed++; }
       await new Promise(r=>setTimeout(r,120));

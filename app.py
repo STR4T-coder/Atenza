@@ -2609,6 +2609,9 @@ def api_scan_qr():
         qr_data = data.get('qr_data')
         event_id = data.get('event_id')
         session_type = data.get('session_type', 'am_in')  # am_in, am_out, pm_in, pm_out
+        # Original offline scan time (ISO). Online scanners send this so a
+        # reconnect replay never replaces the true scan moment with sync-time.
+        submitted_scan_time = data.get('scan_time')
         
         if not qr_data or not event_id:
             return jsonify({'error': 'QR data and Event ID required'}), 400
@@ -2627,7 +2630,7 @@ def api_scan_qr():
         cursor = conn.cursor()
         try:
             user, event, attendance_date, status = _load_scan_context(
-                cursor, student_info.get('studentId'), event_id, session_type
+                cursor, student_info.get('studentId'), event_id, session_type, submitted_scan_time
             )
         except LookupError as error:
             conn.close()
@@ -2648,6 +2651,12 @@ def api_scan_qr():
         
         if existing:
             conn.close()
+            log_action(
+                session['user_id'],
+                'duplicate_scan',
+                f"Duplicate {session_type} for {user['first_name']} {user['last_name']} "
+                f"({user['student_id']}) on {event_id} — already recorded"
+            )
             return jsonify({
                 'error': f"{user['first_name']} {user['last_name']} already scanned for {session_type}",
                 'already_scanned': True
@@ -2667,7 +2676,7 @@ def api_scan_qr():
                 user['section'],
                 event_id,
                 session_type,
-                datetime.now().isoformat(),
+                submitted_scan_time or datetime.now().isoformat(),
                 attendance_date,
                 session['user_id'],
                 status
@@ -2678,6 +2687,11 @@ def api_scan_qr():
             conn.rollback()
             if isinstance(error, psycopg2.errors.UniqueViolation):
                 conn.close()
+                log_action(
+                    session['user_id'],
+                    'duplicate_scan',
+                    f"Duplicate {session_type} for {user['student_id']} on {event_id} (unique index)"
+                )
                 return jsonify({'error': 'This student already has a scan for this session today', 'already_scanned': True}), 409
             raise
         conn.close()
@@ -2871,6 +2885,12 @@ def api_scan_qr_batch():
                     errors.append(f"{user['student_id']}: {error}")
             finally:
                 conn.close()
+        if already_scanned_indexes:
+            log_action(
+                session['user_id'],
+                'duplicate_scan_batch',
+                f"{len(already_scanned_indexes)} duplicate scan(s) skipped during offline sync"
+            )
         return jsonify({'success': True, 'synced': synced, 'failed': len(errors), 'synced_indexes': synced_indexes, 'already_scanned_indexes': already_scanned_indexes, 'errors': errors[:5]})
     except Exception as e:
         return jsonify({'error': str(e)}), 500
@@ -3017,7 +3037,15 @@ def _load_scan_context(cursor, student_id, event_id, session_type, scan_time=Non
         raise ValueError('Attendance is closed for this event')
 
     try:
-        scanned_at = datetime.fromisoformat(scan_time) if scan_time else datetime.now()
+        if scan_time:
+            scanned_at = datetime.fromisoformat(scan_time)
+            # Client sends ISO-8601 UTC ("...Z"). Convert to the server's local
+            # wall clock so the event-date and session-window checks match an
+            # online scan taken at the same instant (datetime.now() is local).
+            if scanned_at.tzinfo is not None:
+                scanned_at = scanned_at.astimezone().replace(tzinfo=None)
+        else:
+            scanned_at = datetime.now()
     except (TypeError, ValueError):
         raise ValueError('Invalid scan timestamp')
     attendance_date = scanned_at.date().isoformat()

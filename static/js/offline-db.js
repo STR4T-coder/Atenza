@@ -5,17 +5,33 @@
 (function(){
   const DB = 'digits_offline';
   const STORE = 'scans';
-  const VER = 2;
+  // VER 3: adds a unique scan_key index so the local queue dedupes exactly like
+  // the server's attendance unique index (student+event+session+date).
+  const VER = 3;
+
+  // Mirror the server-side unique key: studentId|event_id|session_type|date.
+  function scanKey(entry){
+    const date = entry.date || (entry.scan_time ? String(entry.scan_time).slice(0,10) : '');
+    return [entry.studentId, entry.event_id, entry.session_type, date].join('|');
+  }
 
   function openDB(){
     return new Promise((res, rej)=>{
       const req = indexedDB.open(DB, VER);
       req.onupgradeneeded = e=>{
         const db = e.target.result;
+        let s;
         if(!db.objectStoreNames.contains(STORE)){
-          const s = db.createObjectStore(STORE, {keyPath:'id', autoIncrement:true});
+          s = db.createObjectStore(STORE, {keyPath:'id', autoIncrement:true});
           s.createIndex('event_id','event_id');
           s.createIndex('date','date');
+        } else {
+          s = e.target.transaction.objectStore(STORE);
+        }
+        // Backfill-safe: records missing scan_key are simply not indexed; new
+        // adds always carry it. ConstraintError is the last-line dedupe.
+        if(!s.indexNames.contains('scan_key')){
+          s.createIndex('scan_key','scan_key',{unique:true});
         }
       };
       req.onsuccess = ()=> res(req.result);
@@ -24,12 +40,27 @@
   }
 
   async function addScan(entry){
+    const key = scanKey(entry);
     const db = await openDB();
+    const existing = await new Promise((res, rej)=>{
+      const tx = db.transaction(STORE,'readonly');
+      const req = tx.objectStore(STORE).index('scan_key').get(key);
+      req.onsuccess = ()=> res(req.result || null);
+      req.onerror = ()=> rej(req.error);
+    });
+    if(existing) return {duplicate:true, id:existing.id, entry:existing};
     return new Promise((res, rej)=>{
       const tx = db.transaction(STORE,'readwrite');
-      const req = tx.objectStore(STORE).add(entry);
-      req.onsuccess = ()=> res(req.result);
-      req.onerror = ()=> rej(req.error);
+      const req = tx.objectStore(STORE).add(Object.assign({}, entry, {scan_key:key}));
+      req.onsuccess = ()=> res({id:req.result});
+      // Two concurrent adds for the same key: unique index rejects the second.
+      req.onerror = ()=>{
+        if(req.error && req.error.name === 'ConstraintError'){
+          res({duplicate:true});
+        } else {
+          rej(req.error);
+        }
+      };
     });
   }
 

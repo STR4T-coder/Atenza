@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
-import { canAccessAdminPanel, canUseOfficerTools, fullName, isAdmin, isRepresentativeOnly } from '../lib/types'
+import { canAccessAdminPanel, canUseOfficerTools, fullName, isRepresentativeOnly } from '../lib/types'
 
 export default function Layout({ children }: { children: ReactNode }) {
   const { profile, roles, signOut } = useAuth()
@@ -34,7 +34,6 @@ export default function Layout({ children }: { children: ReactNode }) {
     navigate('/login')
   }
 
-  const isAdminUser = isAdmin(profile)
   const representativeOnly = isRepresentativeOnly(profile, roles)
   const isOfficer = canUseOfficerTools(profile, roles)
   const canAccessAdmin = canAccessAdminPanel(profile, roles)

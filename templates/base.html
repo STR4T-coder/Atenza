@@ -32,12 +32,12 @@
     />
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/style.css', v='sidebar-audio-modal-20260916') }}"
+      href="{{ url_for('static', filename='css/style.css', v='responsive-scrollbar-20260917') }}"
     />
     {% block extra_css %}{% endblock %}
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/pixel-theme.css', v='modal-overlay-20260916') }}"
+      href="{{ url_for('static', filename='css/pixel-theme.css', v='responsive-scrollbar-20260917') }}"
     />
   </head>
   <body class="{% if session.user_id %}app-authenticated{% endif %}" data-button-click-sound="{{ url_for('static', filename='sound/UI sfx/BUTTON  CLICK.mp3') }}">

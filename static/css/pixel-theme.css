@@ -844,3 +844,21 @@ body::-webkit-scrollbar,
   padding: 4px 7px !important;
   box-shadow: 2px 2px 0 var(--ink) !important;
 }
+
+/* Final scrollbar reset: scrolling remains available, scrollbar chrome does not. */
+*,
+*::before,
+*::after {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+*::-webkit-scrollbar,
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-thumb {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+}

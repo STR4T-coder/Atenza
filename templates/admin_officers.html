@@ -73,22 +73,33 @@ endblock %} {% block content %}
               <div class="action-buttons">
                 <button
                   class="btn btn-sm btn-primary"
-                  onclick="openAssignModal('{{ user.id }}', '{{ user.student_id }}', '{{ user.last_name }}, {{ user.first_name }}')"
+                  data-action="assign"
+                  data-user-id="{{ user.id }}"
+                  data-student-id="{{ user.student_id }}"
+                  data-user-name="{{ user.last_name }}, {{ user.first_name }}"
                 >
                   Assign Role
                 </button>
                 {% if user.roles %}
+                {% for role in user.roles.split(',') %}
                 <button
                   class="btn btn-sm btn-danger"
-                  onclick="removeRole('{{ user.id }}', '{{ user.roles.split(',')[0] }}')"
+                  data-action="remove"
+                  data-user-id="{{ user.id }}"
+                  data-role="{{ role }}"
+                  title="Remove {{ role }}"
                 >
-                  Remove
+                  Remove {{ role }}
                 </button>
+                {% endfor %}
                 {% endif %}
                 <button
                   class="btn btn-sm btn-ghost"
                   style="color:var(--maroon); border-color:rgba(128,0,32,.22);"
-                  onclick="deleteUser('{{ user.id }}', '{{ user.student_id }}', '{{ user.last_name }}, {{ user.first_name }}')"
+                  data-action="delete"
+                  data-user-id="{{ user.id }}"
+                  data-student-id="{{ user.student_id }}"
+                  data-user-name="{{ user.last_name }}, {{ user.first_name }}"
                   title="Delete user — removes attendance & roles"
                 >
                   🗑 Delete
@@ -510,7 +521,21 @@ endblock %} {% block content %}
   }
 
   // Init year filter count
-  runWhenReady(()=>{ try{ filterUsers(); }catch(e){} });
+  runWhenReady(()=>{
+    try { filterUsers(); } catch(e) {}
+    document.querySelector('#usersTable tbody').addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-action]');
+      if (!button) return;
+      const action = button.dataset.action;
+      if (action === 'assign') {
+        openAssignModal(button.dataset.userId, button.dataset.studentId, button.dataset.userName);
+      } else if (action === 'remove') {
+        removeRole(button.dataset.userId, button.dataset.role);
+      } else if (action === 'delete') {
+        deleteUser(button.dataset.userId, button.dataset.studentId, button.dataset.userName);
+      }
+    });
+  });
   // Close modal on click outside
   window.onclick = function (event) {
     const modal = document.getElementById("assignModal");

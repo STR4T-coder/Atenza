@@ -10,26 +10,30 @@
   --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html, body, #root { height: 100%; }
-body { font-family: var(--font); background: var(--bg); color: var(--text); }
+html, body, #root { min-height: 100%; }
+html { overflow-x: hidden; }
+body { font-family: var(--font); background: var(--bg); color: var(--text); overflow-x: hidden; }
+button, input, select, textarea { font: inherit; }
+img, canvas, svg { max-width: 100%; }
+h1, h2, h3, h4, p, li, td, th, label, a, button, span { overflow-wrap: anywhere; }
 
 .layout { display: flex; flex-direction: column; min-height: 100vh; }
 .layout-header {
   display: flex; align-items: center; justify-content: space-between;
-  padding: .75rem 1.5rem; background: var(--surface); border-bottom: 1px solid var(--border);
+  gap: 1rem; padding: .75rem 1.5rem; background: var(--surface); border-bottom: 1px solid var(--border);
 }
-.layout-header h1 { font-size: 1.1rem; }
-.layout-header nav { display: flex; gap: 1rem; align-items: center; }
+.layout-header h1 { min-width: 0; font-size: 1.1rem; }
+.layout-header nav { display: flex; gap: .75rem; align-items: center; justify-content: flex-end; flex-wrap: wrap; min-width: 0; }
 .layout-header nav a { color: var(--text-muted); text-decoration: none; font-size: .85rem; }
 .layout-header nav a:hover { color: var(--text); }
 .layout-header nav button {
   background: none; border: none; color: var(--primary); cursor: pointer; font-size: .85rem;
 }
-.layout-main { flex: 1; padding: 1.5rem; max-width: 960px; margin: 0 auto; width: 100%; }
+.layout-main { flex: 1; min-width: 0; padding: 1.5rem; max-width: 960px; margin: 0 auto; width: 100%; }
 
 .card {
-  background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius); padding: 1.5rem; max-width: 420px; margin: 2rem auto;
+  width: 100%; min-width: 0; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 1.5rem; max-width: 420px; margin: 2rem auto; overflow-wrap: anywhere;
 }
 .card h2 { margin-bottom: 1rem; font-size: 1.25rem; text-align: center; }
 
@@ -40,6 +44,8 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); }
   border-radius: var(--radius); background: var(--bg); color: var(--text); font-size: .9rem;
 }
 .form-row input:focus, .form-row select:focus { outline: none; border-color: var(--primary); }
+
+.form-row input, .form-row select, .form-row textarea { min-width: 0; max-width: 100%; }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
@@ -60,7 +66,57 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); }
 .text-center { text-align: center; }
 .muted { color: var(--text-muted); font-size: .8rem; }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: .55rem .5rem; text-align: left; vertical-align: top; }
+th { white-space: normal; }
+td { overflow-wrap: anywhere; }
+.table-wrap { width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.notif-bell { position: relative; display: inline-flex; align-items: center; gap: .25rem; }
+.notif-badge { font-size: .7rem; line-height: 1; color: #fff; background: var(--primary); border-radius: 999px; padding: .2rem .35rem; }
 .hidden { display: none; }
 .spinner { width: 1rem; height: 1rem; border: 2px solid #fff; border-top-color: transparent; border-radius: 50%; animation: spin .5s linear infinite; display: inline-block; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .page-title { margin-bottom: 1rem; font-size: 1.4rem; }
+
+@media (max-width: 760px) {
+  .layout-header {
+    align-items: stretch;
+    flex-direction: column;
+    padding: .75rem 1rem;
+  }
+
+  .layout-header h1 { text-align: center; font-size: 1rem; }
+  .layout-header nav {
+    width: 100%;
+    justify-content: center;
+    gap: .45rem .7rem;
+  }
+  .layout-header nav a,
+  .layout-header nav button,
+  .layout-header nav .muted { font-size: .8rem; }
+  .layout-header nav .muted { flex-basis: 100%; text-align: center; }
+
+  .layout-main { padding: 1rem .75rem; }
+  .card { padding: 1rem; margin: 1rem auto; }
+  .grid-2 { grid-template-columns: 1fr; }
+  .btn { width: 100%; min-width: 0; white-space: normal; text-align: center; }
+  .btn-link { width: auto; }
+  .flash { overflow-wrap: anywhere; }
+  .table-wrap { margin-inline: 0; }
+  table {
+    display: block;
+    max-width: 100%;
+    min-width: 34rem;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+@media (max-width: 420px) {
+  .layout-main { padding: .75rem .5rem; }
+  .layout-header nav { gap: .4rem .55rem; }
+  .layout-header nav a,
+  .layout-header nav button { font-size: .75rem; }
+  .card { padding: .85rem; }
+  .page-title { font-size: 1.2rem; }
+}

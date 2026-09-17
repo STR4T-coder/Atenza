@@ -419,14 +419,17 @@
   async function handleQRScan(decodedText, eventId, sessionType){
     // Client-side debounce: block duplicate QR reads and rapid re-scans so the
     // queue doesn't accumulate copies of the same frame (server also dedupes).
+    // With continuous scanning enabled, the same QR left in front of the camera
+    // is suppressed for SCAN_SUPPRESS_MS (Binary Eye style) instead of
+    // spamming "already scanned" — a different QR always scans immediately.
+    const SCAN_SUPPRESS_MS = 8000;
     const trimmed = String(decodedText || '').trim();
     const now = Date.now();
     const currentKey = eventId + '|' + sessionType + '|' + trimmed;
-    if (lastScannedKey && currentKey === lastScannedKey && (now - lastScanAt) < 1500) {
-      showScanResult('⚠️ QR already scanned. Please wait before scanning again.', 'error');
-      return;
+    if (lastScannedKey && currentKey === lastScannedKey && (now - lastScanAt) < SCAN_SUPPRESS_MS) {
+      return; // silent — same QR still on camera
     }
-    if (lastScanAt && (now - lastScanAt) < 1000) {
+    if (lastScanAt && (now - lastScanAt) < 1000 && currentKey !== lastScannedKey) {
       showScanResult('⏱ Scanner is cooling down. Please wait 1 second.', 'info');
       return;
     }
@@ -466,15 +469,41 @@
       showScanResult(`📦 Queued offline: ${qrData.name} (${sessionType}) — will sync & export sorted`, 'queued');
       addScanToList(qrData.name, qrData.section, sessionType, 'Queued');
       await updateQueueBadge();
-      setTimeout(()=>stopScanner(), 1400);
-      return;
+      return; // keep scanning continuously (Binary Eye style)
     }
 
-    await DigitsOffline.addScan(meta);
-    showScanResult(`📦 Queued for sync: ${qrData.name} (${sessionType})`, 'queued');
-    addScanToList(qrData.name, qrData.section, sessionType, 'Pending');
-    await updateQueueBadge();
-    setTimeout(()=>stopScanner(), 2200);
+    // Online — POST straight to the server so the scan lands in the Scan
+    // History sheet immediately instead of waiting for the 60s queue sync.
+    try {
+      const resp = await fetch('/api/scan-qr', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        credentials: 'same-origin',
+        body: JSON.stringify(payload)
+      });
+      const j = await resp.json();
+      if (j.success) {
+        showScanResult(`✅ ${j.message}`, 'success');
+        if(navigator.vibrate) navigator.vibrate([120, 50, 120]);
+        addScanToList(qrData.name, qrData.section, sessionType, j.status || 'Present');
+        loadScanHistory();
+        return; // keep scanning continuously
+      }
+      if (j.already_scanned) {
+        // Duplicate handled server-side (unique index); keep scanning.
+        showScanResult(`⚠️ ${j.error || 'Already scanned for this session'}`, 'error');
+        loadScanHistory();
+        return;
+      }
+      showScanResult(`⚠️ ${j.error || 'Server rejected scan (HTTP '+resp.status+')'}`, 'error');
+    } catch(e){
+      // Network failover — queue locally, sync later via the 60s poll.
+      await DigitsOffline.addScan(meta);
+      showScanResult(`📦 Queued for sync: ${qrData.name} (${sessionType}) — will sync when reachable`, 'queued');
+      addScanToList(qrData.name, qrData.section, sessionType, 'Pending');
+      await updateQueueBadge();
+      return; // keep scanning continuously
+    }
   }
 
   function showScanResult(message, type){

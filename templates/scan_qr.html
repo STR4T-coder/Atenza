@@ -138,6 +138,8 @@
 <script>
   let html5QrCode = null;
   let isScanning = false;
+  let lastScanAt = 0;
+  let lastScannedKey = '';
 
   function connBadge(){
     const dot = document.getElementById('connDot');
@@ -340,6 +342,21 @@
   }
 
   async function handleQRScan(decodedText, eventId, sessionType){
+    const trimmed = String(decodedText || '').trim();
+    const now = Date.now();
+    const currentKey = `${eventId}|${sessionType}|${trimmed}`;
+
+    if (lastScannedKey && currentKey === lastScannedKey && (now - lastScanAt) < 1000) {
+      showScanResult('⚠️ QR already scanned. Please wait 1 second before scanning again.', 'error');
+      return;
+    }
+    if (lastScanAt && (now - lastScanAt) < 1000 && !currentKey.startsWith(`${eventId}|${sessionType}|`)) {
+      showScanResult('⏱ Scanner is cooling down. Please wait 1 second.', 'info');
+      return;
+    }
+    lastScanAt = now;
+    lastScannedKey = currentKey;
+
     if(navigator.vibrate) navigator.vibrate(120);
     let qrData;
     try{
@@ -384,7 +401,7 @@
         showScanResult(result.message, 'success');
         loadScanHistory();
       }else if(result.already_scanned){
-        showScanResult(result.error||'Already scanned', 'error');
+        showScanResult('⚠️ ' + (result.error || 'This QR is already scanned.'), 'error');
       }else{
         // if server says error but we are online, fallback to queue? No, show error
         showScanResult(result.error||'Error recording attendance', 'error');

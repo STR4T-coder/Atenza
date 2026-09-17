@@ -144,11 +144,11 @@ export default function ScanPage() {
       return
     }
     const res = data as { student_name?: string; attendance_status?: string; section?: string }
+    await loadRecent(selectedEvent)
     await flashMsg(
       'ok',
       `✔ ${res.student_name ?? studentId} — ${res.attendance_status ?? 'Present'} (${SESSION_LABELS[sessionType]})`
     )
-    await loadRecent(selectedEvent)
   }
 
   async function startScanner() {
@@ -286,6 +286,38 @@ export default function ScanPage() {
           Recording as {profile?.student_id} • {profile?.first_name} {profile?.last_name}
         </p>
       </form>
+
+      <section className="scan-queue" aria-live="polite" aria-label="Latest completed scans">
+        <div className="scan-queue-heading">
+          <div>
+            <p className="scan-queue-kicker">Live feed</p>
+            <h3>Scan queue</h3>
+          </div>
+          <span className="scan-queue-count">{recent.length > 5 ? '5+' : recent.length}</span>
+        </div>
+        {recent.length === 0 ? (
+          <p className="muted">Completed scans will appear here.</p>
+        ) : (
+          <div className="scan-queue-list">
+            {recent.slice(0, 5).map((record, index) => (
+              <div className="scan-queue-item" key={record.id}>
+                <span className="scan-queue-index">{String(index + 1).padStart(2, '0')}</span>
+                <div className="scan-queue-person">
+                  <strong>{record.student_name || record.student_id}</strong>
+                  <span>{record.student_id} · {record.section || 'No section'}</span>
+                </div>
+                <div className="scan-queue-meta">
+                  <span className="scan-queue-status">{record.status}</span>
+                  <span>{SESSION_LABELS[record.session_type] ?? record.session_type}</span>
+                </div>
+                <time dateTime={record.scan_time}>
+                  {record.scan_time?.replace('T', ' ').slice(11, 19)}
+                </time>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       <h3 style={{ marginBottom: '.5rem' }}>Recent scans — {selectedEvent}</h3>
       {recent.length === 0 ? (

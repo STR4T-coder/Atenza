@@ -99,6 +99,18 @@
         ><span class="action-label">Announcements</span
         ><span class="small muted">Notify students</span>
       </a>
+      <a href="{{ url_for('analytics_page') }}" class="action-card">
+        <span class="action-icon">📈</span
+        ><span class="action-label">Analytics</span
+        ><span class="small muted">Trends & reports</span>
+      </a>
+      {% endif %}
+      {% if session.is_admin %}
+      <a href="{{ url_for('admin_panel') }}" class="action-card">
+        <span class="action-icon">🛡️</span
+        ><span class="action-label">Admin Panel</span
+        ><span class="small muted">Users & verification</span>
+      </a>
       {% endif %}
       <a href="{{ url_for('settings') }}" class="action-card">
         <span class="action-icon">⚙️</span

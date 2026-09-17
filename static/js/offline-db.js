@@ -97,7 +97,16 @@
       if(a.Name > b.Name) return 1;
       return 0;
     });
-    return rows.map(r=>({Date:r.Date, Timestamp:r.Timestamp, Name:r.Name, Section:r.Section, Event:r._raw.event_id, Session:r._raw.session_type}));
+    return rows.map(r=>{
+      let eventName = r._raw.event_name || r._raw.event_id;
+      if (!r._raw.event_name && r._raw.qr_data) {
+        try {
+          const q = JSON.parse(r._raw.qr_data);
+          if (q && q.eventName) eventName = q.eventName;
+        } catch (e) { /* keep fallback */ }
+      }
+      return {Date:r.Date, Timestamp:r.Timestamp, Name:r.Name, Section:r.Section, Event:eventName, Session:r._raw.session_type};
+    });
   }
 
   async function exportToExcel(filterEventId){
@@ -106,7 +115,7 @@
     if(typeof XLSX === 'undefined'){ alert('Excel library not loaded — check internet for SheetJS'); return; }
     const ws = XLSX.utils.json_to_sheet(rows);
     // Style header: set column widths
-    ws['!cols'] = [{wch:12},{wch:12},{wch:28},{wch:12},{wch:18},{wch:10}];
+    ws['!cols'] = [{wch:12},{wch:12},{wch:28},{wch:12},{wch:30},{wch:10}];
     // Add title row? Keep simple header
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Attendance');

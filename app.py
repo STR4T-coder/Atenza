@@ -2989,19 +2989,23 @@ def report_excel():
     # officer/admin can export any; student can export own event?
     conn = get_db()
     cursor = conn.cursor()
-    q = "SELECT student_name, section, event_id, session_type, scan_time, status FROM attendance WHERE 1=1"
+    q = (
+        "SELECT a.student_name, a.section, a.event_id, a.session_type, a.scan_time, a.status, "
+        "COALESCE(ev.event_name, a.event_id) AS event_name "
+        "FROM attendance a LEFT JOIN events ev ON ev.event_id = a.event_id WHERE 1=1"
+    )
     params = []
     if event_id:
-        q += " AND event_id=?"
+        q += " AND a.event_id=?"
         params.append(event_id)
     if section:
-        q += " AND section=?"
+        q += " AND a.section=?"
         params.append(section)
     # students limited to own? allow but filter to own if not officer/admin
     if not session.get('is_officer') and not session.get('is_admin'):
-        q += " AND student_id=?"
+        q += " AND a.student_id=?"
         params.append(session['student_id'])
-    q += " ORDER BY LOWER(student_name)"
+    q += " ORDER BY LOWER(a.student_name)"
     cursor.execute(q, params)
     rows = cursor.fetchall()
     conn.close()
@@ -3022,7 +3026,7 @@ def report_excel():
             'Timestamp': timestamp,
             'Name': r['student_name'],
             'Section': r['section'],
-            'Event': r['event_id'],
+            'Event': r['event_name'],
             'Session': r['session_type'],
             'Status': r['status']
         })
@@ -3040,7 +3044,7 @@ def report_excel():
                 df.to_excel(writer, sheet_name='Attendance', index=False)
                 if engine == 'openpyxl':
                     ws = writer.sheets['Attendance']
-                    widths = {'Date':12,'Timestamp':12,'Name':26,'Section':12,'Event':18,'Session':10,'Status':10}
+                    widths = {'Date':12,'Timestamp':12,'Name':26,'Section':12,'Event':30,'Session':10,'Status':10}
                     for col, w in widths.items():
                         if col in df.columns:
                             idx = list(df.columns).index(col)+1

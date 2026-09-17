@@ -3040,19 +3040,7 @@ def _load_scan_context(cursor, student_id, event_id, session_type, scan_time=Non
         raise ValueError('Attendance is closed for this event')
 
     try:
-<<<<<<< HEAD
         scanned_at = datetime.fromisoformat(scan_time) if scan_time else datetime.now(APP_TIMEZONE)
-=======
-        if scan_time:
-            scanned_at = datetime.fromisoformat(scan_time)
-            # Client sends ISO-8601 UTC ("...Z"). Convert to the server's local
-            # wall clock so the event-date and session-window checks match an
-            # online scan taken at the same instant (datetime.now() is local).
-            if scanned_at.tzinfo is not None:
-                scanned_at = scanned_at.astimezone().replace(tzinfo=None)
-        else:
-            scanned_at = datetime.now()
->>>>>>> 3354fecbecfbc9703fa304bf18ecca0e8afef3b7
     except (TypeError, ValueError):
         raise ValueError('Invalid scan timestamp')
     if scanned_at.tzinfo is None:

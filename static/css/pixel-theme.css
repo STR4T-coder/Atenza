@@ -110,8 +110,8 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
 .event-info p, .event-meta, .profile-label, .profile-value {
   font-family: var(--font-pixel) !important;
 }
-.small { font-size: 14px !important; }
-.admin-table th, .admin-table td { font-size: 15px !important; }
+.small { font-size: 16px !important; }
+.admin-table th, .admin-table td { font-size: 16px !important; }
 .form-group input, .form-group select, .form-group textarea,
 .modal-content input, .modal-content select, .modal-content textarea {
   font-size: 16px !important;
@@ -141,10 +141,10 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
 .picker-header h1 { font-size: 18px !important; line-height: 1.8 !important; }
 .hero-section h1 { font-size: 26px !important; line-height: 1.9 !important; }
 .auth-header h1 { font-size: 18px !important; line-height: 1.8 !important; }
-.modal-head h2 { font-size: 13px !important; line-height: 1.7 !important; }
-.kicker { font-size: 9px !important; letter-spacing: .1em !important; }
+.modal-head h2 { font-size: 16px !important; line-height: 1.7 !important; }
+.kicker { font-size: 16px !important; letter-spacing: .1em !important; }
 
-.nav-brand a { font-size: 13px !important; gap: 8px; }
+.nav-brand a { font-size: 16px !important; gap: 8px; }
 
 /* ---------------------------------------------------------
    3. NAVBAR — flat retro HUD strip
@@ -171,8 +171,8 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
 }
 .nav-link:hover { border-color: var(--gold) !important; background: rgba(255,215,0,.14) !important; }
 
-.nav-user { border: 2px solid rgba(255,215,0,.4) !important; font-family: var(--font-pixel) !important; font-size: 15px !important; }
-.nav-badge { border: 2px solid currentColor !important; font-size: 8px !important; padding: 4px 8px !important; }
+.nav-user { border: 2px solid rgba(255,215,0,.4) !important; font-family: var(--font-pixel) !important; font-size: 16px !important; }
+.nav-badge { border: 2px solid currentColor !important; font-size: 16px !important; padding: 4px 8px !important; }
 .nav-register { border: 2px solid var(--maroon-900) !important; box-shadow: 3px 3px 0 var(--maroon-900); }
 .nav-register:hover { transform: translate(1px,1px); box-shadow: 2px 2px 0 var(--maroon-900); }
 
@@ -181,7 +181,7 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
    --------------------------------------------------------- */
 .btn {
   border: var(--pixel-border) solid var(--ink) !important;
-  font-size: 11px !important;
+  font-size: 16px !important;
   letter-spacing: .03em;
   padding: 11px 16px;
   box-shadow: 4px 4px 0 var(--ink) !important;
@@ -216,7 +216,7 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
 .btn-ghost, .btn-ghost:hover { background: var(--surface) !important; color: var(--text) !important; }
 .btn-link { border: none !important; box-shadow: none !important; font-family: var(--font-pixel) !important; font-size: 16px !important; text-transform: none; }
 .btn-link:hover { color: var(--maroon) !important; }
-.btn-sm { font-size: 9px !important; padding: 7px 10px; box-shadow: 3px 3px 0 var(--ink) !important; }
+.btn-sm { font-size: 16px !important; padding: 7px 10px; box-shadow: 3px 3px 0 var(--ink) !important; }
 .btn-outline {
   background: transparent !important;
   color: var(--gold) !important;
@@ -327,11 +327,11 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
 .session-pill, .year-tab, .nav-badge {
   border: 2px solid currentColor !important;
   box-shadow: 2px 2px 0 rgba(0,0,0,.18);
-  font-size: 9px !important;
+  font-size: 16px !important;
   padding: 5px 9px !important;
   letter-spacing: .03em;
 }
-.session-pill { font-family: var(--font-pixel) !important; font-size: 14px !important; text-transform: none; }
+.session-pill { font-family: var(--font-pixel) !important; font-size: 16px !important; text-transform: none; }
 .year-tab.active { box-shadow: 3px 3px 0 var(--maroon-900) !important; }
 
 /* ---------------------------------------------------------
@@ -342,7 +342,7 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
   background: var(--maroon) !important;
   color: var(--gold) !important;
   font-family: var(--font-display) !important;
-  font-size: 8px !important;
+  font-size: 16px !important;
   letter-spacing: .06em;
   border-bottom: 2px solid var(--maroon-900) !important;
 }
@@ -420,7 +420,7 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
   box-shadow: none !important;
   clip-path: none !important;
 }
-.auth-form .form-section h3 { font-family: var(--font-display) !important; font-size: 10px !important; line-height: 1.8 !important; }
+.auth-form .form-section h3 { font-family: var(--font-display) !important; font-size: 16px !important; line-height: 1.8 !important; }
 .auth-form .form-section { border-bottom: 2px dashed var(--border-2) !important; }
 .pwd-toggle { border: none !important; }
 

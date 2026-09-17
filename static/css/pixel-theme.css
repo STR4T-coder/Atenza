@@ -527,10 +527,256 @@ body::-webkit-scrollbar,
 }
 
 /* ---------------------------------------------------------
+   17. MOBILE LAYOUT — keep every panel inside the viewport
+   --------------------------------------------------------- */
+@media (max-width: 768px) {
+  html,
+  body {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  .app-shell,
+  .main-content,
+  .footer,
+  .footer-content,
+  .dashboard-container,
+  .officer-dashboard,
+  .admin-container,
+  .landing-container,
+  .settings-container,
+  .qr-generator-container,
+  .scan-container,
+  .auth-container {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .main-content {
+    margin: 12px auto;
+    padding-left: 10px !important;
+    padding-right: 10px !important;
+  }
+
+  .welcome-section,
+  .dashboard-header,
+  .admin-header,
+  .events-section,
+  .admin-section,
+  .settings-card,
+  .qr-generator-card,
+  .scan-card,
+  .recent-scans,
+  .qr-instructions,
+  .auth-card,
+  .info-card,
+  .empty-state {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .welcome-section,
+  .dashboard-header,
+  .admin-header {
+    padding: 22px 14px 16px !important;
+    gap: 12px;
+  }
+
+  .welcome-section > *,
+  .dashboard-header > *,
+  .admin-header > *,
+  .welcome-section [style*="min-width"],
+  .dashboard-header [style*="min-width"],
+  .admin-header [style*="min-width"] {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+
+  .welcome-section h1,
+  .dashboard-header h1,
+  .admin-header h1,
+  .section-header h2,
+  .settings-card h2,
+  .qr-generator-container h1,
+  .scan-container h1 {
+    font-size: clamp(14px, 4.5vw, 18px) !important;
+    line-height: 1.6 !important;
+    overflow-wrap: anywhere;
+  }
+
+  .welcome-sub,
+  .welcome-text,
+  .section-header,
+  .header-actions,
+  .section-actions,
+  .action-buttons,
+  .event-actions,
+  .scan-actions,
+  .modal-actions,
+  .hero-actions,
+  .photo-upload,
+  .student-info,
+  .qr-actions {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .header-actions,
+  .section-actions,
+  .action-buttons,
+  .event-actions,
+  .scan-actions,
+  .modal-actions,
+  .hero-actions,
+  .qr-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .header-actions > *,
+  .section-actions > *,
+  .action-buttons > *,
+  .event-actions > *,
+  .scan-actions > *,
+  .modal-actions > *,
+  .hero-actions > *,
+  .qr-actions > * {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .stats-grid,
+  .admin-stats,
+  .action-grid,
+  .quick-link-grid,
+  .settings-grid,
+  .form-row,
+  .scan-controls {
+    grid-template-columns: 1fr !important;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .stat-card,
+  .admin-stat-card,
+  .action-card,
+  .quick-link {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .stat-card,
+  .admin-stat-card {
+    padding: 14px 12px;
+  }
+
+  .stat-info,
+  .student-details,
+  .event-info {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .student-info {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .student-details h2,
+  .event-info h3,
+  .action-label,
+  .quick-link span,
+  .role-badge,
+  .status-badge,
+  .badge {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .form-group,
+  .form-group input,
+  .form-group select,
+  .form-group textarea,
+  .modal-content,
+  .modal-body,
+  .qr-form,
+  .settings-form {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .form-group input,
+  .form-group select,
+  .form-group textarea,
+  .modal-content input,
+  .modal-content select,
+  .modal-content textarea {
+    font-size: 16px !important;
+    min-height: 42px;
+  }
+
+  .table-responsive,
+  #savedReports {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .admin-table,
+  .data-table {
+    max-width: none;
+  }
+
+  .modal {
+    padding: 10px !important;
+    align-items: flex-start;
+    overflow-y: auto;
+  }
+
+  .modal-content {
+    margin: 10px auto;
+    max-height: calc(100vh - 20px);
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 480px) {
+  .main-content { padding-left: 6px !important; padding-right: 6px !important; }
+  .events-section,
+  .admin-section,
+  .settings-card,
+  .qr-generator-card,
+  .scan-card,
+  .recent-scans,
+  .qr-instructions { padding: 12px 10px !important; }
+  .welcome-section,
+  .dashboard-header,
+  .admin-header { padding-left: 11px !important; padding-right: 11px !important; }
+  .small { font-size: 15px !important; line-height: 1.45; }
+  .btn { font-size: 13px !important; padding: 8px 10px !important; }
+  .nav-context { font-size: 7px !important; letter-spacing: .04em; }
+  .qr-generator-container,
+  .settings-container { padding-left: 0 !important; padding-right: 0 !important; }
+}
+
+/* ---------------------------------------------------------
    16. RESPONSIVE — keep the display font from overflowing
    --------------------------------------------------------- */
 @media (max-width: 768px) {
-  .welcome-section h1, .dashboard-header h1, .admin-header h1 { font-size: 16px !important; }
+  .welcome-section h1, .dashboard-header h1, .admin-header h1 { font-size: clamp(14px, 4.5vw, 18px) !important; }
   .hero-section h1 { font-size: 18px !important; }
   .nav-brand a { font-size: 16px !important; }
   .btn { font-size: 14px !important; }
@@ -549,6 +795,11 @@ body::-webkit-scrollbar,
     min-width: 0 !important;
     max-width: 100%;
   }
+}
+
+@media (max-width: 480px) {
+  .btn { font-size: 13px !important; padding: 8px 10px !important; }
+  .welcome-section h1, .dashboard-header h1, .admin-header h1 { font-size: 14px !important; }
 }
 
 @media (prefers-reduced-motion: reduce) {

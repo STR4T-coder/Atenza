@@ -28,7 +28,7 @@
     />
     <link
       rel="icon"
-      href="{{ url_for('static', filename='digits_logo.PNG') }}"
+      href="{{ url_for('static', filename='digits_logo.png') }}"
     />
     <link
       rel="stylesheet"
@@ -156,12 +156,15 @@
             style="color: var(--gold)"
             >🛡️ Admin</a
           >
+          {% endif %}
+          {% if session.is_officer or session.is_admin %}
           <button
             id="debugModalNavButton"
             type="button"
             class="nav-link"
             style="border: 0; background: none; cursor: pointer; color: var(--gold); text-align: left;"
             aria-label="Open system debug"
+            data-require-password="{{ 'false' if session.is_admin else 'true' }}"
           >
             🧪 System Debug
           </button>
@@ -485,7 +488,7 @@
         }
 
         window.openOfficerDebugModal = () => openDebugModal(true);
-        if (adminButton) adminButton.addEventListener('click', () => openDebugModal(false));
+        if (adminButton) adminButton.addEventListener('click', () => openDebugModal(adminButton.dataset.requirePassword === 'true'));
         if (passwordForm) passwordForm.addEventListener('submit', function(event){
           event.preventDefault();
           if (passwordError) passwordError.hidden = true;

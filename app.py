@@ -289,8 +289,24 @@ def send_supabase_reset_email(email, redirect_to=None):
         return False
     try:
         target = redirect_to or os.environ.get('SUPABASE_RESET_REDIRECT_URL') or request.url_root.rstrip('/') + '/login'
-        response = client.auth.reset_password_for_email(email, redirect_to=target)
-        return True
+        try:
+            response = client.auth.reset_password_for_email(email, redirect_to=target)
+            return True
+        except Exception as exc:
+            # Pre-Supabase accounts have no Auth identity yet; the recovery email
+            # cannot be sent until one exists. Create it admin-side (email_confirm
+            # avoids an extra signup/confirmation email) and retry once.
+            message = str(exc or '').lower()
+            missing = any(m in message for m in ('no user', 'user not found', 'not found', 'could not find'))
+            if not missing or not _has_supabase_service_role():
+                raise
+            client.auth.admin.create_user({
+                'email': email,
+                'password': secrets.token_urlsafe(32),
+                'email_confirm': True,
+            })
+            client.auth.reset_password_for_email(email, redirect_to=target)
+            return True
     except Exception:
         return False
 
@@ -1494,6 +1510,69 @@ def reset_password():
         return redirect(url_for('login'))
 
     return render_template('reset_password.html')
+
+
+@app.route('/api/reset-password/supabase', methods=['POST'])
+def api_reset_password_supabase():
+    """Finish a Supabase Auth password recovery.
+
+    The recovery link delivered by Supabase carries the session access token in
+    the URL fragment; the login page collects the new password and POSTs it
+    here. The token's email must match an active local account before the
+    local password_hash is updated (Flask login still validates against the
+    local hash, so the Supabase-side change alone is not enough).
+    """
+    try:
+        data = request.get_json() or {}
+        access_token = (data.get('access_token') or '').strip()
+        new_password = (data.get('new_password') or '').strip()
+
+        if not access_token:
+            return jsonify({'error': 'Access token is required'}), 401
+        if len(new_password) < 6:
+            return jsonify({'error': 'Password must be at least 6 characters'}), 400
+
+        client = get_supabase_client()
+        if not client:
+            return jsonify({'error': 'Supabase Auth is not configured.'}), 503
+
+        try:
+            auth_response = client.auth.get_user(access_token)
+        except Exception:
+            return jsonify({'error': 'Recovery link is invalid or has expired. Request a new reset link.'}), 401
+
+        email = ''
+        if hasattr(auth_response, 'user'):
+            email = getattr(auth_response.user, 'email', '') or ''
+        elif isinstance(auth_response, dict):
+            u = auth_response.get('user') or auth_response.get('data', {}).get('user') or {}
+            email = (u.get('email') if isinstance(u, dict) else getattr(u, 'email', '')) or ''
+        email = email.strip().lower()
+        if not email:
+            return jsonify({'error': 'Recovery account email not found.'}), 403
+
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT id, student_id FROM users WHERE LOWER(email) = ? AND is_active = 1 LIMIT 1",
+            (email,),
+        )
+        user = cursor.fetchone()
+        if not user:
+            conn.close()
+            return jsonify({'error': 'No active DIGITS account matches this email.'}), 403
+
+        cursor.execute(
+            "UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP::text WHERE id = ?",
+            (hash_password(new_password), user['id']),
+        )
+        conn.commit()
+        conn.close()
+        log_action(user['id'], 'reset_password',
+                   f"Password reset via Supabase recovery for {user['student_id']}")
+        return jsonify({'success': True})
+    except Exception as exc:
+        return jsonify({'error': str(exc)}), 500
 
 
 @app.route('/api/reset-password', methods=['POST'])

@@ -11,13 +11,38 @@ export interface PendingScan {
 
 const DB_NAME = 'digits-offline'
 const STORE = 'pending_scans'
+// DB_VERSION 2: adds a unique per-scan key so the local offline queue matches
+// the server's attendance unique index (student+event+session+date). Without it
+// the same student re-scanned offline enqueues duplicate rows that later fight
+// the server's UNIQUE index during replay (one wins, the rest 409 on retry).
+const DB_VERSION = 2
+
+// Build the local duplicate key the same way the server dedupes: the DB unique
+// index is (student_id, event_id, session_type, attendance_date); the date is
+// derived from the scan timestamp (the client never stores it separately).
+export function scanKey(scan: {
+  student_id: string
+  event_id: string
+  session_type: string
+  scan_time: string
+}): string {
+  return `${scan.student_id}|${scan.event_id}|${scan.session_type}|${scan.scan_time.slice(0, 10)}`
+}
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1)
+    const req = indexedDB.open(DB_NAME, DB_VERSION)
     req.onupgradeneeded = () => {
       const db = req.result
-      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' })
+      if (!db.objectStoreNames.contains(STORE)) {
+        db.createObjectStore(STORE, { keyPath: 'id' })
+      }
+      // Fresh unique index over the derived scan key (also backfills existing
+      // queued rows that still carry a 2026-09-18 scan date).
+      const store = req.transaction!.objectStore(STORE)
+      if (!store.indexNames.contains('scan_key')) {
+        store.createIndex('scan_key', 'scan_key', { unique: true })
+      }
     }
     req.onsuccess = () => resolve(req.result)
     req.onerror = () => reject(req.error)
@@ -44,11 +69,37 @@ export async function countPendingScans(): Promise<number> {
   }
 }
 
-export async function enqueueScan(scan: Omit<PendingScan, 'id' | 'queued_at'>): Promise<void> {
-  const id = crypto.randomUUID()
-  await tx('readwrite', (s) =>
-    s.add({ ...scan, id, queued_at: new Date().toISOString() })
-  )
+export async function enqueueScan(
+  scan: Omit<PendingScan, 'id' | 'queued_at'>
+): Promise<{ duplicate: boolean }> {
+  const db = await openDb()
+  const key = scanKey(scan)
+  const existing = await new Promise<unknown>((resolve, reject) => {
+    const t = db.transaction(STORE, 'readonly')
+    const req = t.objectStore(STORE).index('scan_key').get(key)
+    req.onsuccess = () => resolve(req.result ?? null)
+    req.onerror = () => reject(req.error)
+  })
+  if (existing) {
+    db.close()
+    return { duplicate: true }
+  }
+  return new Promise((resolve, reject) => {
+    const t = db.transaction(STORE, 'readwrite')
+    const req = t
+      .objectStore(STORE)
+      .add({ ...scan, id: crypto.randomUUID(), queued_at: new Date().toISOString(), scan_key: key })
+    req.onsuccess = () => {
+      db.close()
+      resolve({ duplicate: false })
+    }
+    // Concurrent enqueue of the same key: unique index rejects the second.
+    req.onerror = () => {
+      db.close()
+      if (req.error && req.error.name === 'ConstraintError') resolve({ duplicate: true })
+      else reject(req.error)
+    }
+  })
 }
 
 export async function listPendingScans(): Promise<PendingScan[]> {

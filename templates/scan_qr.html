@@ -465,7 +465,11 @@
     };
 
     if(!navigator.onLine){
-      await DigitsOffline.addScan(meta);
+      const q = await DigitsOffline.addScan(meta);
+      if(q && q.duplicate){
+        showScanResult(`⚠️ Already queued offline: ${qrData.name} (${sessionType})`, 'error');
+        return;
+      }
       showScanResult(`📦 Queued offline: ${qrData.name} (${sessionType}) — will sync & export sorted`, 'queued');
       addScanToList(qrData.name, qrData.section, sessionType, 'Queued');
       await updateQueueBadge();
@@ -498,7 +502,11 @@
       showScanResult(`⚠️ ${j.error || 'Server rejected scan (HTTP '+resp.status+')'}`, 'error');
     } catch(e){
       // Network failover — queue locally, sync later via the 60s poll.
-      await DigitsOffline.addScan(meta);
+      const q = await DigitsOffline.addScan(meta);
+      if(q && q.duplicate){
+        showScanResult(`⚠️ Already queued for sync: ${qrData.name} (${sessionType})`, 'error');
+        return;
+      }
       showScanResult(`📦 Queued for sync: ${qrData.name} (${sessionType}) — will sync when reachable`, 'queued');
       addScanToList(qrData.name, qrData.section, sessionType, 'Pending');
       await updateQueueBadge();

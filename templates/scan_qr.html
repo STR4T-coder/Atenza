@@ -142,6 +142,8 @@
 <script>
   var html5QrCode = null;
   var isScanning = false;
+  var lastScanAt = 0;
+  var lastScannedKey = '';
 
   function connBadge(){
     const dot = document.getElementById('connDot');
@@ -415,6 +417,22 @@
   }
 
   async function handleQRScan(decodedText, eventId, sessionType){
+    // Client-side debounce: block duplicate QR reads and rapid re-scans so the
+    // queue doesn't accumulate copies of the same frame (server also dedupes).
+    const trimmed = String(decodedText || '').trim();
+    const now = Date.now();
+    const currentKey = eventId + '|' + sessionType + '|' + trimmed;
+    if (lastScannedKey && currentKey === lastScannedKey && (now - lastScanAt) < 1500) {
+      showScanResult('⚠️ QR already scanned. Please wait before scanning again.', 'error');
+      return;
+    }
+    if (lastScanAt && (now - lastScanAt) < 1000) {
+      showScanResult('⏱ Scanner is cooling down. Please wait 1 second.', 'info');
+      return;
+    }
+    lastScanAt = now;
+    lastScannedKey = currentKey;
+
     if(navigator.vibrate) navigator.vibrate(120);
     let qrData;
     try{

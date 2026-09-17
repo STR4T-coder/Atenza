@@ -128,13 +128,15 @@
       <div class="nav-menu">
           {% if session.user_id %}
           {% if is_class_rep_only %}
-          <button id="studentModeToggle" type="button" class="nav-link" aria-pressed="false" aria-label="Switch to student mode">
-            STUDENT MODE
+          <button id="studentModeToggle" type="button" class="nav-link" aria-pressed="{{ 'true' if representative_student_mode else 'false' }}" aria-label="Switch mode">
+            {{ 'OFFICER MODE' if representative_student_mode else 'STUDENT MODE' }}
           </button>
           <a href="{{ url_for('scan_qr_page') }}" class="nav-link">Scan</a>
-          <a id="representativeDashboardLink" href="{{ url_for('dashboard') }}" class="nav-link" hidden>Dashboard</a>
-          <a id="representativeAnnouncementsLink" href="{{ url_for('announcements_page') }}" class="nav-link" hidden>Announce</a>
-          <a id="representativeQrLink" href="{{ url_for('generate_qr_page') }}" class="nav-link" hidden>QR Code</a>
+          {% if representative_student_mode %}
+          <a href="{{ url_for('dashboard') }}" class="nav-link">Dashboard</a>
+          <a href="{{ url_for('announcements_page') }}" class="nav-link">Announce</a>
+          <a href="{{ url_for('generate_qr_page') }}" class="nav-link">QR Code</a>
+          {% endif %}
           {% elif can_scan %}
           <a href="{{ url_for('generate_qr_page') }}" class="nav-link">QR Code</a>
           <a href="{{ url_for('scan_qr_page') }}" class="nav-link">Scan</a>
@@ -287,29 +289,24 @@
           deferredInstallPrompt = null;
         });
       })();
-      // Representatives can temporarily expose student QR access without gaining officer tools.
+      // Representatives switch between the scanner UI and the student UI through the server session.
       (function(){
         const toggle = document.getElementById('studentModeToggle');
-        const studentLinks = [
-          document.getElementById('representativeDashboardLink'),
-          document.getElementById('representativeAnnouncementsLink'),
-          document.getElementById('representativeQrLink')
-        ].filter(Boolean);
-        if(!toggle || !studentLinks.length) return;
-        const storageKey = 'digits-representative-student-mode';
-        function setStudentMode(enabled){
-          studentLinks.forEach(link => { link.hidden = !enabled; });
-          toggle.setAttribute('aria-pressed', enabled ? 'true' : 'false');
-          toggle.setAttribute('aria-label', enabled ? 'Switch to officer mode' : 'Switch to student mode');
-          toggle.textContent = enabled ? 'OFFICER MODE' : 'STUDENT MODE';
-          try { window.localStorage.setItem(storageKey, enabled ? '1' : '0'); } catch(e) {}
-        }
-        let enabled = false;
-        try { window.localStorage.removeItem(storageKey); } catch(e) {}
-        setStudentMode(enabled);
-        toggle.addEventListener('click', function(){
-          enabled = !enabled;
-          setStudentMode(enabled);
+        if(!toggle) return;
+        toggle.addEventListener('click', async function(){
+          toggle.disabled = true;
+          try {
+            const response = await fetch('/api/representative-mode', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: {'Content-Type': 'application/json'}
+            });
+            const data = await response.json();
+            if(response.ok && data.redirect) window.location.href = data.redirect;
+            else toggle.disabled = false;
+          } catch(e) {
+            toggle.disabled = false;
+          }
         });
       })();
       // Keep navigation and server-side permissions in sync after role changes.

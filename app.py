@@ -824,6 +824,7 @@ def inject_role_helpers():
     """Expose role helpers to all templates (base.html nav gating)."""
     return {
         'is_class_rep_only': is_class_rep_only(),
+        'representative_student_mode': bool(session.get('representative_student_mode')),
         'access_level': access_level(),
         'is_admin_access': has_admin_access(),
         'is_officer_access': has_officer_access(),
@@ -921,6 +922,17 @@ def session_status():
         'is_officer': bool(session.get('is_officer')),
         'roles': session.get('roles', [])
     })
+
+@app.route('/api/representative-mode', methods=['POST'])
+@login_required
+def representative_mode():
+    """Toggle the representative's student-facing dashboard mode."""
+    if not is_representative_only():
+        return jsonify({'error': 'Representative mode is only available to representatives'}), 403
+    enabled = not bool(session.get('representative_student_mode'))
+    session['representative_student_mode'] = enabled
+    return jsonify({'student_mode': enabled, 'redirect': url_for('dashboard' if enabled else 'scan_qr_page')})
+
 def log_action(user_id, action, details=None):
     """Log user action for audit"""
     conn = get_db()

@@ -379,6 +379,16 @@ body.sidebar-collapsed .sidebar-desktop-toggle .nav-tool-label { display: inline
 
 .nav-link:hover { color: var(--gold); background: rgba(255,215,0,.14); border-color: var(--gold); }
 
+#studentModeToggle {
+  width: 100%;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.96);
+  text-align: left;
+  cursor: pointer;
+}
+
+#studentModeToggle:disabled { opacity: .65; cursor: wait; }
+
 .nav-logout { color: rgba(255, 200, 200, 0.9); }
 .nav-logout:hover { color: #ff6b6b; background: rgba(255,107,107,.12); border-color: #ff6b6b; }
 

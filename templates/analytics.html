@@ -41,9 +41,9 @@
       <div class="section-header"><h2>Multi-Session Insight</h2><span class="badge badge-muted">AM / PM</span></div>
       <div id="multiInfo" class="small muted" style="line-height:1.6;"></div>
       <hr class="divider" />
-      <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:12px; padding:12px;">
+      <div class="ml-panel-box">
         <p class="small" style="margin:0; font-weight:700; color:var(--maroon);">🤖 ML — Attendance Prediction</p>
-        <p class="small muted" id="mlDetail" style="margin:6px 0 0;"></p>
+        <p class="small muted" id="mlDetail" style="margin:6px 0 0; overflow-wrap:anywhere; word-break:break-word;"></p>
       </div>
       <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
         <button class="btn btn-sm btn-ghost" onclick="exportChart('dailyChart')">⬇ Export Daily PNG</button>
@@ -76,6 +76,22 @@
   .analytics-panel canvas {
     width: 100% !important;
     height: 220px !important;
+  }
+
+  #multiInfo,
+  #mlDetail,
+  #dailyNote {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .ml-panel-box {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
 </style>
 {% endblock %}

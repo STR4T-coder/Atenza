@@ -788,16 +788,8 @@ FULL_ACCESS_ROLES = ['President', 'Vice President', 'Secretary', 'Deputy Secreta
                      'PIO', 'Deputy PIO']
 
 def is_class_rep_only():
-    """True when the current user's only officer role is Class Representative.
-    Class reps can scan attendance but have no officer dashboard/analytics access."""
-    if session.get('is_admin'):
-        return False
-    roles = session.get('roles', [])
-
-    for role in roles:
-        if role != 'Class Representative':
-            return False
-    return bool(roles)
+    """Class Representatives use the normal dashboard flow with QR generation + scanner access."""
+    return False
 
 @app.context_processor
 def inject_role_helpers():
@@ -974,8 +966,8 @@ def index():
     """Landing page"""
     if 'user_id' in session:
         if is_class_rep_only():
-            # Class reps log in as officers → their only tool is the scanner.
-            return redirect(url_for('scan_qr_page', autostart=1))
+            # Class reps can still use the QR generation flow from the dashboard.
+            return redirect(url_for('dashboard'))
         if session.get('is_officer') or session.get('is_admin'):
             return redirect(url_for('dashboard_picker'))
         return redirect(url_for('dashboard'))
@@ -1605,12 +1597,8 @@ def dashboard():
 @login_required
 def dashboard_picker():
     """Officers/admins choose between the student dashboard and the officer dashboard."""
-    # Class reps don't get a dashboard — the scanner is their only officer tool.
-    if is_class_rep_only():
-        return redirect(url_for('scan_qr_page', autostart=1))
     is_officer_like = session.get('is_officer') or session.get('is_admin')
     roles = session.get('roles', [])
-    # Class Representatives are a special kind of officer — their main tool is the scanner.
     full_access_roles = ['President', 'Vice President', 'Secretary',
                          'Deputy Secretary', 'Treasurer', 'Deputy Treasurer',
                          'Auditor', 'Deputy Auditor', 'PIO', 'Deputy PIO']

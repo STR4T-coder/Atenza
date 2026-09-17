@@ -126,11 +126,7 @@
         {% endif %}
       </div>
       <div class="nav-menu">
-          {% if session.user_id and is_class_rep_only %}
-          <a href="{{ url_for('scan_qr_page') }}" class="nav-link">📷 Scan</a>
-          <a href="{{ url_for('dashboard') }}" class="nav-link">Dashboard</a>
-          <a href="{{ url_for('logout') }}" class="nav-link nav-logout">Logout</a>
-          {% elif session.user_id %}
+          {% if session.user_id %}
           <a href="{{ url_for('generate_qr_page') }}" class="nav-link"
             >🎫 QR Code</a
           >

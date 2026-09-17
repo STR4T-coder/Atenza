@@ -91,7 +91,7 @@
       <div class="welcome-meta">
         {% if session.is_admin %}
           <span class="badge badge-admin">Admin Access</span>
-        {% elif session.is_officer and not is_class_rep_only %}
+        {% elif session.is_officer %}
           <span class="badge badge-officer">Officer — {{ session.roles|join(', ') }}</span>
         {% else %}
           <span class="badge badge-muted">Verified Student</span>
@@ -164,7 +164,7 @@
         <span class="action-label">Generate QR</span>
         <span class="small muted">For your next event</span>
       </a>
-      {% if session.is_officer and not is_class_rep_only %}
+      {% if session.is_officer %}
       <a href="{{ url_for('scan_qr_page') }}" class="action-card">
         <span class="action-icon">📷</span>
         <span class="action-label">Scan QR</span>

@@ -312,17 +312,34 @@ endblock %} {% block content %}
               {% else %}
               <span class="status-badge status-inactive">Inactive</span>
               {% endif %}
+              {% if user.is_verified == 0 %}
+              <span class="status-badge status-inactive" style="margin-left: 4px"
+                >Unverified</span
+              >
+              {% endif %}
             </td>
             <td>
               {% if not user.is_admin %}
-              <button
-                class="btn btn-sm btn-ghost"
-                style="color: #7a1a1a; border-color: #f5c6cb"
-                onclick="deleteUser('{{ user.id }}','{{ user.student_id }}','{{ user.last_name }}, {{ user.first_name }}')"
-                title="Delete user"
-              >
-                🗑 Delete
-              </button>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap">
+                {% if user.is_verified == 0 %}
+                <button
+                  type="button"
+                  class="btn btn-sm btn-primary"
+                  onclick="verifyUser('{{ user.id }}','{{ user.student_id }}')"
+                  title="Approve account (skips email confirmation)"
+                >
+                  ✅ Approve
+                </button>
+                {% endif %}
+                <button
+                  class="btn btn-sm btn-ghost"
+                  style="color: #7a1a1a; border-color: #f5c6cb"
+                  onclick="deleteUser('{{ user.id }}','{{ user.student_id }}','{{ user.last_name }}, {{ user.first_name }}')"
+                  title="Delete user"
+                >
+                  🗑 Delete
+                </button>
+              </div>
               {% else %}
               <span class="small muted">—</span>
               {% endif %}

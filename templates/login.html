@@ -45,11 +45,18 @@
       </div>
     </form>
 
-    <!-- Reset Password — intentionally outside the login <form> -->
+    <!-- Reset Password — temporarily unavailable -->
     <div class="auth-aux" style="margin-top:16px; padding-top:16px; border-top:1px solid var(--border); display:flex; flex-direction:column; gap:10px;">
-      <a href="{{ url_for('reset_password') }}" class="btn btn-ghost btn-block" style="border-style:dashed;">
+      <button
+        type="button"
+        class="btn btn-ghost btn-block forgot-password-disabled"
+        aria-disabled="true"
+        title="Temporarily Unavailable"
+        onclick="showTemporaryUnavailable()"
+        style="border-style:dashed; opacity:0.7; cursor:not-allowed; pointer-events:auto;"
+      >
         🔑 Forgot password? Reset it
-      </a>
+      </button>
       <p class="small muted" style="text-align:center; margin:0;">We will email you a secure reset link.</p>
     </div>
 
@@ -62,6 +69,35 @@
       const isPwd=el.type==="password";
       el.type=isPwd?"text":"password";
       btn.textContent=isPwd?"🙈":"👁️";
+    }
+
+    function showTemporaryUnavailable(){
+      const message = 'This button is temporarily unavailable.';
+      const existing = document.getElementById('tempUnavailableToast');
+      if (existing) existing.remove();
+
+      const toast = document.createElement('div');
+      toast.id = 'tempUnavailableToast';
+      toast.textContent = message;
+      toast.style.position = 'fixed';
+      toast.style.left = '50%';
+      toast.style.bottom = '24px';
+      toast.style.transform = 'translateX(-50%)';
+      toast.style.background = '#3d1a1a';
+      toast.style.color = '#fff';
+      toast.style.padding = '10px 16px';
+      toast.style.borderRadius = '999px';
+      toast.style.fontSize = '13px';
+      toast.style.fontWeight = '700';
+      toast.style.boxShadow = '0 10px 25px rgba(0,0,0,0.18)';
+      toast.style.zIndex = '2000';
+      document.body.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => toast.remove(), 250);
+      }, 1800);
     }
   </script>
 {% endblock %}

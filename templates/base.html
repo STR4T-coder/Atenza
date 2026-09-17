@@ -128,10 +128,12 @@
       <div class="nav-menu">
           {% if session.user_id %}
           {% if is_class_rep_only %}
-          <a href="{{ url_for('scan_qr_page') }}" class="nav-link">Scan</a>
-          <button id="studentModeToggle" type="button" class="nav-link" aria-pressed="false">
-            Student Mode
+          <button id="studentModeToggle" type="button" class="nav-link" aria-pressed="false" aria-label="Switch to student mode">
+            STUDENT MODE
           </button>
+          <a href="{{ url_for('scan_qr_page') }}" class="nav-link">Scan</a>
+          <a id="representativeDashboardLink" href="{{ url_for('dashboard') }}" class="nav-link" hidden>Dashboard</a>
+          <a id="representativeAnnouncementsLink" href="{{ url_for('announcements_page') }}" class="nav-link" hidden>Announce</a>
           <a id="representativeQrLink" href="{{ url_for('generate_qr_page') }}" class="nav-link" hidden>QR Code</a>
           {% elif can_scan %}
           <a href="{{ url_for('generate_qr_page') }}" class="nav-link">QR Code</a>
@@ -285,13 +287,18 @@
       // Representatives can temporarily expose student QR access without gaining officer tools.
       (function(){
         const toggle = document.getElementById('studentModeToggle');
-        const qrLink = document.getElementById('representativeQrLink');
-        if(!toggle || !qrLink) return;
+        const studentLinks = [
+          document.getElementById('representativeDashboardLink'),
+          document.getElementById('representativeAnnouncementsLink'),
+          document.getElementById('representativeQrLink')
+        ].filter(Boolean);
+        if(!toggle || !studentLinks.length) return;
         const storageKey = 'digits-representative-student-mode';
         function setStudentMode(enabled){
-          qrLink.hidden = !enabled;
+          studentLinks.forEach(link => { link.hidden = !enabled; });
           toggle.setAttribute('aria-pressed', enabled ? 'true' : 'false');
-          toggle.textContent = enabled ? 'Exit Student Mode' : 'Student Mode';
+          toggle.setAttribute('aria-label', enabled ? 'Switch to officer mode' : 'Switch to student mode');
+          toggle.textContent = enabled ? 'OFFICER MODE' : 'STUDENT MODE';
           try { window.localStorage.setItem(storageKey, enabled ? '1' : '0'); } catch(e) {}
         }
         let enabled = false;

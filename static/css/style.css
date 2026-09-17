@@ -263,7 +263,7 @@ body.sidebar-collapsed .sidebar { transform: translateX(-105%); pointer-events: 
 .sidebar-close { display: none; }
 .sidebar-profile { display: grid; gap: 4px; margin: 18px 8px; padding: 12px; color: #fff; border: 2px solid rgba(255,215,0,.35); background: rgba(255,215,0,.08); }
 .sidebar-profile-label { color: var(--gold); font-family: var(--font-display); font-size: 8px; }
-.sidebar-profile strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-pixel); font-size: 18px; }
+.sidebar-profile strong { overflow-wrap: anywhere; word-break: break-word; font-family: var(--font-pixel); font-size: 18px; }
 .sidebar-profile span:last-child { color: rgba(255,255,255,.6); font-family: var(--font-pixel); font-size: 14px; }
 .sidebar .nav-menu { display: grid; gap: 5px; overflow-y: auto; align-content: start; }
 .sidebar .nav-link { display: flex; width: 100%; align-items: center; padding: 11px 12px; }
@@ -538,7 +538,9 @@ body.page-is-loading > #pageLoadingScreen { visibility: visible; }
   justify-content: center;
   gap: 8px;
   line-height: 1.4;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   box-shadow: 4px 4px 0 var(--ink);
 }
 
@@ -980,7 +982,7 @@ body.page-is-loading > #pageLoadingScreen { visibility: visible; }
 }
 
 .event-info { min-width: 0; flex: 1; }
-.event-info h3 { font-family: var(--font-pixel); font-size: 21px; font-weight: normal; color: var(--maroon-900); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: none; letter-spacing: 0; }
+.event-info h3 { font-family: var(--font-pixel); font-size: 21px; font-weight: normal; color: var(--maroon-900); margin: 0; overflow-wrap: anywhere; word-break: break-word; text-transform: none; letter-spacing: 0; }
 .event-info p { color: var(--maroon-900); font-size: 18px; margin-top: 4px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-family: var(--font-pixel); }
 .event-meta { font-size: 18px; margin-top: 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--maroon-900); font-family: var(--font-pixel); }
 
@@ -1738,3 +1740,21 @@ body.page-is-loading > #pageLoadingScreen { visibility: visible; }
 ::-webkit-scrollbar-track { background: var(--surface-2); border-left: 2px solid var(--border-2); }
 ::-webkit-scrollbar-thumb { background: var(--maroon); border: 2px solid var(--maroon-900); }
 ::-webkit-scrollbar-thumb:hover { background: var(--gold-600); }
+
+/* Keep page and sidebar scrolling usable without showing scrollbar chrome. */
+html,
+body,
+.sidebar,
+.sidebar .nav-menu {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+.sidebar::-webkit-scrollbar,
+.sidebar .nav-menu::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}

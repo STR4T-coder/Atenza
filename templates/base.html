@@ -128,24 +128,24 @@
       <div class="nav-menu">
           {% if session.user_id %}
           <a href="{{ url_for('generate_qr_page') }}" class="nav-link"
-            >🎫 QR Code</a
+            >QR Code</a
           >
           {% if session.is_officer or session.is_admin %}
-          <a href="{{ url_for('scan_qr_page') }}" class="nav-link">📷 Scan</a>
+          <a href="{{ url_for('scan_qr_page') }}" class="nav-link">Scan</a>
           <a href="{{ url_for('officer_dashboard') }}" class="nav-link"
-            >👔 Officer</a
+            >Officer</a
           >
           {% endif %}
           <a href="{{ url_for('dashboard') }}" class="nav-link">Dashboard</a>
           <a href="{{ url_for('announcements_page') }}" class="nav-link"
-            >📢 Announce</a
+            >Announce</a
           >
           {% if session.is_officer or session.is_admin %}
           <a href="{{ url_for('analytics_page') }}" class="nav-link"
-            >📈 Analytics</a
+            >Analytics</a
           >
           <a href="{{ url_for('archive_page') }}" class="nav-link"
-            >🗄️ Archive</a
+            >Archive</a
           >
           {% endif %}
           <a href="{{ url_for('settings') }}" class="nav-link">Settings</a>
@@ -154,7 +154,7 @@
             href="{{ url_for('admin_panel') }}"
             class="nav-link"
             style="color: var(--gold)"
-            >🛡️ Admin</a
+            >Admin</a
           >
           {% endif %}
           <button
@@ -170,7 +170,7 @@
             "
             aria-label="Install DIGITS app"
           >
-            ⬇ Install App
+            Install App
           </button>
           <span class="nav-user" title="{{ session.full_name }}"
             >👋 {{ session.full_name }}</span

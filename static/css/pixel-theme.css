@@ -299,6 +299,17 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
 .status-badge,
 .role-badge {
   overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.btn,
+.badge,
+.status-badge,
+.role-badge,
+.session-pill,
+.year-tab {
+  white-space: normal !important;
+  max-width: 100%;
 }
 
 .header-actions,
@@ -497,6 +508,23 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
 ::-webkit-scrollbar-track { background: var(--surface-2); border-left: 2px solid var(--border-2); }
 ::-webkit-scrollbar-thumb { background: var(--maroon); border: 2px solid var(--maroon-900); }
 ::-webkit-scrollbar-thumb:hover { background: var(--gold-600); }
+
+html,
+body,
+.sidebar,
+.sidebar .nav-menu {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+.sidebar::-webkit-scrollbar,
+.sidebar .nav-menu::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
 
 /* ---------------------------------------------------------
    16. RESPONSIVE — keep the display font from overflowing

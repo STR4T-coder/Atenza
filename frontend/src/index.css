@@ -49,8 +49,8 @@ h1, h2, h3, h4, p, li, td, th, label, a, button, span { overflow-wrap: anywhere;
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
-  padding: .6rem 1rem; border: none; border-radius: var(--radius);
-  font-size: .9rem; cursor: pointer; transition: background .15s;
+  padding: .45rem .8rem; border: none; border-radius: var(--radius);
+  font-size: .82rem; cursor: pointer; transition: background .15s;
 }
 .btn-primary { background: var(--primary); color: #fff; width: 100%; }
 .btn-primary:hover { background: var(--primary-hover); }
@@ -99,7 +99,7 @@ td { overflow-wrap: anywhere; }
   .layout-main { padding: 1rem .75rem; }
   .card { padding: 1rem; margin: 1rem auto; }
   .grid-2 { grid-template-columns: 1fr; }
-  .btn { width: 100%; min-width: 0; white-space: normal; text-align: center; }
+  .btn { width: 100%; min-width: 0; padding: .45rem .7rem; font-size: .8rem; white-space: normal; text-align: center; }
   .btn-link { width: auto; }
   .flash { overflow-wrap: anywhere; }
   .table-wrap { margin-inline: 0; }

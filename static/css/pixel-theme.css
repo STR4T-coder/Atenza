@@ -181,14 +181,14 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
    --------------------------------------------------------- */
 .btn {
   border: var(--pixel-border) solid var(--ink) !important;
-  font-size: 14px !important;
+  font-size: 12px !important;
   letter-spacing: .03em;
-  padding: 9px 13px;
-  box-shadow: 4px 4px 0 var(--ink) !important;
+  padding: 7px 10px;
+  box-shadow: 3px 3px 0 var(--ink) !important;
   transition: transform .08s steps(2,end), box-shadow .08s steps(2,end), background .15s ease;
 }
-.btn:hover { transform: translate(-1px,-1px); box-shadow: 5px 5px 0 var(--ink) !important; }
-.btn:active:not(:disabled) { transform: translate(3px,3px) !important; box-shadow: 1px 1px 0 var(--ink) !important; }
+.btn:hover { transform: translate(-1px,-1px); box-shadow: 4px 4px 0 var(--ink) !important; }
+.btn:active:not(:disabled) { transform: translate(2px,2px) !important; box-shadow: 1px 1px 0 var(--ink) !important; }
 .btn:disabled { box-shadow: 2px 2px 0 var(--ink) !important; }
 
 .btn-primary {
@@ -198,14 +198,14 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
   box-shadow:
     inset -3px -3px 0 rgba(0,0,0,.22),
     inset 3px 3px 0 rgba(255,255,255,.45),
-    4px 4px 0 var(--ink) !important;
+    3px 3px 0 var(--ink) !important;
 }
 .btn-primary:hover {
   color: var(--maroon) !important;
   box-shadow:
     inset -3px -3px 0 rgba(0,0,0,.22),
     inset 3px 3px 0 rgba(255,255,255,.45),
-    5px 5px 0 var(--ink) !important;
+    4px 4px 0 var(--ink) !important;
 }
 .btn-primary:active:not(:disabled) {
   box-shadow: inset 3px 3px 0 rgba(0,0,0,.22), 1px 1px 0 var(--ink) !important;
@@ -214,9 +214,9 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
 .btn-secondary, .btn-secondary:hover { background: #6c757d !important; color: #fff !important; }
 .btn-danger, .btn-danger:hover { background: #d9314a !important; color: #fff !important; }
 .btn-ghost, .btn-ghost:hover { background: var(--surface) !important; color: var(--text) !important; }
-.btn-link { border: none !important; box-shadow: none !important; font-family: var(--font-pixel) !important; font-size: 14px !important; text-transform: none; }
+.btn-link { border: none !important; box-shadow: none !important; font-family: var(--font-pixel) !important; font-size: 12px !important; text-transform: none; }
 .btn-link:hover { color: var(--maroon) !important; }
-.btn-sm { font-size: 13px !important; padding: 6px 9px; box-shadow: 3px 3px 0 var(--ink) !important; }
+.btn-sm { font-size: 11px !important; padding: 5px 8px; box-shadow: 2px 2px 0 var(--ink) !important; }
 .btn-outline {
   background: transparent !important;
   color: var(--gold) !important;
@@ -766,7 +766,7 @@ body::-webkit-scrollbar,
   .dashboard-header,
   .admin-header { padding-left: 11px !important; padding-right: 11px !important; }
   .small { font-size: 15px !important; line-height: 1.45; }
-  .btn { font-size: 13px !important; padding: 8px 10px !important; }
+  .btn { font-size: 11px !important; padding: 7px 9px !important; }
   .nav-context { font-size: 7px !important; letter-spacing: .04em; }
   .qr-generator-container,
   .settings-container { padding-left: 0 !important; padding-right: 0 !important; }
@@ -779,7 +779,7 @@ body::-webkit-scrollbar,
   .welcome-section h1, .dashboard-header h1, .admin-header h1 { font-size: clamp(14px, 4.5vw, 18px) !important; }
   .hero-section h1 { font-size: 18px !important; }
   .nav-brand a { font-size: 16px !important; }
-  .btn { font-size: 14px !important; }
+  .btn { font-size: 12px !important; }
   .admin-table th { font-size: 7px !important; }
   .header-actions .btn,
   .header-actions a.btn,
@@ -798,7 +798,7 @@ body::-webkit-scrollbar,
 }
 
 @media (max-width: 480px) {
-  .btn { font-size: 13px !important; padding: 8px 10px !important; }
+  .btn { font-size: 11px !important; padding: 7px 9px !important; }
   .welcome-section h1, .dashboard-header h1, .admin-header h1 { font-size: 14px !important; }
 }
 

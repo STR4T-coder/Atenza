@@ -1,7 +1,7 @@
 {
   "packageId": "ph.edu.digits.attendance",
   "host": "digifox.onrender.com",
-  "launcherName": "DIGITS",
+  "launcherName": "Digifox",
   "display": "standalone",
   "themeColor": "#800020",
   "navigationColor": "#800020",
@@ -14,6 +14,6 @@
   "webManifestUrl": "https://digifox.onrender.com/static/manifest.json",
   "fallbackType": "customtabs",
   "enableNotifications": true,
-  "appVersionName": "1.0.0",
-  "appVersionCode": 1
+  "appVersionName": "1.0.0-beta.1",
+  "appVersionCode": 2
 }

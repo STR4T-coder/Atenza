@@ -24,8 +24,8 @@ def twaManifest = [
     applicationId: 'ph.edu.digits.attendance',
     hostName: 'digifox.onrender.com', // The domain being opened in the TWA.
     launchUrl: '/login', // The start path for the TWA. Must be relative to the domain.
-    name: 'DIGITS Attendance', // The application name.
-    launcherName: 'DIGITS', // The name shown on the Android Launcher.
+    name: 'Digifox beta v.1', // The application name.
+    launcherName: 'Digifox', // The name shown on the Android Launcher.
     themeColor: '#800020', // The color used for the status bar.
     themeColorDark: '#000000', // The color used for the dark status bar.
     navigationColor: '#000000', // The color used for the navigation bar.
@@ -57,8 +57,8 @@ android {
         applicationId "ph.edu.digits.attendance"
         minSdkVersion 21
         targetSdkVersion 36
-        versionCode 1
-        versionName "1"
+        versionCode 2
+        versionName "1.0.0-beta.1"
 
         // The name for the application
         resValue "string", "appName", twaManifest.name

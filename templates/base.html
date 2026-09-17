@@ -198,6 +198,9 @@
       </button>
     </aside>
     <div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
+    <style>
+      .sidebar [hidden] { display: none !important; }
+    </style>
     {% endif %}
 
     {% if request.endpoint == 'login' %}
@@ -302,9 +305,12 @@
           try { window.localStorage.setItem(storageKey, enabled ? '1' : '0'); } catch(e) {}
         }
         let enabled = false;
-        try { enabled = window.localStorage.getItem(storageKey) === '1'; } catch(e) {}
+        try { window.localStorage.removeItem(storageKey); } catch(e) {}
         setStudentMode(enabled);
-        toggle.addEventListener('click', function(){ setStudentMode(!enabled); enabled = !enabled; });
+        toggle.addEventListener('click', function(){
+          enabled = !enabled;
+          setStudentMode(enabled);
+        });
       })();
       // Keep navigation and server-side permissions in sync after role changes.
       {% if session.user_id %}

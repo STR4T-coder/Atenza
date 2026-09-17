@@ -9,6 +9,7 @@ import secrets
 import base64
 from io import BytesIO
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from functools import wraps
 import re
 import csv
@@ -2992,6 +2993,8 @@ def _surname_key(name):
     parts = name.strip().split()
     return parts[-1].lower() if parts else ''
 
+APP_TIMEZONE = ZoneInfo('Asia/Manila')
+
 SCAN_WINDOWS = {
     'am_in': ('has_am_session', 'am_timein_start', 'am_timein_cutoff'),
     'am_out': ('has_am_session', 'am_timeout_start', 'am_timeout_cutoff'),
@@ -3017,9 +3020,13 @@ def _load_scan_context(cursor, student_id, event_id, session_type, scan_time=Non
         raise ValueError('Attendance is closed for this event')
 
     try:
-        scanned_at = datetime.fromisoformat(scan_time) if scan_time else datetime.now()
+        scanned_at = datetime.fromisoformat(scan_time) if scan_time else datetime.now(APP_TIMEZONE)
     except (TypeError, ValueError):
         raise ValueError('Invalid scan timestamp')
+    if scanned_at.tzinfo is None:
+        scanned_at = scanned_at.replace(tzinfo=APP_TIMEZONE)
+    else:
+        scanned_at = scanned_at.astimezone(APP_TIMEZONE)
     attendance_date = scanned_at.date().isoformat()
     if event['event_date'] != attendance_date:
         raise ValueError('Attendance can only be recorded on the event date')

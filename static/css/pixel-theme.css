@@ -466,10 +466,10 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
    16. RESPONSIVE — keep the display font from overflowing
    --------------------------------------------------------- */
 @media (max-width: 768px) {
-  .welcome-section h1, .dashboard-header h1, .admin-header h1 { font-size: 12px !important; }
+  .welcome-section h1, .dashboard-header h1, .admin-header h1 { font-size: 16px !important; }
   .hero-section h1 { font-size: 18px !important; }
-  .nav-brand a { font-size: 11px !important; }
-  .btn { font-size: 9px !important; }
+  .nav-brand a { font-size: 16px !important; }
+  .btn { font-size: 16px !important; }
   .admin-table th { font-size: 7px !important; }
 }
 

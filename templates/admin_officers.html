@@ -87,7 +87,7 @@ endblock %} {% block content %}
                 {% endif %}
                 <button
                   class="btn btn-sm btn-ghost"
-                  style="color:#7a1a1a; border-color:#f5c6cb;"
+                  style="color:var(--maroon); border-color:rgba(128,0,32,.22);"
                   onclick="deleteUser('{{ user.id }}', '{{ user.student_id }}', '{{ user.last_name }}, {{ user.first_name }}')"
                   title="Delete user — removes attendance & roles"
                 >
@@ -176,7 +176,7 @@ endblock %} {% block content %}
     padding: 8px 14px;
     border: 2px solid #e0d6d0;
     border-radius: 8px;
-    font-size: 14px;
+    font-size: 16px;
     min-width: 200px;
   }
 
@@ -192,7 +192,7 @@ endblock %} {% block content %}
   .admin-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 14px;
+    font-size: 16px;
   }
 
   .admin-table th,
@@ -218,7 +218,7 @@ endblock %} {% block content %}
     display: inline-block;
     padding: 2px 10px;
     border-radius: 12px;
-    font-size: 11px;
+    font-size: 14px;
     font-weight: 600;
     background: rgba(128, 0, 32, 0.1);
     color: #800020;
@@ -226,8 +226,8 @@ endblock %} {% block content %}
   }
 
   .text-muted {
-    color: #adb5bd;
-    font-size: 13px;
+    color: var(--muted);
+    font-size: 16px;
   }
 
   .action-buttons {
@@ -260,7 +260,7 @@ endblock %} {% block content %}
     background: var(--surface);
     color: var(--muted);
     font-weight: 700;
-    font-size: 12px;
+    font-size: 16px;
     cursor: pointer;
     transition: all .18s ease;
   }
@@ -328,7 +328,7 @@ endblock %} {% block content %}
     padding: 10px 14px;
     border: 2px solid #e0d6d0;
     border-radius: 8px;
-    font-size: 14px;
+    font-size: 16px;
     background: white;
   }
 
@@ -363,7 +363,7 @@ endblock %} {% block content %}
     }
 
     .admin-table {
-      font-size: 13px;
+      font-size: 16px;
     }
 
     .admin-table th,

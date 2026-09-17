@@ -20,7 +20,7 @@
   .event-notif-banner__title {
     font-weight: 800;
     color: var(--maroon);
-    font-size: 15px;
+    font-size: 16px;
   }
   .event-notif-banner__close {
     background: none;
@@ -53,7 +53,7 @@
     margin-top: 8px;
     color: var(--maroon);
     font-weight: 700;
-    font-size: 13px;
+    font-size: 16px;
     text-decoration: underline;
   }
 </style>
@@ -215,10 +215,10 @@
       <h2>📅 Upcoming Events</h2>
       <div style="display:flex; gap:8px; align-items:center;">
         {% if upcoming_events %}<span class="badge badge-muted" id="upcomingCount">{{ upcoming_events|length }} scheduled</span>{% endif %}
-        <span class="small muted" style="font-size:11px;">auto-refresh 15s</span>
+        <span class="small muted" style="font-size:16px;">auto-refresh 15s</span>
       </div>
     </div>
-    <div id="newEventBanner" style="display:none; margin-bottom:10px; padding:10px 12px; background:var(--gold-soft); border:1px solid var(--gold-border); border-radius:10px; font-size:13px; font-weight:600; color:var(--maroon);"></div>
+    <div id="newEventBanner" style="display:none; margin-bottom:10px; padding:10px 12px; background:var(--gold-soft); border:1px solid var(--gold-border); border-radius:10px; font-size:16px; font-weight:600; color:var(--maroon);"></div>
     {% if upcoming_events %}
     <div class="events-list" id="eventsList">
       {% for event in upcoming_events %}
@@ -315,7 +315,7 @@
         <tbody>
           {% for r in recent_attendance %}
           <tr>
-            <td><strong style="color:var(--maroon-900); font-size:13px;">{{ r.event_id }}</strong><br/><span class="small muted">{{ r.student_name or '' }}</span></td>
+            <td><strong style="color:var(--maroon-900); font-size:16px;">{{ r.event_id }}</strong><br/><span class="small muted">{{ r.student_name or '' }}</span></td>
             <td><span class="session-pill">{{ r.session_type }}</span></td>
             <td class="small muted">{{ r.scan_time[:16] if r.scan_time else '' }}</td>
             <td><span class="status-badge status-{{ r.status|lower }}">{{ r.status }}</span></td>

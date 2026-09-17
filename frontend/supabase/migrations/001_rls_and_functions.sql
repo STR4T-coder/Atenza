@@ -381,6 +381,11 @@ BEGIN
   SELECT id INTO v_target_id FROM public.users WHERE student_id = p_student_id AND is_active = 1;
   IF NOT FOUND THEN RAISE EXCEPTION 'Student not found'; END IF;
 
+  -- A profile can have only one active role; assigning replaces the previous role.
+  UPDATE public.officer_roles
+    SET is_active = 0
+    WHERE user_id = v_target_id AND is_active = 1;
+
   INSERT INTO public.officer_roles (user_id, role, assigned_by, is_active)
   VALUES (v_target_id, p_role, v_profile_id, 1)
   ON CONFLICT (user_id, role) DO UPDATE SET is_active = 1, assigned_by = EXCLUDED.assigned_by;
@@ -398,7 +403,7 @@ CREATE OR REPLACE FUNCTION public.remove_officer(
 DECLARE v_profile_id int := public.current_profile_id();
 BEGIN
   IF NOT public.current_is_admin() THEN RAISE EXCEPTION 'Admin only'; END IF;
-  UPDATE public.officer_roles SET is_active = 0 WHERE user_id = p_user_id AND role = p_role;
+  UPDATE public.officer_roles SET is_active = 0 WHERE user_id = p_user_id AND is_active = 1;
   INSERT INTO public.audit_logs (user_id, action, details)
   VALUES (v_profile_id, 'remove_officer', 'user_id=' || p_user_id || ' role=' || p_role);
   RETURN true;

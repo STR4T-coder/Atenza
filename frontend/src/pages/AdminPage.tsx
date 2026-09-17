@@ -315,6 +315,7 @@ function OfficersTab({
           <tbody>
             {nonAdmins.map((u) => {
               const myRoles = rolesByUser.get(u.id) ?? []
+              const currentRole = myRoles[0] ?? ''
               return (
                 <tr key={u.id} style={{ borderBottom: '1px solid #333' }}>
                   <td>
@@ -324,22 +325,10 @@ function OfficersTab({
                     {u.section} {u.year_level}
                   </td>
                   <td>
-                    {myRoles.length === 0 ? (
+                    {!currentRole ? (
                       <span className="muted">—</span>
                     ) : (
-                      myRoles.map((r) => (
-                        <span key={r} style={{ display: 'inline-flex', alignItems: 'center', gap: '.35rem', marginRight: '.5rem' }}>
-                          <span className="pill">{ROLE_LABELS[r] ?? r}</span>
-                          <button
-                            className="btn btn-xs"
-                            type="button"
-                            onClick={() => void onRemove(u, r)}
-                            aria-label={`Remove ${r}`}
-                          >
-                            ×
-                          </button>
-                        </span>
-                      ))
+                      <span className="pill">{ROLE_LABELS[currentRole] ?? currentRole}</span>
                     )}
                   </td>
                   <td>
@@ -361,8 +350,17 @@ function OfficersTab({
                         disabled={!assignRole[u.id]}
                         onClick={() => void onAssign(u, assignRole[u.id])}
                       >
-                        Assign
+                        {currentRole ? 'Change role' : 'Assign role'}
                       </button>
+                      {currentRole && (
+                        <button
+                          className="btn"
+                          type="button"
+                          onClick={() => void onRemove(u, currentRole)}
+                        >
+                          Remove role
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

@@ -1804,16 +1804,12 @@ def api_assign_officer():
         conn = get_db()
         cursor = conn.cursor()
         
-        # Check if user already has this role
+        # A user may hold only one active role. Assigning a new role replaces the old one.
         cursor.execute('''
-            SELECT id FROM officer_roles 
-            WHERE user_id = ? AND role = ? AND is_active = 1
-        ''', (user_id, role))
-        if cursor.fetchone():
-            conn.close()
-            return jsonify({'error': 'User already has this role'}), 400
-        
-        # Assign role — reactivate if it was soft-removed (is_active = 0), else insert
+            UPDATE officer_roles
+            SET is_active = 0
+            WHERE user_id = ? AND is_active = 1
+        ''', (user_id,))
         cursor.execute('''
             INSERT INTO officer_roles (user_id, role, assigned_by, is_active)
             VALUES (?, ?, ?, 1)
@@ -1849,12 +1845,15 @@ def api_remove_officer():
         conn = get_db()
         cursor = conn.cursor()
         
-        # Soft delete (set is_active = 0)
+        # Soft delete all active roles so legacy multi-role rows are normalized too.
         cursor.execute('''
             UPDATE officer_roles 
             SET is_active = 0 
-            WHERE user_id = ? AND role = ?
-        ''', (user_id, role))
+            WHERE user_id = ? AND is_active = 1
+        ''', (user_id,))
+        if cursor.rowcount == 0:
+            conn.close()
+            return jsonify({'error': 'Active role not found'}), 404
         conn.commit()
         conn.close()
         

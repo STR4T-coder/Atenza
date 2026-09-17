@@ -71,27 +71,27 @@ endblock %} {% block content %}
             </td>
             <td>
               <div class="action-buttons">
+                {% set current_role = user.roles.split(',')[0] if user.roles else '' %}
                 <button
                   class="btn btn-sm btn-primary"
-                  data-action="assign"
+                  data-action="{{ 'change' if current_role else 'assign' }}"
                   data-user-id="{{ user.id }}"
                   data-student-id="{{ user.student_id }}"
                   data-user-name="{{ user.last_name }}, {{ user.first_name }}"
+                  data-current-role="{{ current_role }}"
                 >
-                  Assign Role
+                  {{ 'Change Role' if current_role else 'Assign Role' }}
                 </button>
-                {% if user.roles %}
-                {% for role in user.roles.split(',') %}
+                {% if current_role %}
                 <button
                   class="btn btn-sm btn-danger"
                   data-action="remove"
                   data-user-id="{{ user.id }}"
-                  data-role="{{ role }}"
-                  title="Remove {{ role }}"
+                  data-role="{{ current_role }}"
+                  title="Remove {{ current_role }}"
                 >
-                  Remove {{ role }}
+                  Remove Role
                 </button>
-                {% endfor %}
                 {% endif %}
                 <button
                   class="btn btn-sm btn-ghost"
@@ -118,10 +118,11 @@ endblock %} {% block content %}
 <div id="assignModal" class="modal">
   <div class="modal-content">
     <span class="close" onclick="closeAssignModal()">&times;</span>
-    <h2>Assign Officer Role</h2>
+    <h2 id="roleModalTitle">Assign Officer Role</h2>
     <div class="modal-body">
       <p><strong>User:</strong> <span id="modalUserName"></span></p>
       <p><strong>Student ID:</strong> <span id="modalStudentId"></span></p>
+      <p id="modalCurrentRole" class="small muted" hidden></p>
 
       <div class="form-group">
         <label for="roleSelect">Select Role</label>
@@ -435,7 +436,7 @@ endblock %} {% block content %}
     .catch(e=> alert("Error: "+e.message));
   }
 
-  function openAssignModal(userId, studentId, userName) {
+  function openAssignModal(userId, studentId, userName, currentRole) {
     selectedUserId = userId;
     selectedStudentId = studentId;
     selectedUserName = userName;
@@ -443,6 +444,10 @@ endblock %} {% block content %}
     document.getElementById("modalUserName").textContent = userName;
     document.getElementById("modalStudentId").textContent = studentId;
     document.getElementById("roleSelect").value = "";
+    document.getElementById("roleModalTitle").textContent = currentRole ? "Change Officer Role" : "Assign Officer Role";
+    const currentRoleEl = document.getElementById("modalCurrentRole");
+    currentRoleEl.hidden = !currentRole;
+    currentRoleEl.textContent = currentRole ? `Current role: ${currentRole}` : "";
 
     document.getElementById("assignModal").style.display = "block";
   }
@@ -527,8 +532,8 @@ endblock %} {% block content %}
       const button = event.target.closest('button[data-action]');
       if (!button) return;
       const action = button.dataset.action;
-      if (action === 'assign') {
-        openAssignModal(button.dataset.userId, button.dataset.studentId, button.dataset.userName);
+      if (action === 'assign' || action === 'change') {
+        openAssignModal(button.dataset.userId, button.dataset.studentId, button.dataset.userName, button.dataset.currentRole);
       } else if (action === 'remove') {
         removeRole(button.dataset.userId, button.dataset.role);
       } else if (action === 'delete') {

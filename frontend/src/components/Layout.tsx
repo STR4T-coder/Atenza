@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
-import { canAccessAdminPanel, fullName, isAdmin } from '../lib/types'
+import { canAccessAdminPanel, canUseOfficerTools, fullName, isAdmin, isRepresentativeOnly } from '../lib/types'
 
 export default function Layout({ children }: { children: ReactNode }) {
   const { profile, roles, signOut } = useAuth()
@@ -35,7 +35,8 @@ export default function Layout({ children }: { children: ReactNode }) {
   }
 
   const isAdminUser = isAdmin(profile)
-  const isOfficer = roles.length > 0 || isAdminUser
+  const representativeOnly = isRepresentativeOnly(profile, roles)
+  const isOfficer = canUseOfficerTools(profile, roles)
   const canAccessAdmin = canAccessAdminPanel(profile, roles)
 
   return (
@@ -43,13 +44,13 @@ export default function Layout({ children }: { children: ReactNode }) {
       <header className="layout-header">
         <h1>DIGITS Attendance</h1>
         <nav>
-          <Link to="/">Dashboard</Link>
-          <Link to="/events">Events</Link>
-          {isOfficer && <Link to="/scan">Scan</Link>}
-          {isOfficer && <Link to="/announcements">Announcements</Link>}
+          {!representativeOnly && <Link to="/">Dashboard</Link>}
+          {!representativeOnly && <Link to="/events">Events</Link>}
+          {(isOfficer || representativeOnly) && <Link to="/scan">Scan</Link>}
+          {!representativeOnly && isOfficer && <Link to="/announcements">Announcements</Link>}
           {canAccessAdmin && <Link to="/admin">Admin</Link>}
           {isOfficer && <Link to="/analytics">Analytics</Link>}
-          <Link to="/my-qr">My QR</Link>
+          {representativeOnly ? <Link to="/my-qr">Student mode</Link> : <Link to="/my-qr">My QR</Link>}
           <Link to="/settings">Settings</Link>
           <Link to="/notifications" className="notif-bell" aria-label="Notifications">
             🔔{unread > 0 && <span className="notif-badge">{unread > 99 ? '99+' : unread}</span>}

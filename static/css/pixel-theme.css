@@ -110,8 +110,8 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
 .event-info p, .event-meta, .profile-label, .profile-value {
   font-family: var(--font-pixel) !important;
 }
-.small { font-size: 14px !important; }
-.admin-table th, .admin-table td { font-size: 15px !important; }
+.small { font-size: 16px !important; }
+.admin-table th, .admin-table td { font-size: 16px !important; }
 .form-group input, .form-group select, .form-group textarea,
 .modal-content input, .modal-content select, .modal-content textarea {
   font-size: 16px !important;
@@ -141,10 +141,10 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
 .picker-header h1 { font-size: 18px !important; line-height: 1.8 !important; }
 .hero-section h1 { font-size: 26px !important; line-height: 1.9 !important; }
 .auth-header h1 { font-size: 18px !important; line-height: 1.8 !important; }
-.modal-head h2 { font-size: 13px !important; line-height: 1.7 !important; }
-.kicker { font-size: 9px !important; letter-spacing: .1em !important; }
+.modal-head h2 { font-size: 16px !important; line-height: 1.7 !important; }
+.kicker { font-size: 16px !important; letter-spacing: .1em !important; }
 
-.nav-brand a { font-size: 13px !important; gap: 8px; }
+.nav-brand a { font-size: 16px !important; gap: 8px; }
 
 /* ---------------------------------------------------------
    3. NAVBAR — flat retro HUD strip
@@ -171,8 +171,8 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
 }
 .nav-link:hover { border-color: var(--gold) !important; background: rgba(255,215,0,.14) !important; }
 
-.nav-user { border: 2px solid rgba(255,215,0,.4) !important; font-family: var(--font-pixel) !important; font-size: 15px !important; }
-.nav-badge { border: 2px solid currentColor !important; font-size: 8px !important; padding: 4px 8px !important; }
+.nav-user { border: 2px solid rgba(255,215,0,.4) !important; font-family: var(--font-pixel) !important; font-size: 16px !important; }
+.nav-badge { border: 2px solid currentColor !important; font-size: 16px !important; padding: 4px 8px !important; }
 .nav-register { border: 2px solid var(--maroon-900) !important; box-shadow: 3px 3px 0 var(--maroon-900); }
 .nav-register:hover { transform: translate(1px,1px); box-shadow: 2px 2px 0 var(--maroon-900); }
 
@@ -181,14 +181,14 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
    --------------------------------------------------------- */
 .btn {
   border: var(--pixel-border) solid var(--ink) !important;
-  font-size: 11px !important;
+  font-size: 12px !important;
   letter-spacing: .03em;
-  padding: 11px 16px;
-  box-shadow: 4px 4px 0 var(--ink) !important;
+  padding: 7px 10px;
+  box-shadow: 3px 3px 0 var(--ink) !important;
   transition: transform .08s steps(2,end), box-shadow .08s steps(2,end), background .15s ease;
 }
-.btn:hover { transform: translate(-1px,-1px); box-shadow: 5px 5px 0 var(--ink) !important; }
-.btn:active:not(:disabled) { transform: translate(3px,3px) !important; box-shadow: 1px 1px 0 var(--ink) !important; }
+.btn:hover { transform: translate(-1px,-1px); box-shadow: 4px 4px 0 var(--ink) !important; }
+.btn:active:not(:disabled) { transform: translate(2px,2px) !important; box-shadow: 1px 1px 0 var(--ink) !important; }
 .btn:disabled { box-shadow: 2px 2px 0 var(--ink) !important; }
 
 .btn-primary {
@@ -198,14 +198,14 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
   box-shadow:
     inset -3px -3px 0 rgba(0,0,0,.22),
     inset 3px 3px 0 rgba(255,255,255,.45),
-    4px 4px 0 var(--ink) !important;
+    3px 3px 0 var(--ink) !important;
 }
 .btn-primary:hover {
   color: var(--maroon) !important;
   box-shadow:
     inset -3px -3px 0 rgba(0,0,0,.22),
     inset 3px 3px 0 rgba(255,255,255,.45),
-    5px 5px 0 var(--ink) !important;
+    4px 4px 0 var(--ink) !important;
 }
 .btn-primary:active:not(:disabled) {
   box-shadow: inset 3px 3px 0 rgba(0,0,0,.22), 1px 1px 0 var(--ink) !important;
@@ -214,9 +214,9 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
 .btn-secondary, .btn-secondary:hover { background: #6c757d !important; color: #fff !important; }
 .btn-danger, .btn-danger:hover { background: #d9314a !important; color: #fff !important; }
 .btn-ghost, .btn-ghost:hover { background: var(--surface) !important; color: var(--text) !important; }
-.btn-link { border: none !important; box-shadow: none !important; font-family: var(--font-pixel) !important; font-size: 16px !important; text-transform: none; }
+.btn-link { border: none !important; box-shadow: none !important; font-family: var(--font-pixel) !important; font-size: 12px !important; text-transform: none; }
 .btn-link:hover { color: var(--maroon) !important; }
-.btn-sm { font-size: 9px !important; padding: 7px 10px; box-shadow: 3px 3px 0 var(--ink) !important; }
+.btn-sm { font-size: 11px !important; padding: 5px 8px; box-shadow: 2px 2px 0 var(--ink) !important; }
 .btn-outline {
   background: transparent !important;
   color: var(--gold) !important;
@@ -268,11 +268,58 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
 .picker-card,
 .feature-card, .stats-section,
 .empty-state, .table-responsive,
-.scanner-container, .scan-result, .scan-item,
-[class*="-section"], [class$="-card"] {
+.scanner-container, .scan-result, .scan-item {
   border: var(--pixel-border) solid var(--ink) !important;
   box-shadow: var(--shadow-sm) !important;
   background-image: none !important;
+}
+
+/* Structural wrappers stay transparent; only named panels receive a frame. */
+.main-content > *,
+.main-content > * > *,
+.analytics-panel-grid,
+.stats-grid,
+.admin-stats,
+.action-grid,
+.quick-link-grid,
+.events-list,
+.section-header,
+.header-actions {
+  min-width: 0;
+}
+
+.section-header h1,
+.section-header h2,
+.section-header h3,
+.welcome-section h1,
+.dashboard-header h1,
+.admin-header h1,
+.btn,
+.badge,
+.status-badge,
+.role-badge {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.btn,
+.badge,
+.status-badge,
+.role-badge,
+.session-pill,
+.year-tab {
+  white-space: normal !important;
+  max-width: 100%;
+}
+
+.header-actions,
+.section-actions,
+.action-buttons,
+.event-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 
 .welcome-section::before, .dashboard-header::before, .admin-header::before,
@@ -327,11 +374,11 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
 .session-pill, .year-tab, .nav-badge {
   border: 2px solid currentColor !important;
   box-shadow: 2px 2px 0 rgba(0,0,0,.18);
-  font-size: 9px !important;
+  font-size: 16px !important;
   padding: 5px 9px !important;
   letter-spacing: .03em;
 }
-.session-pill { font-family: var(--font-pixel) !important; font-size: 14px !important; text-transform: none; }
+.session-pill { font-family: var(--font-pixel) !important; font-size: 16px !important; text-transform: none; }
 .year-tab.active { box-shadow: 3px 3px 0 var(--maroon-900) !important; }
 
 /* ---------------------------------------------------------
@@ -342,7 +389,7 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
   background: var(--maroon) !important;
   color: var(--gold) !important;
   font-family: var(--font-display) !important;
-  font-size: 8px !important;
+  font-size: 16px !important;
   letter-spacing: .06em;
   border-bottom: 2px solid var(--maroon-900) !important;
 }
@@ -420,7 +467,7 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
   box-shadow: none !important;
   clip-path: none !important;
 }
-.auth-form .form-section h3 { font-family: var(--font-display) !important; font-size: 10px !important; line-height: 1.8 !important; }
+.auth-form .form-section h3 { font-family: var(--font-display) !important; font-size: 16px !important; line-height: 1.8 !important; }
 .auth-form .form-section { border-bottom: 2px dashed var(--border-2) !important; }
 .pwd-toggle { border: none !important; }
 
@@ -462,17 +509,356 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
 ::-webkit-scrollbar-thumb { background: var(--maroon); border: 2px solid var(--maroon-900); }
 ::-webkit-scrollbar-thumb:hover { background: var(--gold-600); }
 
+html,
+body,
+.sidebar,
+.sidebar .nav-menu {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+.sidebar::-webkit-scrollbar,
+.sidebar .nav-menu::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+/* ---------------------------------------------------------
+   17. MOBILE LAYOUT — keep every panel inside the viewport
+   --------------------------------------------------------- */
+@media (max-width: 768px) {
+  html,
+  body {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  .app-shell,
+  .main-content,
+  .footer,
+  .footer-content,
+  .dashboard-container,
+  .officer-dashboard,
+  .admin-container,
+  .landing-container,
+  .settings-container,
+  .qr-generator-container,
+  .scan-container,
+  .auth-container {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .main-content {
+    margin: 12px auto;
+    padding-left: 10px !important;
+    padding-right: 10px !important;
+  }
+
+  .welcome-section,
+  .dashboard-header,
+  .admin-header,
+  .events-section,
+  .admin-section,
+  .settings-card,
+  .qr-generator-card,
+  .scan-card,
+  .recent-scans,
+  .qr-instructions,
+  .auth-card,
+  .info-card,
+  .empty-state {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .welcome-section,
+  .dashboard-header,
+  .admin-header {
+    padding: 22px 14px 16px !important;
+    gap: 12px;
+  }
+
+  .welcome-section > *,
+  .dashboard-header > *,
+  .admin-header > *,
+  .welcome-section [style*="min-width"],
+  .dashboard-header [style*="min-width"],
+  .admin-header [style*="min-width"] {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+
+  .welcome-section h1,
+  .dashboard-header h1,
+  .admin-header h1,
+  .section-header h2,
+  .settings-card h2,
+  .qr-generator-container h1,
+  .scan-container h1 {
+    font-size: clamp(14px, 4.5vw, 18px) !important;
+    line-height: 1.6 !important;
+    overflow-wrap: anywhere;
+  }
+
+  .welcome-sub,
+  .welcome-text,
+  .section-header,
+  .header-actions,
+  .section-actions,
+  .action-buttons,
+  .event-actions,
+  .scan-actions,
+  .modal-actions,
+  .hero-actions,
+  .photo-upload,
+  .student-info,
+  .qr-actions {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .header-actions,
+  .section-actions,
+  .action-buttons,
+  .event-actions,
+  .scan-actions,
+  .modal-actions,
+  .hero-actions,
+  .qr-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .header-actions > *,
+  .section-actions > *,
+  .action-buttons > *,
+  .event-actions > *,
+  .scan-actions > *,
+  .modal-actions > *,
+  .hero-actions > *,
+  .qr-actions > * {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .stats-grid,
+  .admin-stats,
+  .action-grid,
+  .quick-link-grid,
+  .settings-grid,
+  .form-row,
+  .scan-controls {
+    grid-template-columns: 1fr !important;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .stat-card,
+  .admin-stat-card,
+  .action-card,
+  .quick-link {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .stat-card,
+  .admin-stat-card {
+    padding: 14px 12px;
+  }
+
+  .stat-info,
+  .student-details,
+  .event-info {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .student-info {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .student-details h2,
+  .event-info h3,
+  .action-label,
+  .quick-link span,
+  .role-badge,
+  .status-badge,
+  .badge {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .form-group,
+  .form-group input,
+  .form-group select,
+  .form-group textarea,
+  .modal-content,
+  .modal-body,
+  .qr-form,
+  .settings-form {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .form-group input,
+  .form-group select,
+  .form-group textarea,
+  .modal-content input,
+  .modal-content select,
+  .modal-content textarea {
+    font-size: 16px !important;
+    min-height: 42px;
+  }
+
+  .table-responsive,
+  #savedReports {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .admin-table,
+  .data-table {
+    max-width: none;
+  }
+
+  .modal {
+    padding: 10px !important;
+    align-items: flex-start;
+    overflow-y: auto;
+  }
+
+  .modal-content {
+    margin: 10px auto;
+    max-height: calc(100vh - 20px);
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 480px) {
+  .main-content { padding-left: 6px !important; padding-right: 6px !important; }
+  .events-section,
+  .admin-section,
+  .settings-card,
+  .qr-generator-card,
+  .scan-card,
+  .recent-scans,
+  .qr-instructions { padding: 12px 10px !important; }
+  .welcome-section,
+  .dashboard-header,
+  .admin-header { padding-left: 11px !important; padding-right: 11px !important; }
+  .small { font-size: 15px !important; line-height: 1.45; }
+  .btn { font-size: 11px !important; padding: 7px 9px !important; }
+  .nav-context { font-size: 7px !important; letter-spacing: .04em; }
+  .qr-generator-container,
+  .settings-container { padding-left: 0 !important; padding-right: 0 !important; }
+}
+
 /* ---------------------------------------------------------
    16. RESPONSIVE — keep the display font from overflowing
    --------------------------------------------------------- */
 @media (max-width: 768px) {
-  .welcome-section h1, .dashboard-header h1, .admin-header h1 { font-size: 12px !important; }
+  .welcome-section h1, .dashboard-header h1, .admin-header h1 { font-size: clamp(14px, 4.5vw, 18px) !important; }
   .hero-section h1 { font-size: 18px !important; }
-  .nav-brand a { font-size: 11px !important; }
-  .btn { font-size: 9px !important; }
+  .nav-brand a { font-size: 16px !important; }
+  .btn { font-size: 12px !important; }
   .admin-table th { font-size: 7px !important; }
+  .header-actions .btn,
+  .header-actions a.btn,
+  .header-actions button.btn {
+    width: 100% !important;
+    max-width: 100% !important;
+    white-space: normal !important;
+  }
+  .header-actions,
+  .section-actions,
+  .action-buttons,
+  .event-actions {
+    min-width: 0 !important;
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .btn { font-size: 11px !important; padding: 7px 9px !important; }
+  .welcome-section h1, .dashboard-header h1, .admin-header h1 { font-size: 14px !important; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .btn, .stat-card, .action-card, .event-card, .picker-card { transition: none !important; }
+}
+
+/* Compact user-management tables: keep names readable without oversized controls. */
+.admin-users-panel > .section-header h2,
+.admin-users-panel .section-header h2 {
+  font-size: 13px !important;
+  line-height: 1.5 !important;
+}
+
+.admin-users-panel .admin-table th,
+.admin-users-panel .admin-table td {
+  font-size: 12px !important;
+  line-height: 1.35;
+  padding: 7px 9px;
+}
+
+.admin-users-panel .admin-table th {
+  font-size: 10px !important;
+}
+
+.admin-users-panel .status-badge,
+.admin-users-panel .role-badge,
+.admin-users-panel .badge,
+.admin-users-panel .session-pill {
+  font-size: 11px !important;
+  padding: 3px 6px !important;
+  line-height: 1.25;
+}
+
+.admin-users-panel .action-buttons,
+.admin-users-panel .action-buttons .btn {
+  gap: 5px;
+}
+
+.admin-users-panel .action-buttons .btn,
+.admin-users-panel .btn-sm {
+  font-size: 10px !important;
+  padding: 4px 7px !important;
+  box-shadow: 2px 2px 0 var(--ink) !important;
+}
+
+/* Final scrollbar reset: scrolling remains available, scrollbar chrome does not. */
+*,
+*::before,
+*::after {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+*::-webkit-scrollbar,
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-thumb {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
 }

@@ -19,22 +19,15 @@ endblock %} {% block content %}
     </a>
 
     {% if is_officer_like %}
-    <a
-      href="{% if only_class_rep %}{{ url_for('scan_qr_page', autostart=1) }}{% else %}{{ url_for('officer_dashboard') }}{% endif %}"
-      class="picker-card picker-officer"
-    >
+    <a href="{{ url_for('officer_dashboard') }}" class="picker-card picker-officer">
       <span class="picker-icon">👔</span>
       <span class="picker-title">Officer Dashboard</span>
-      <span class="picker-desc"
-        >{% if only_class_rep %}Class Representative — the QR scanner opens
-        automatically.{% elif is_full_access %}Full access — manage events,
-        scan QR codes, announcements, analytics and reports.{% else %}Officer
-        tools — scan attendance and view reports.{%
-      endif %}</span>
-      <span class="picker-cta"
-        >{% if only_class_rep %}Open Scanner →{% else %}Open Officer Dashboard
-        →{% endif %}</span
-      >
+      <span class="picker-desc">
+        {% if is_full_access %}Full access — manage events, scan QR codes,
+        announcements, analytics and reports.{% else %}Officer tools — scan
+        attendance and view reports.{% endif %}
+      </span>
+      <span class="picker-cta">Open Officer Dashboard →</span>
     </a>
     {% endif %}
   </div>

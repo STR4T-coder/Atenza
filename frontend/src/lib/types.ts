@@ -113,20 +113,17 @@ export interface Notification {
 export const SESSION_TYPES = ['am_in', 'am_out', 'pm_in', 'pm_out'] as const
 export type SessionType = (typeof SESSION_TYPES)[number]
 
-export const FULL_ACCESS_ROLES = [
-  'President',
-  'Vice President',
+export const ADMIN_PANEL_ROLES = ['President', 'Vice President', 'PIO', 'Deputy PIO']
+export const DIGITS_OFFICER_ROLES = [
   'Secretary',
   'Deputy Secretary',
   'Treasurer',
   'Deputy Treasurer',
   'Auditor',
   'Deputy Auditor',
-  'PIO',
-  'Deputy PIO',
 ]
-
-export const ADMIN_PANEL_ROLES = ['President', 'Vice President', 'PIO', 'Deputy PIO']
+export const REPRESENTATIVE_ROLES = ['Year Representative', 'Class Representative']
+export const FULL_ACCESS_ROLES = ADMIN_PANEL_ROLES
 
 export const ALL_OFFICER_ROLES = [
   ...FULL_ACCESS_ROLES,
@@ -147,11 +144,19 @@ export function isOfficer(roles: string[]): boolean {
 }
 
 export function canCreateEvents(p: UserProfile | null, roles: string[]): boolean {
-  return isAdmin(p) || roles.some((r) => FULL_ACCESS_ROLES.includes(r))
+  return canAccessAdminPanel(p, roles)
 }
 
 export function canPostAnnouncements(roles: string[]): boolean {
-  return roles.length > 0 && !(roles.length === 1 && roles[0] === 'Class Representative')
+  return roles.some((role) => ADMIN_PANEL_ROLES.includes(role) || DIGITS_OFFICER_ROLES.includes(role))
+}
+
+export function isRepresentativeOnly(p: UserProfile | null, roles: string[]): boolean {
+  return !isAdmin(p) && roles.length > 0 && roles.every((role) => REPRESENTATIVE_ROLES.includes(role))
+}
+
+export function canUseOfficerTools(p: UserProfile | null, roles: string[]): boolean {
+  return isAdmin(p) || roles.some((role) => ADMIN_PANEL_ROLES.includes(role) || DIGITS_OFFICER_ROLES.includes(role))
 }
 
 export function fullName(p: UserProfile | null): string {

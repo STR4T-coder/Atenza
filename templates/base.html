@@ -32,12 +32,12 @@
     />
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/style.css', v='sidebar-audio-modal-20260916') }}"
+      href="{{ url_for('static', filename='css/style.css', v='responsive-scrollbar-20260917') }}"
     />
     {% block extra_css %}{% endblock %}
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/pixel-theme.css', v='modal-overlay-20260916') }}"
+      href="{{ url_for('static', filename='css/pixel-theme.css', v='responsive-scrollbar-20260917') }}"
     />
   </head>
   <body class="{% if session.user_id %}app-authenticated{% endif %}" data-button-click-sound="{{ url_for('static', filename='sound/UI sfx/BUTTON  CLICK.mp3') }}">
@@ -118,46 +118,54 @@
         <span class="sidebar-profile-label">CURRENT USER</span>
         {% if session.user_id %}
         <strong>{{ session.full_name }}</strong>
-        <span>{{ 'ADMIN' if session.is_admin else ('OFFICER' if session.is_officer else 'STUDENT') }}</span>
+        <span>{{ access_level|upper }}</span>
         {% else %}
         <strong>GUEST PLAYER</strong>
         <span>WELCOME</span>
         {% endif %}
       </div>
       <div class="nav-menu">
-          {% if session.user_id and is_class_rep_only %}
-          <a href="{{ url_for('scan_qr_page') }}" class="nav-link">📷 Scan</a>
+          {% if session.user_id %}
+          {% if is_class_rep_only %}
+          <button id="studentModeToggle" type="button" class="nav-link" aria-pressed="{{ 'true' if representative_student_mode else 'false' }}" aria-label="Switch mode">
+            {{ 'OFFICER MODE' if representative_student_mode else 'STUDENT MODE' }}
+          </button>
+          <a href="{{ url_for('scan_qr_page') }}" class="nav-link">Scan</a>
+          {% if representative_student_mode %}
           <a href="{{ url_for('dashboard') }}" class="nav-link">Dashboard</a>
-          <a href="{{ url_for('logout') }}" class="nav-link nav-logout">Logout</a>
-          {% elif session.user_id %}
-          <a href="{{ url_for('generate_qr_page') }}" class="nav-link"
-            >🎫 QR Code</a
-          >
-          {% if session.is_officer or session.is_admin %}
-          <a href="{{ url_for('scan_qr_page') }}" class="nav-link">📷 Scan</a>
-          <a href="{{ url_for('officer_dashboard') }}" class="nav-link"
-            >👔 Officer</a
-          >
+          <a href="{{ url_for('announcements_page') }}" class="nav-link">Announce</a>
+          <a href="{{ url_for('generate_qr_page') }}" class="nav-link">QR Code</a>
           {% endif %}
+          {% elif can_scan %}
+          <a href="{{ url_for('generate_qr_page') }}" class="nav-link">QR Code</a>
+          <a href="{{ url_for('scan_qr_page') }}" class="nav-link">Scan</a>
+          <a href="{{ url_for('officer_dashboard') }}" class="nav-link"
+            >Officer</a
+          >
+          {% else %}
+          <a href="{{ url_for('generate_qr_page') }}" class="nav-link">QR Code</a>
+          {% endif %}
+          {% if not is_class_rep_only %}
           <a href="{{ url_for('dashboard') }}" class="nav-link">Dashboard</a>
           <a href="{{ url_for('announcements_page') }}" class="nav-link"
-            >📢 Announce</a
+            >Announce</a
           >
-          {% if session.is_officer or session.is_admin %}
+          {% endif %}
+          {% if is_officer_access %}
           <a href="{{ url_for('analytics_page') }}" class="nav-link"
-            >📈 Analytics</a
+            >Analytics</a
           >
           <a href="{{ url_for('archive_page') }}" class="nav-link"
-            >🗄️ Archive</a
+            >Archive</a
           >
           {% endif %}
           <a href="{{ url_for('settings') }}" class="nav-link">Settings</a>
-          {% if session.is_admin %}
+          {% if is_admin_access %}
           <a
             href="{{ url_for('admin_panel') }}"
             class="nav-link"
             style="color: var(--gold)"
-            >🛡️ Admin</a
+            >Admin</a
           >
           {% endif %}
           <button
@@ -173,16 +181,8 @@
             "
             aria-label="Install DIGITS app"
           >
-            ⬇ Install App
+            Install App
           </button>
-          <span class="nav-user" title="{{ session.full_name }}"
-            >👋 {{ session.full_name }}</span
-          >
-          {% if session.is_officer %}<span class="nav-badge officer"
-            >Officer</span
-          >{% endif %} {% if session.is_admin %}<span class="nav-badge admin"
-            >Admin</span
-          >{% endif %}
           <a href="{{ url_for('logout') }}" class="nav-link nav-logout"
             >Logout</a
           >
@@ -199,6 +199,9 @@
       </button>
     </aside>
     <div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
+    <style>
+      .sidebar [hidden] { display: none !important; }
+    </style>
     {% endif %}
 
     {% if request.endpoint == 'login' %}
@@ -283,6 +286,26 @@
         window.addEventListener('appinstalled', function(){
           installButton.style.display = 'none';
           deferredInstallPrompt = null;
+        });
+      })();
+      // Representatives switch between the scanner UI and the student UI through the server session.
+      (function(){
+        const toggle = document.getElementById('studentModeToggle');
+        if(!toggle) return;
+        toggle.addEventListener('click', async function(){
+          toggle.disabled = true;
+          try {
+            const response = await fetch('/api/representative-mode', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: {'Content-Type': 'application/json'}
+            });
+            const data = await response.json();
+            if(response.ok && data.redirect) window.location.href = data.redirect;
+            else toggle.disabled = false;
+          } catch(e) {
+            toggle.disabled = false;
+          }
         });
       })();
       // Keep navigation and server-side permissions in sync after role changes.

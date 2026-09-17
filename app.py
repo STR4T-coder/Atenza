@@ -788,42 +788,65 @@ def login_required(f):
         return f(*args, **kwargs)
     return decorated_function
 
+ADMIN_ACCESS_ROLES = ['President', 'Vice President', 'PIO', 'Deputy PIO']
+DIGITS_OFFICER_ROLES = [
+    'Secretary', 'Deputy Secretary', 'Treasurer', 'Deputy Treasurer',
+    'Auditor', 'Deputy Auditor'
+]
+REPRESENTATIVE_ROLES = ['Year Representative', 'Class Representative']
+ALL_OFFICER_ROLES = ADMIN_ACCESS_ROLES + DIGITS_OFFICER_ROLES + REPRESENTATIVE_ROLES
+
+def access_level():
+    """Return the highest effective access tier for the current session."""
+    if session.get('is_admin') or any(role in ADMIN_ACCESS_ROLES for role in session.get('roles', [])):
+        return 'admin'
+    if any(role in DIGITS_OFFICER_ROLES for role in session.get('roles', [])):
+        return 'officer'
+    if any(role in REPRESENTATIVE_ROLES for role in session.get('roles', [])):
+        return 'representative'
+    return 'student'
+
+def has_admin_access():
+    return access_level() == 'admin'
+
+def has_officer_access():
+    return access_level() in ('admin', 'officer')
+
+def has_scan_access():
+    return bool(session.get('is_admin') or session.get('roles'))
+
+def is_representative_only():
+    return access_level() == 'representative'
+
+def can_manage_events():
+    return has_admin_access()
+
 def admin_required(f):
-    """Decorator to require admin"""
+    """Decorator to require the Admin access tier."""
     @wraps(f)
     def decorated_function(*args, **kwargs):
-        if 'user_id' not in session or not session.get('is_admin'):
+        if 'user_id' not in session or not has_admin_access():
             flash('Admin access required', 'danger')
             return redirect(url_for('dashboard'))
         return f(*args, **kwargs)
     return decorated_function
 
-# Counterparts: full-access officers can also manage events/analytics.
-FULL_ACCESS_ROLES = ['President', 'Vice President', 'Secretary', 'Deputy Secretary',
-                     'Treasurer', 'Deputy Treasurer', 'Auditor', 'Deputy Auditor',
-                     'PIO', 'Deputy PIO']
-
 def is_class_rep_only():
-    """True when the current user's only officer role is Class Representative.
-    Class reps can scan attendance but have no officer dashboard/analytics access."""
-    if session.get('is_admin'):
-        return False
-    roles = session.get('roles', [])
-
-    for role in roles:
-        if role != 'Class Representative':
-            return False
-    return bool(roles)
+    """Compatibility helper for templates and legacy route checks."""
+    return is_representative_only()
 
 @app.context_processor
 def inject_role_helpers():
     """Expose role helpers to all templates (base.html nav gating)."""
     return {
         'is_class_rep_only': is_class_rep_only(),
-        'is_full_access_officer': bool(
-            session.get('is_admin') or (session.get('roles') and
-            any(r in FULL_ACCESS_ROLES for r in session.get('roles', [])))
-        ),
+        'representative_student_mode': bool(session.get('representative_student_mode')),
+        'access_level': access_level(),
+        'is_admin_access': has_admin_access(),
+        'is_officer_access': has_officer_access(),
+        'can_scan': has_scan_access(),
+        'can_manage_events': can_manage_events(),
+        'is_full_access_officer': has_admin_access(),
     }
 
 def allowed_file(filename):
@@ -915,6 +938,17 @@ def session_status():
         'is_officer': bool(session.get('is_officer')),
         'roles': session.get('roles', [])
     })
+
+@app.route('/api/representative-mode', methods=['POST'])
+@login_required
+def representative_mode():
+    """Toggle the representative's student-facing dashboard mode."""
+    if not is_representative_only():
+        return jsonify({'error': 'Representative mode is only available to representatives'}), 403
+    enabled = not bool(session.get('representative_student_mode'))
+    session['representative_student_mode'] = enabled
+    return jsonify({'student_mode': enabled, 'redirect': url_for('dashboard' if enabled else 'scan_qr_page')})
+
 def log_action(user_id, action, details=None):
     """Log user action for audit"""
     conn = get_db()
@@ -990,13 +1024,9 @@ def index():
     """Landing page"""
     if 'user_id' in session:
         if is_class_rep_only():
-            # Class reps log in as officers → their only tool is the scanner.
-            return redirect(url_for('scan_qr_page', autostart=1))
-        if session.get('is_admin'):
-            # Admins skip the dashboard picker — the officer dashboard
-            # consolidates every feature.
-            return redirect(url_for('officer_dashboard'))
-        if session.get('is_officer'):
+            # Class reps can still use the QR generation flow from the dashboard.
+            return redirect(url_for('dashboard'))
+        if session.get('is_officer') or session.get('is_admin'):
             return redirect(url_for('dashboard_picker'))
         return redirect(url_for('dashboard'))
     return render_template('index.html')
@@ -1691,20 +1721,10 @@ def dashboard():
 @login_required
 def dashboard_picker():
     """Officers/admins choose between the student dashboard and the officer dashboard."""
-    # Class reps don't get a dashboard — the scanner is their only officer tool.
-    if is_class_rep_only():
-        return redirect(url_for('scan_qr_page', autostart=1))
-    # Admins skip the picker entirely — the officer dashboard is their one dashboard.
-    if session.get('is_admin'):
-        return redirect(url_for('officer_dashboard'))
-    is_officer_like = session.get('is_officer') or session.get('is_admin')
+    is_officer_like = has_scan_access()
     roles = session.get('roles', [])
-    # Class Representatives are a special kind of officer — their main tool is the scanner.
-    full_access_roles = ['President', 'Vice President', 'Secretary',
-                         'Deputy Secretary', 'Treasurer', 'Deputy Treasurer',
-                         'Auditor', 'Deputy Auditor', 'PIO', 'Deputy PIO']
-    is_full_access = any(role in full_access_roles for role in roles) or session.get('is_admin')
-    only_class_rep = bool(roles) and all(role == 'Class Representative' for role in roles)
+    is_full_access = has_admin_access()
+    only_class_rep = is_representative_only()
     return render_template('dashboard_picker.html',
                            is_officer_like=is_officer_like,
                            is_full_access=is_full_access,
@@ -1852,11 +1872,7 @@ def admin_officers():
     ''')
     users = cursor.fetchall()
     
-    all_roles = [
-        'President', 'Vice President', 'Secretary', 'Deputy Secretary',
-        'Treasurer', 'Deputy Treasurer', 'Auditor', 'Deputy Auditor',
-        'PIO', 'Deputy PIO', 'Year Representative', 'Class Representative'
-    ]
+    all_roles = ALL_OFFICER_ROLES
     
     conn.close()
     return render_template('admin_officers.html', users=users, all_roles=all_roles)
@@ -1875,27 +1891,19 @@ def api_assign_officer():
             return jsonify({'error': 'User ID and role required'}), 400
         
         # Validate role
-        valid_roles = [
-            'President', 'Vice President', 'Secretary', 'Deputy Secretary',
-            'Treasurer', 'Deputy Treasurer', 'Auditor', 'Deputy Auditor',
-            'PIO', 'Deputy PIO', 'Year Representative', 'Class Representative'
-        ]
+        valid_roles = ALL_OFFICER_ROLES
         if role not in valid_roles:
             return jsonify({'error': 'Invalid role'}), 400
         
         conn = get_db()
         cursor = conn.cursor()
         
-        # Check if user already has this role
+        # A user may hold only one active role. Assigning a new role replaces the old one.
         cursor.execute('''
-            SELECT id FROM officer_roles 
-            WHERE user_id = ? AND role = ? AND is_active = 1
-        ''', (user_id, role))
-        if cursor.fetchone():
-            conn.close()
-            return jsonify({'error': 'User already has this role'}), 400
-        
-        # Assign role — reactivate if it was soft-removed (is_active = 0), else insert
+            UPDATE officer_roles
+            SET is_active = 0
+            WHERE user_id = ? AND is_active = 1
+        ''', (user_id,))
         cursor.execute('''
             INSERT INTO officer_roles (user_id, role, assigned_by, is_active)
             VALUES (?, ?, ?, 1)
@@ -1931,12 +1939,15 @@ def api_remove_officer():
         conn = get_db()
         cursor = conn.cursor()
         
-        # Soft delete (set is_active = 0)
+        # Soft delete all active roles so legacy multi-role rows are normalized too.
         cursor.execute('''
             UPDATE officer_roles 
             SET is_active = 0 
-            WHERE user_id = ? AND role = ?
-        ''', (user_id, role))
+            WHERE user_id = ? AND is_active = 1
+        ''', (user_id,))
+        if cursor.rowcount == 0:
+            conn.close()
+            return jsonify({'error': 'Active role not found'}), 404
         conn.commit()
         conn.close()
         
@@ -2076,9 +2087,12 @@ def api_get_users():
 @app.route('/officer/dashboard')
 @login_required
 def officer_dashboard():
-    if not session.get('is_officer') and not session.get('is_admin'):
+    if not has_scan_access():
         flash('Officer access required', 'danger')
         return redirect(url_for('dashboard'))
+    if is_representative_only():
+        flash('Representatives can only use the scanner.', 'warning')
+        return redirect(url_for('scan_qr_page', autostart=1))
     
     conn = get_db()
     cursor = conn.cursor()
@@ -2112,16 +2126,7 @@ def officer_dashboard():
     conn.close()
     
     roles = session.get('roles', [])
-    full_access_roles = ['President', 'Vice President', 'Secretary', 
-                       'Deputy Secretary', 'Treasurer', 'Deputy Treasurer',
-                       'Auditor', 'Deputy Auditor', 'PIO', 'Deputy PIO']
-    
-    is_full_access = any(role in full_access_roles for role in roles) or session.get('is_admin')
-    
-    # Class Representatives: their main duty is scanning, so send them straight
-    # to the scanner (camera auto-opens). If they only hold that role, skip the dashboard.
-    if is_class_rep_only():
-        return redirect(url_for('scan_qr_page', autostart=1))
+    is_full_access = has_admin_access()
     
     return render_template('officer_dashboard.html',
                          user=user,
@@ -2136,7 +2141,7 @@ def officer_dashboard():
 def event_detail_page(event_id):
     """Officer/admin view of a single event: session windows, attendance
     summary, raw scans, and per-event Excel/PDF exports."""
-    if not session.get('is_officer') and not session.get('is_admin'):
+    if not has_officer_access():
         flash('Officer access required', 'danger')
         return redirect(url_for('dashboard'))
 
@@ -2323,6 +2328,8 @@ def list_events():
 def create_event():
     """Create a new event - simplified for testing"""
     try:
+        if not can_manage_events():
+            return jsonify({'error': 'Admin access required to create events'}), 403
         data = request.get_json()
         
         if not data:
@@ -2399,12 +2406,8 @@ def create_event():
 @login_required
 def update_event_status(event_id):
     try:
-        if not session.get('is_officer') and not session.get('is_admin'):
+        if not can_manage_events():
             return jsonify({'error': 'Officer access required'}), 403
-        roles = session.get('roles', [])
-        full_access_roles = ['President','Vice President','Secretary','Deputy Secretary','Treasurer','Deputy Treasurer','Auditor','Deputy Auditor','PIO','Deputy PIO']
-        if not any(r in full_access_roles for r in roles) and not session.get('is_admin'):
-            return jsonify({'error': 'Full access required'}), 403
         data = request.get_json() or {}
         new_status = (data.get('status') or '').strip().lower()
         allowed = {'upcoming','active','completed','cancelled'}
@@ -2428,12 +2431,7 @@ def update_event_status(event_id):
 @app.route('/archive')
 @login_required
 def archive_page():
-    # Class reps only have the scanner — no dashboard/analytics/archive.
-    if is_class_rep_only():
-        flash('Class Representatives can only use the scanner.', 'warning')
-        return redirect(url_for('scan_qr_page'))
-    # Analytics/Archive are officer views — students only get settings/announcements/QR.
-    if not (session.get('is_officer') or session.get('is_admin')):
+    if not has_officer_access():
         flash('This section is for officers only.', 'warning')
         return redirect(url_for('dashboard'))
     conn = get_db()
@@ -3484,12 +3482,7 @@ def announcements_page():
 @app.route('/analytics')
 @login_required
 def analytics_page():
-    # Class reps only have the scanner — no dashboard/analytics/archive.
-    if is_class_rep_only():
-        flash('Class Representatives can only use the scanner.', 'warning')
-        return redirect(url_for('scan_qr_page'))
-    # Analytics/Archive are officer views — students only get settings/announcements/QR.
-    if not (session.get('is_officer') or session.get('is_admin')):
+    if not has_officer_access():
         flash('This section is for officers only.', 'warning')
         return redirect(url_for('dashboard'))
     # officer/admin sees all, student sees own
@@ -3498,8 +3491,8 @@ def analytics_page():
 @app.route('/api/analytics/data')
 @login_required
 def api_analytics_data():
-    if is_class_rep_only():
-        return jsonify({'error': 'Class Representatives only have scanner access'}), 403
+    if not has_officer_access():
+        return jsonify({'error': 'Officer access required'}), 403
     conn = get_db()
     cursor = conn.cursor()
     # Overall trend per event
@@ -3517,7 +3510,7 @@ def api_analytics_data():
     daily = [dict(r) for r in cursor.fetchall()]
     # Student personal vs overall if not admin/officer
     personal = None
-    if not session.get('is_admin') and not session.get('is_officer'):
+    if not has_officer_access():
         cursor.execute('''SELECT COUNT(*) as total, SUM(CASE WHEN overall_status='Present' THEN 1 ELSE 0 END) as present FROM attendance_summary WHERE student_id=?''', (session['student_id'],))
         personal = dict(cursor.fetchone())
 

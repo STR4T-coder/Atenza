@@ -8,7 +8,7 @@ endblock %} {% block content %}
     >
   </div>
 
-  <div class="admin-section">
+  <div class="admin-section admin-users-panel">
     <div class="section-header">
       <h2>All Users</h2>
       <div class="section-actions">
@@ -71,24 +71,35 @@ endblock %} {% block content %}
             </td>
             <td>
               <div class="action-buttons">
+                {% set current_role = user.roles.split(',')[0] if user.roles else '' %}
                 <button
                   class="btn btn-sm btn-primary"
-                  onclick="openAssignModal('{{ user.id }}', '{{ user.student_id }}', '{{ user.last_name }}, {{ user.first_name }}')"
+                  data-action="{{ 'change' if current_role else 'assign' }}"
+                  data-user-id="{{ user.id }}"
+                  data-student-id="{{ user.student_id }}"
+                  data-user-name="{{ user.last_name }}, {{ user.first_name }}"
+                  data-current-role="{{ current_role }}"
                 >
-                  Assign Role
+                  {{ 'Change Role' if current_role else 'Assign Role' }}
                 </button>
-                {% if user.roles %}
+                {% if current_role %}
                 <button
                   class="btn btn-sm btn-danger"
-                  onclick="removeRole('{{ user.id }}', '{{ user.roles.split(',')[0] }}')"
+                  data-action="remove"
+                  data-user-id="{{ user.id }}"
+                  data-role="{{ current_role }}"
+                  title="Remove {{ current_role }}"
                 >
-                  Remove
+                  Remove Role
                 </button>
                 {% endif %}
                 <button
                   class="btn btn-sm btn-ghost"
-                  style="color:#7a1a1a; border-color:#f5c6cb;"
-                  onclick="deleteUser('{{ user.id }}', '{{ user.student_id }}', '{{ user.last_name }}, {{ user.first_name }}')"
+                  style="color:var(--maroon); border-color:rgba(128,0,32,.22);"
+                  data-action="delete"
+                  data-user-id="{{ user.id }}"
+                  data-student-id="{{ user.student_id }}"
+                  data-user-name="{{ user.last_name }}, {{ user.first_name }}"
                   title="Delete user — removes attendance & roles"
                 >
                   🗑 Delete
@@ -107,10 +118,11 @@ endblock %} {% block content %}
 <div id="assignModal" class="modal">
   <div class="modal-content">
     <span class="close" onclick="closeAssignModal()">&times;</span>
-    <h2>Assign Officer Role</h2>
+    <h2 id="roleModalTitle">Assign Officer Role</h2>
     <div class="modal-body">
       <p><strong>User:</strong> <span id="modalUserName"></span></p>
       <p><strong>Student ID:</strong> <span id="modalStudentId"></span></p>
+      <p id="modalCurrentRole" class="small muted" hidden></p>
 
       <div class="form-group">
         <label for="roleSelect">Select Role</label>
@@ -176,7 +188,7 @@ endblock %} {% block content %}
     padding: 8px 14px;
     border: 2px solid #e0d6d0;
     border-radius: 8px;
-    font-size: 14px;
+    font-size: 16px;
     min-width: 200px;
   }
 
@@ -192,7 +204,7 @@ endblock %} {% block content %}
   .admin-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 14px;
+    font-size: 16px;
   }
 
   .admin-table th,
@@ -218,7 +230,7 @@ endblock %} {% block content %}
     display: inline-block;
     padding: 2px 10px;
     border-radius: 12px;
-    font-size: 11px;
+    font-size: 14px;
     font-weight: 600;
     background: rgba(128, 0, 32, 0.1);
     color: #800020;
@@ -226,8 +238,8 @@ endblock %} {% block content %}
   }
 
   .text-muted {
-    color: #adb5bd;
-    font-size: 13px;
+    color: var(--muted);
+    font-size: 16px;
   }
 
   .action-buttons {
@@ -260,7 +272,7 @@ endblock %} {% block content %}
     background: var(--surface);
     color: var(--muted);
     font-weight: 700;
-    font-size: 12px;
+    font-size: 16px;
     cursor: pointer;
     transition: all .18s ease;
   }
@@ -328,7 +340,7 @@ endblock %} {% block content %}
     padding: 10px 14px;
     border: 2px solid #e0d6d0;
     border-radius: 8px;
-    font-size: 14px;
+    font-size: 16px;
     background: white;
   }
 
@@ -363,7 +375,7 @@ endblock %} {% block content %}
     }
 
     .admin-table {
-      font-size: 13px;
+      font-size: 16px;
     }
 
     .admin-table th,
@@ -424,7 +436,7 @@ endblock %} {% block content %}
     .catch(e=> alert("Error: "+e.message));
   }
 
-  function openAssignModal(userId, studentId, userName) {
+  function openAssignModal(userId, studentId, userName, currentRole) {
     selectedUserId = userId;
     selectedStudentId = studentId;
     selectedUserName = userName;
@@ -432,6 +444,10 @@ endblock %} {% block content %}
     document.getElementById("modalUserName").textContent = userName;
     document.getElementById("modalStudentId").textContent = studentId;
     document.getElementById("roleSelect").value = "";
+    document.getElementById("roleModalTitle").textContent = currentRole ? "Change Officer Role" : "Assign Officer Role";
+    const currentRoleEl = document.getElementById("modalCurrentRole");
+    currentRoleEl.hidden = !currentRole;
+    currentRoleEl.textContent = currentRole ? `Current role: ${currentRole}` : "";
 
     document.getElementById("assignModal").style.display = "block";
   }
@@ -510,7 +526,21 @@ endblock %} {% block content %}
   }
 
   // Init year filter count
-  runWhenReady(()=>{ try{ filterUsers(); }catch(e){} });
+  runWhenReady(()=>{
+    try { filterUsers(); } catch(e) {}
+    document.querySelector('#usersTable tbody').addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-action]');
+      if (!button) return;
+      const action = button.dataset.action;
+      if (action === 'assign' || action === 'change') {
+        openAssignModal(button.dataset.userId, button.dataset.studentId, button.dataset.userName, button.dataset.currentRole);
+      } else if (action === 'remove') {
+        removeRole(button.dataset.userId, button.dataset.role);
+      } else if (action === 'delete') {
+        deleteUser(button.dataset.userId, button.dataset.studentId, button.dataset.userName);
+      }
+    });
+  });
   // Close modal on click outside
   window.onclick = function (event) {
     const modal = document.getElementById("assignModal");

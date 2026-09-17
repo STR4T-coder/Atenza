@@ -1615,14 +1615,38 @@ body.page-is-loading > #pageLoadingScreen { visibility: visible; }
   .welcome-section > *,
   .dashboard-header > *,
   .admin-header > *,
-  .header-actions { width: 100%; }
+  .header-actions {
+    width: 100%;
+    min-width: 0 !important;
+    max-width: 100%;
+  }
   .header-actions { justify-content: stretch; }
   .header-actions .btn,
   .header-actions a.btn,
   .header-actions button.btn { width: 100%; max-width: 100%; }
   .btn { max-width: 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
-  .event-actions { width: 100%; flex-wrap: wrap; }
-  .event-actions .btn { flex: 1 1 auto; min-width: 0; }
+  .section-header { align-items: stretch; }
+  .section-header > * { max-width: 100%; }
+  .event-card { flex-direction: column; align-items: stretch; }
+  .event-info,
+  .event-actions { width: 100%; min-width: 0; }
+  .event-actions { flex-direction: column; align-items: stretch; }
+  .event-actions .btn { width: 100%; min-width: 0; }
+  .welcome-sub,
+  .event-info p,
+  .event-meta,
+  .small,
+  .muted { overflow-wrap: anywhere; word-break: break-word; }
+  .section-actions,
+  .action-buttons { width: 100%; min-width: 0; }
+  .section-actions > *,
+  .action-buttons > * { max-width: 100%; min-width: 0; }
+  .section-actions input,
+  .section-actions select { width: 100%; }
+  .events-section > div,
+  .admin-section > div { min-width: 0; max-width: 100%; }
+  .events-section .btn,
+  .admin-section .btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
   .modal { padding: 12px; }
   .modal-content .form-row { grid-template-columns: 1fr; }
   .stats-grid, .admin-stats { grid-template-columns: 1fr 1fr; }

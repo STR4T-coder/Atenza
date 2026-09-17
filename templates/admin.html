@@ -208,9 +208,19 @@ endblock %} {% block content %}
   <section class="admin-section" aria-label="Recent users">
     <div class="section-header">
       <h2>📋 Recent Users</h2>
-      <div style="display: flex; gap: 8px; align-items: center">
+      <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
         <span class="badge badge-muted">{{ recent_users|length }} shown</span>
         <span class="small muted">sorted by Year Level → Section → Name</span>
+        <button
+          type="button"
+          class="btn btn-sm btn-danger"
+          id="bulkDeleteBtn"
+          style="margin-left: 8px"
+          onclick="bulkDeleteUsers()"
+          disabled
+        >
+          🗑 Delete Selected (<span id="selectedCount">0</span>)
+        </button>
         <a
           href="{{ url_for('admin_officers') }}"
           class="btn btn-sm btn-ghost"
@@ -224,6 +234,14 @@ endblock %} {% block content %}
       <table class="admin-table">
         <thead>
           <tr>
+            <th style="width: 34px">
+              <input
+                type="checkbox"
+                id="selectAllUsers"
+                onclick="toggleAllUsers(this)"
+                aria-label="Select all users"
+              />
+            </th>
             <th>Student ID</th>
             <th>Name</th>
             <th>Section</th>
@@ -236,6 +254,17 @@ endblock %} {% block content %}
         <tbody>
           {% for user in recent_users %}
           <tr>
+            <td>
+              {% if not user.is_admin %}
+              <input
+                type="checkbox"
+                class="user-select"
+                value="{{ user.id }}"
+                onchange="updateBulkDeleteBtn()"
+                aria-label="Select {{ user.student_id }}"
+              />
+              {% endif %}
+            </td>
             <td>
               <strong style="color: var(--maroon-900)"
                 >{{ user.student_id }}</strong
@@ -758,6 +787,48 @@ endblock %} {% block content %}
       .then((data) => {
         if (data.success) {
           alert(data.message);
+          location.reload();
+        } else alert("Error: " + (data.error || "failed"));
+      })
+      .catch((e) => alert("Error: " + e.message));
+  }
+  function toggleAllUsers(checkbox) {
+    document.querySelectorAll(".user-select").forEach(function (cb) {
+      cb.checked = checkbox.checked;
+    });
+    updateBulkDeleteBtn();
+  }
+  function updateBulkDeleteBtn() {
+    const checked = document.querySelectorAll(".user-select:checked").length;
+    const btn = document.getElementById("bulkDeleteBtn");
+    const label = document.getElementById("selectedCount");
+    if (label) label.textContent = String(checked);
+    if (btn) btn.disabled = checked === 0;
+  }
+  function bulkDeleteUsers() {
+    const ids = Array.from(
+      document.querySelectorAll(".user-select:checked"),
+    ).map((cb) => cb.value);
+    if (!ids.length) return;
+    if (
+      !confirm(
+        `Delete ${ids.length} selected user(s)?\nRemoves roles, attendance and account — cannot be undone.`,
+      )
+    )
+      return;
+    fetch("/api/admin/delete-users", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ user_ids: ids }),
+    })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.success) {
+          let msg = `${data.deleted} user(s) deleted`;
+          if (data.errors && data.errors.length)
+            msg += `\nSkipped:\n${data.errors.slice(0, 5).join("\n")}`;
+          alert(msg);
           location.reload();
         } else alert("Error: " + (data.error || "failed"));
       })

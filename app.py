@@ -976,7 +976,11 @@ def index():
         if is_class_rep_only():
             # Class reps log in as officers → their only tool is the scanner.
             return redirect(url_for('scan_qr_page', autostart=1))
-        if session.get('is_officer') or session.get('is_admin'):
+        if session.get('is_admin'):
+            # Admins skip the dashboard picker — the officer dashboard
+            # consolidates every feature.
+            return redirect(url_for('officer_dashboard'))
+        if session.get('is_officer'):
             return redirect(url_for('dashboard_picker'))
         return redirect(url_for('dashboard'))
     return render_template('index.html')
@@ -1386,8 +1390,11 @@ def login():
             # Class reps log in as officers → straight to the scanner.
             if is_class_rep_only():
                 return redirect(url_for('scan_qr_page', autostart=1))
-            # Officers/admins pick which dashboard after login; students go straight in.
-            if session.get('is_officer') or session.get('is_admin'):
+            # Admins skip the dashboard picker — the officer dashboard has everything.
+            if session.get('is_admin'):
+                return redirect(url_for('officer_dashboard'))
+            # Officers pick which dashboard after login; students go straight in.
+            if session.get('is_officer'):
                 return redirect(url_for('dashboard_picker'))
             return redirect(url_for('dashboard'))
         else:
@@ -1608,6 +1615,9 @@ def dashboard_picker():
     # Class reps don't get a dashboard — the scanner is their only officer tool.
     if is_class_rep_only():
         return redirect(url_for('scan_qr_page', autostart=1))
+    # Admins skip the picker entirely — the officer dashboard is their one dashboard.
+    if session.get('is_admin'):
+        return redirect(url_for('officer_dashboard'))
     is_officer_like = session.get('is_officer') or session.get('is_admin')
     roles = session.get('roles', [])
     # Class Representatives are a special kind of officer — their main tool is the scanner.

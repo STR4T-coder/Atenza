@@ -507,6 +507,20 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
   .nav-brand a { font-size: 16px !important; }
   .btn { font-size: 14px !important; }
   .admin-table th { font-size: 7px !important; }
+  .header-actions .btn,
+  .header-actions a.btn,
+  .header-actions button.btn {
+    width: 100% !important;
+    max-width: 100% !important;
+    white-space: normal !important;
+  }
+  .header-actions,
+  .section-actions,
+  .action-buttons,
+  .event-actions {
+    min-width: 0 !important;
+    max-width: 100%;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1598,7 +1598,7 @@ body.page-is-loading > #pageLoadingScreen { visibility: visible; }
   .nav-tools { margin-left: auto; }
   .nav-toggle { display: inline-flex; }
   .sidebar-desktop-toggle { display: none; }
-  .nav-context { font-size: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nav-context { flex: 1 1 auto; min-width: 0; font-size: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sidebar .audio-dock { margin-top: 8px; }
   .sidebar { width: min(290px, 88vw); transform: translateX(-105%); transition: transform .18s steps(3, end); }
   .sidebar.is-open { transform: translateX(0); }
@@ -1608,6 +1608,21 @@ body.page-is-loading > #pageLoadingScreen { visibility: visible; }
   .sidebar-backdrop[hidden] { display: none; }
   .nav-tool-label { display: none; }
   .form-row { grid-template-columns: 1fr; }
+  .main-content { padding-left: 12px; padding-right: 12px; }
+  .welcome-section,
+  .dashboard-header,
+  .admin-header { flex-direction: column; align-items: stretch; padding: 24px 18px 18px; }
+  .welcome-section > *,
+  .dashboard-header > *,
+  .admin-header > *,
+  .header-actions { width: 100%; }
+  .header-actions { justify-content: stretch; }
+  .header-actions .btn,
+  .header-actions a.btn,
+  .header-actions button.btn { width: 100%; max-width: 100%; }
+  .btn { max-width: 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .event-actions { width: 100%; flex-wrap: wrap; }
+  .event-actions .btn { flex: 1 1 auto; min-width: 0; }
   .modal { padding: 12px; }
   .modal-content .form-row { grid-template-columns: 1fr; }
   .stats-grid, .admin-stats { grid-template-columns: 1fr 1fr; }
@@ -1635,6 +1650,12 @@ body.page-is-loading > #pageLoadingScreen { visibility: visible; }
   .navbar { padding: 0 12px; }
   .nav-container { gap: 8px; }
   .nav-tool { padding: 6px 8px; }
+  .main-content { padding-left: 8px; padding-right: 8px; }
+  .welcome-section,
+  .dashboard-header,
+  .admin-header { padding-left: 14px; padding-right: 14px; }
+  .events-section,
+  .admin-section { padding: 14px 12px; }
   .toast-region { right: 12px; bottom: 12px; width: calc(100vw - 24px); }
   .stats-grid, .admin-stats { grid-template-columns: 1fr; }
   .action-grid, .quick-link-grid { grid-template-columns: 1fr; }

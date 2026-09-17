@@ -19,6 +19,27 @@
       </p>
     </div>
 
+    <div id="resetRecoveryPanel" class="auth-pixel-recovery" hidden>
+      <h2 class="auth-pixel-font auth-pixel-title">Set a new password</h2>
+      <p class="small muted">
+        Your email was verified by DIGITS Attendance. Choose a new password to continue.
+      </p>
+      <div class="form-group auth-pixel-field">
+        <label class="auth-pixel-font auth-pixel-label" for="recovery_password">New password</label>
+        <input class="auth-pixel-input" type="password" id="recovery_password" placeholder="At least 6 characters" required />
+      </div>
+      <div class="form-group auth-pixel-field">
+        <label class="auth-pixel-font auth-pixel-label" for="recovery_password_confirm">Confirm password</label>
+        <input class="auth-pixel-input" type="password" id="recovery_password_confirm" placeholder="Repeat new password" required />
+      </div>
+      <div class="form-actions auth-pixel-actions">
+        <button type="button" class="btn auth-pixel-submit" id="recoverySubmitBtn">
+          <span class="auth-pixel-font">Save new password</span>
+        </button>
+      </div>
+      <p id="recoveryMessage" class="small muted auth-pixel-note"></p>
+    </div>
+
     <form method="POST" class="auth-form auth-pixel-form" id="loginForm">
       <div class="form-group auth-pixel-field">
         <label class="auth-pixel-font auth-pixel-label" for="student_id">
@@ -76,7 +97,7 @@
 
     <div class="auth-pixel-divider" aria-hidden="true"></div>
 
-    <div class="auth-aux auth-pixel-aux">
+    <div class="auth-aux auth-pixel-aux" id="loginAux">
       {% if unverified_student_id %}
       <a href="{{ url_for('resend_verification', student_id=unverified_student_id) }}" class="auth-pixel-reset">
         <span class="auth-pixel-font">✉️ Resend verification email</span>
@@ -109,6 +130,66 @@
         toggle.textContent = isPassword ? '🙈' : '👁';
         toggle.setAttribute('aria-label', isPassword ? 'Hide password' : 'Show password');
       });
+    })();
+
+    (function(){
+      // Supabase recovery links land on /login with the access token in the
+      // URL fragment (#access_token=...&type=recovery). Swap the login form
+      // for a "set new password" panel and sync the result into the local hash.
+      const params = new URLSearchParams((location.hash || '').replace(/^#/, ''));
+      const accessToken = params.get('access_token') || '';
+      if(params.get('type') !== 'recovery' || !accessToken) return;
+
+      const panel = document.getElementById('resetRecoveryPanel');
+      const form = document.getElementById('loginForm');
+      const aux = document.getElementById('loginAux');
+      const msg = document.getElementById('recoveryMessage');
+      const btn = document.getElementById('recoverySubmitBtn');
+      if(!panel || !form || !btn) return;
+
+      form.hidden = true;
+      if(aux) aux.hidden = true;
+      panel.hidden = false;
+
+      const save = function(){
+        const password = document.getElementById('recovery_password').value;
+        const confirmPw = document.getElementById('recovery_password_confirm').value;
+        if(password.length < 6){ msg.textContent = 'Password must be at least 6 characters.'; return; }
+        if(password !== confirmPw){ msg.textContent = 'Passwords do not match.'; return; }
+        btn.disabled = true;
+        btn.querySelector('span').textContent = 'Saving\u2026';
+        msg.textContent = '';
+        fetch('{{ url_for("api_reset_password_supabase") }}', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ access_token: accessToken, new_password: password })
+        }).then(function(r){
+          return r.json().then(function(j){ return { ok: r.ok, status: r.status, j: j }; });
+        }).then(function(res){
+          if(res.ok && res.j && res.j.success){
+            location.hash = '';
+            msg.style.color = 'var(--success, #2e7d32)';
+            msg.textContent = 'Password updated. Log in with your new password below.';
+            panel.hidden = true;
+            form.hidden = false;
+            if(aux) aux.hidden = false;
+            const pw = document.getElementById('password');
+            if(pw) pw.focus();
+          } else {
+            msg.textContent = (res.j && res.j.error) || 'Password reset failed. Please request a new link.';
+            btn.disabled = false;
+            btn.querySelector('span').textContent = 'Save new password';
+            if(res.status === 401) location.hash = '';
+          }
+        }).catch(function(){
+          msg.textContent = 'Could not reach the server. Check your connection and try again.';
+          btn.disabled = false;
+          btn.querySelector('span').textContent = 'Save new password';
+        });
+      };
+
+      btn.addEventListener('click', save);
+      panel.addEventListener('keydown', function(e){ if(e.key === 'Enter') save(); });
     })();
   </script>
 {% endblock %}

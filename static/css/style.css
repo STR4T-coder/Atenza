@@ -1422,6 +1422,10 @@ body.page-is-loading > #pageLoadingScreen { visibility: visible; }
   margin-top: 4px;
 }
 .auth-pixel-accent { color: var(--maroon); font-weight: 700; }
+.auth-pixel-recovery h2 { margin-top: 0; }
+.auth-pixel-recovery p { line-height: 1.4; }
+.auth-pixel-recovery .form-group { margin-bottom: 16px; }
+#recoveryMessage { min-height: 18px; margin-top: 12px; font-family: var(--font-pixel); }
 
 @keyframes authPixelGlow {
   0%, 100% { text-shadow: 3px 3px 0 rgba(201, 149, 0, .9); }

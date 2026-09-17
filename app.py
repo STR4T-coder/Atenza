@@ -289,8 +289,24 @@ def send_supabase_reset_email(email, redirect_to=None):
         return False
     try:
         target = redirect_to or os.environ.get('SUPABASE_RESET_REDIRECT_URL') or request.url_root.rstrip('/') + '/login'
-        response = client.auth.reset_password_for_email(email, redirect_to=target)
-        return True
+        try:
+            response = client.auth.reset_password_for_email(email, redirect_to=target)
+            return True
+        except Exception as exc:
+            # Pre-Supabase accounts have no Auth identity yet; the recovery email
+            # cannot be sent until one exists. Create it admin-side (email_confirm
+            # avoids an extra signup/confirmation email) and retry once.
+            message = str(exc or '').lower()
+            missing = any(m in message for m in ('no user', 'user not found', 'not found', 'could not find'))
+            if not missing or not _has_supabase_service_role():
+                raise
+            client.auth.admin.create_user({
+                'email': email,
+                'password': secrets.token_urlsafe(32),
+                'email_confirm': True,
+            })
+            client.auth.reset_password_for_email(email, redirect_to=target)
+            return True
     except Exception:
         return False
 
@@ -1420,8 +1436,11 @@ def login():
             # Class reps log in as officers → straight to the scanner.
             if is_class_rep_only():
                 return redirect(url_for('scan_qr_page', autostart=1))
-            # Officers/admins pick which dashboard after login; students go straight in.
-            if session.get('is_officer') or session.get('is_admin'):
+            # Admins skip the dashboard picker — the officer dashboard has everything.
+            if session.get('is_admin'):
+                return redirect(url_for('officer_dashboard'))
+            # Officers pick which dashboard after login; students go straight in.
+            if session.get('is_officer'):
                 return redirect(url_for('dashboard_picker'))
             return redirect(url_for('dashboard'))
         else:
@@ -1521,6 +1540,69 @@ def reset_password():
         return redirect(url_for('login'))
 
     return render_template('reset_password.html')
+
+
+@app.route('/api/reset-password/supabase', methods=['POST'])
+def api_reset_password_supabase():
+    """Finish a Supabase Auth password recovery.
+
+    The recovery link delivered by Supabase carries the session access token in
+    the URL fragment; the login page collects the new password and POSTs it
+    here. The token's email must match an active local account before the
+    local password_hash is updated (Flask login still validates against the
+    local hash, so the Supabase-side change alone is not enough).
+    """
+    try:
+        data = request.get_json() or {}
+        access_token = (data.get('access_token') or '').strip()
+        new_password = (data.get('new_password') or '').strip()
+
+        if not access_token:
+            return jsonify({'error': 'Access token is required'}), 401
+        if len(new_password) < 6:
+            return jsonify({'error': 'Password must be at least 6 characters'}), 400
+
+        client = get_supabase_client()
+        if not client:
+            return jsonify({'error': 'Supabase Auth is not configured.'}), 503
+
+        try:
+            auth_response = client.auth.get_user(access_token)
+        except Exception:
+            return jsonify({'error': 'Recovery link is invalid or has expired. Request a new reset link.'}), 401
+
+        email = ''
+        if hasattr(auth_response, 'user'):
+            email = getattr(auth_response.user, 'email', '') or ''
+        elif isinstance(auth_response, dict):
+            u = auth_response.get('user') or auth_response.get('data', {}).get('user') or {}
+            email = (u.get('email') if isinstance(u, dict) else getattr(u, 'email', '')) or ''
+        email = email.strip().lower()
+        if not email:
+            return jsonify({'error': 'Recovery account email not found.'}), 403
+
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT id, student_id FROM users WHERE LOWER(email) = ? AND is_active = 1 LIMIT 1",
+            (email,),
+        )
+        user = cursor.fetchone()
+        if not user:
+            conn.close()
+            return jsonify({'error': 'No active DIGITS account matches this email.'}), 403
+
+        cursor.execute(
+            "UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP::text WHERE id = ?",
+            (hash_password(new_password), user['id']),
+        )
+        conn.commit()
+        conn.close()
+        log_action(user['id'], 'reset_password',
+                   f"Password reset via Supabase recovery for {user['student_id']}")
+        return jsonify({'success': True})
+    except Exception as exc:
+        return jsonify({'error': str(exc)}), 500
 
 
 @app.route('/api/reset-password', methods=['POST'])
@@ -1917,6 +1999,54 @@ def api_delete_user():
         conn.close()
         log_action(session['user_id'], 'delete_user', f"Deleted user {student_id} (id {user_id})")
         return jsonify({'success': True, 'message': f"User {student_id} deleted"})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/admin/delete-users', methods=['POST'])
+@login_required
+@admin_required
+def api_delete_users():
+    """Bulk delete users (admin only) — same cleanup as single delete, per-ID guards for self/ADMIN001/last admin."""
+    try:
+        data = request.get_json() or {}
+        user_ids = data.get('user_ids') or []
+        if not isinstance(user_ids, list) or not user_ids:
+            return jsonify({'error': 'user_ids[] required'}), 400
+        user_ids = [str(i) for i in user_ids][:5000]
+        conn = get_db()
+        cursor = conn.cursor()
+        deleted = 0
+        errors = []
+        for user_id in user_ids:
+            if str(user_id) == str(session.get('user_id')):
+                errors.append('user %s: cannot delete own account' % user_id)
+                continue
+            cursor.execute("SELECT id, student_id, is_admin FROM users WHERE id=?", (user_id,))
+            target = cursor.fetchone()
+            if not target:
+                errors.append('user %s: not found' % user_id)
+                continue
+            if target['student_id'] == 'ADMIN001':
+                errors.append('cannot delete ADMIN001')
+                continue
+            if target['is_admin']:
+                cursor.execute("SELECT COUNT(*) FROM users WHERE is_admin=1 AND is_active=1")
+                if cursor.fetchone()[0] <= 1:
+                    errors.append('%s: last remaining admin' % target['student_id'])
+                    continue
+            student_id = target['student_id']
+            cursor.execute("DELETE FROM officer_roles WHERE user_id=?", (user_id,))
+            cursor.execute("DELETE FROM attendance WHERE student_id=?", (student_id,))
+            cursor.execute("DELETE FROM attendance_summary WHERE student_id=?", (student_id,))
+            cursor.execute("DELETE FROM notifications WHERE user_id=?", (user_id,))
+            cursor.execute("DELETE FROM audit_logs WHERE user_id=?", (user_id,))
+            cursor.execute("DELETE FROM users WHERE id=?", (user_id,))
+            deleted += 1
+        conn.commit()
+        conn.close()
+        if deleted:
+            log_action(session['user_id'], 'bulk_delete_users', f"Bulk deleted {deleted} users")
+        return jsonify({'success': True, 'deleted': deleted, 'errors': errors[:10]})
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
@@ -2643,6 +2773,7 @@ def api_scan_qr_batch():
             return jsonify({'error': 'scans[] required'}), 400
         synced = 0
         synced_indexes = []
+        already_scanned_indexes = []
         errors = []
         # Reuse api_scan_qr logic inline to avoid session overhead: we call helper
         for scan_index, item in enumerate(scans):
@@ -2678,6 +2809,7 @@ def api_scan_qr_batch():
             if cursor.fetchone():
                 conn.close()
                 errors.append(f"{user['first_name']} {user['last_name']} already scanned {session_type}")
+                already_scanned_indexes.append(scan_index)
                 continue
             try:
                 record_id = f"ATT-{datetime.now().strftime('%Y%m%d%H%M%S')}-{user['student_id']}-{secrets.token_hex(2).upper()}"
@@ -2698,10 +2830,14 @@ def api_scan_qr_batch():
                 synced_indexes.append(scan_index)
             except Exception as error:
                 conn.rollback()
-                errors.append(f"{user['student_id']}: {error}")
+                if isinstance(error, psycopg2.errors.UniqueViolation):
+                    already_scanned_indexes.append(scan_index)
+                    errors.append(f"{user['student_id']}: already scanned")
+                else:
+                    errors.append(f"{user['student_id']}: {error}")
             finally:
                 conn.close()
-        return jsonify({'success': True, 'synced': synced, 'failed': len(errors), 'synced_indexes': synced_indexes, 'errors': errors[:5]})
+        return jsonify({'success': True, 'synced': synced, 'failed': len(errors), 'synced_indexes': synced_indexes, 'already_scanned_indexes': already_scanned_indexes, 'errors': errors[:5]})
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
@@ -2946,19 +3082,23 @@ def report_excel():
     # officer/admin can export any; student can export own event?
     conn = get_db()
     cursor = conn.cursor()
-    q = "SELECT student_name, section, event_id, session_type, scan_time, status FROM attendance WHERE 1=1"
+    q = (
+        "SELECT a.student_name, a.section, a.event_id, a.session_type, a.scan_time, a.status, "
+        "COALESCE(ev.event_name, a.event_id) AS event_name "
+        "FROM attendance a LEFT JOIN events ev ON ev.event_id = a.event_id WHERE 1=1"
+    )
     params = []
     if event_id:
-        q += " AND event_id=?"
+        q += " AND a.event_id=?"
         params.append(event_id)
     if section:
-        q += " AND section=?"
+        q += " AND a.section=?"
         params.append(section)
     # students limited to own? allow but filter to own if not officer/admin
     if not session.get('is_officer') and not session.get('is_admin'):
-        q += " AND student_id=?"
+        q += " AND a.student_id=?"
         params.append(session['student_id'])
-    q += " ORDER BY LOWER(student_name)"
+    q += " ORDER BY LOWER(a.student_name)"
     cursor.execute(q, params)
     rows = cursor.fetchall()
     conn.close()
@@ -2979,7 +3119,7 @@ def report_excel():
             'Timestamp': timestamp,
             'Name': r['student_name'],
             'Section': r['section'],
-            'Event': r['event_id'],
+            'Event': r['event_name'],
             'Session': r['session_type'],
             'Status': r['status']
         })
@@ -2997,7 +3137,7 @@ def report_excel():
                 df.to_excel(writer, sheet_name='Attendance', index=False)
                 if engine == 'openpyxl':
                     ws = writer.sheets['Attendance']
-                    widths = {'Date':12,'Timestamp':12,'Name':26,'Section':12,'Event':18,'Session':10,'Status':10}
+                    widths = {'Date':12,'Timestamp':12,'Name':26,'Section':12,'Event':30,'Session':10,'Status':10}
                     for col, w in widths.items():
                         if col in df.columns:
                             idx = list(df.columns).index(col)+1

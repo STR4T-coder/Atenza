@@ -73,7 +73,7 @@ document.addEventListener('click', function (event) {
   const music = document.getElementById('backgroundMusic');
   if (!music) return;
 
-  music.volume = 0.02;
+  music.volume = 0.15;
   music.loop = true;
 
   try {
@@ -89,7 +89,7 @@ document.addEventListener('click', function (event) {
   }
 
   function startMusic() {
-    music.volume = 0.02;
+    music.volume = 0.15;
     music.play().then(function () {
       document.removeEventListener('pointerdown', startMusic);
       document.removeEventListener('keydown', startMusic);

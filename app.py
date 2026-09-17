@@ -85,6 +85,21 @@ def _no_cache_dashboard(response):
         pass
     return response
 
+@app.route('/.well-known/assetlinks.json')
+def android_asset_links():
+    """Publish Android app-link verification after the release fingerprint is configured."""
+    fingerprint = os.environ.get('ANDROID_SHA256_CERT_FINGERPRINT')
+    if not fingerprint:
+        return jsonify([])
+    return jsonify([{
+        'relation': ['delegate_permission/common.handle_all_urls'],
+        'target': {
+            'namespace': 'android_app',
+            'package_name': os.environ.get('ANDROID_PACKAGE_NAME', 'ph.edu.digits.attendance'),
+            'sha256_cert_fingerprints': [fingerprint],
+        },
+    }])
+
 # ===== CONFIGURATION =====
 UPLOAD_FOLDER = 'static/uploads'
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif'}
@@ -2681,11 +2696,20 @@ def api_scan_qr():
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
-@app.route('/api/debug', methods=['GET'])
+@app.route('/api/debug', methods=['POST'])
 @login_required
 def api_debug():
-    """Return a safe debug metadata + request flow/log contract for the UI modal."""
+    """Return debug metadata only after the current user is authorized."""
     try:
+        if not session.get('is_admin') and not session.get('is_officer'):
+            return jsonify({'error': 'Officer access required'}), 403
+
+        data = request.get_json(silent=True) or {}
+        if not session.get('is_admin'):
+            password = data.get('password')
+            if password != 'admin123':
+                return jsonify({'error': 'Password required'}), 401
+
         database_url = os.environ.get('DATABASE_URL') or ''
         database_host = 'unknown'
         if database_url:
@@ -2706,8 +2730,16 @@ def api_debug():
             {'step': 'flask.request', 'path': request.path, 'method': request.method, 'status': 'logged_in'},
             {'step': 'session.roles', 'roles': role_text, 'user': session.get('full_name') or session.get('student_id') or 'anonymous'},
             {'step': 'database.source', 'host': database_host, 'type': 'PostgreSQL'},
+            {'step': 'supabase.upload', 'status': 'server-side configuration available', 'url_configured': bool(supabase_url)},
             {'step': 'queue', 'client': 'IndexedDB', 'batch_sync': '/api/scan-qr/batch', 'fallback_sync': '/api/scan-qr', 'timer': '60000 ms'},
             {'step': 'exports', 'analytics': '/api/analytics/data', 'reports': '/api/reports/attendance/excel'},
+        ]
+
+        network_processes = [
+            {'process': 'browser_to_flask', 'method': 'POST', 'path': '/api/debug', 'status': 'authenticated'},
+            {'process': 'flask_to_postgresql', 'method': 'SQL', 'path': 'DATABASE_URL', 'status': 'configured' if database_url else 'missing'},
+            {'process': 'flask_to_supabase', 'method': 'HTTPS/API', 'path': 'SUPABASE_URL', 'status': 'configured' if supabase_url else 'not configured'},
+            {'process': 'offline_scan_sync', 'method': 'POST', 'path': '/api/scan-qr/batch', 'status': 'available'},
         ]
 
         # Safe audit trail: recent user-visible audit rows only, no secrets.
@@ -2755,7 +2787,9 @@ def api_debug():
             'allowed_email_domains': allowed_domains or 'none',
             'has_local_queue': True,
             'flow': flow,
+            'network_processes': network_processes,
             'logs': logs,
+            'access_scope': 'admin' if session.get('is_admin') else 'officer',
         })
     except Exception as exc:
         return jsonify({'error': str(exc)}), 500

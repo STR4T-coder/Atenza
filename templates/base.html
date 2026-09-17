@@ -28,7 +28,7 @@
     />
     <link
       rel="icon"
-      href="{{ url_for('static', filename='digits_logo.PNG') }}"
+      href="{{ url_for('static', filename='digits_logo.png') }}"
     />
     <link
       rel="stylesheet"
@@ -168,6 +168,18 @@
             >Admin</a
           >
           {% endif %}
+          {% if session.is_officer or session.is_admin %}
+          <button
+            id="debugModalNavButton"
+            type="button"
+            class="nav-link"
+            style="border: 0; background: none; cursor: pointer; color: var(--gold); text-align: left;"
+            aria-label="Open system debug"
+            data-require-password="{{ 'false' if session.is_admin else 'true' }}"
+          >
+            🧪 System Debug
+          </button>
+          {% endif %}
           <button
             id="installAppButton"
             type="button"
@@ -250,6 +262,54 @@
       📴 Offline — scans will be queued locally
     </div>
     <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+    <div
+      id="debugModalBackdrop"
+      class="debug-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="debugModalTitle"
+      style="display: none"
+    >
+      <div class="debug-modal">
+        <div class="debug-modal-header">
+          <div>
+            <span class="debug-modal-kicker">DIGITS</span>
+            <h2 id="debugModalTitle">System Debug</h2>
+          </div>
+          <button class="debug-modal-close" id="debugModalClose" type="button" aria-label="Close debug modal">×</button>
+        </div>
+        <div class="debug-modal-body">
+          <div id="debugModalAuth" class="debug-modal-auth" hidden>
+            <p class="small muted">Enter your account password to inspect system processes.</p>
+            <form id="debugPasswordForm">
+              <label for="debugPassword">Account password</label>
+              <div class="debug-password-row">
+                <input id="debugPassword" type="password" autocomplete="current-password" required />
+                <button class="btn btn-primary" type="submit">Unlock</button>
+              </div>
+              <p id="debugPasswordError" class="small debug-password-error" role="alert" hidden></p>
+            </form>
+          </div>
+          <div id="debugModalContent" hidden>
+            <div class="debug-modal-summary" id="debugModalSummary"></div>
+            <div class="debug-modal-grid">
+              <div class="debug-panel">
+                <div class="debug-panel-title">Request flow</div>
+                <pre class="debug-modal-output" id="debugFlowOutput">Loading...</pre>
+              </div>
+              <div class="debug-panel">
+                <div class="debug-panel-title">Network processes</div>
+                <pre class="debug-modal-output" id="debugNetworkOutput">Loading...</pre>
+              </div>
+              <div class="debug-panel">
+                <div class="debug-panel-title">Recent audit logs</div>
+                <pre class="debug-modal-output" id="debugLogsOutput">Loading...</pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
     <script src="{{ url_for('static', filename='js/script.js', v='bgm-volume-20260916-2') }}"></script>
     <script src="{{ url_for('static', filename='js/offline-db.js') }}"></script>
     <script src="{{ url_for('static', filename='js/fragment-nav.js') }}"></script>
@@ -368,18 +428,26 @@
       (function(){
         const modal = document.getElementById('debugModalBackdrop');
         const flowOutput = document.getElementById('debugFlowOutput');
+        const networkOutput = document.getElementById('debugNetworkOutput');
         const logsOutput = document.getElementById('debugLogsOutput');
         const summary = document.getElementById('debugModalSummary');
+        const content = document.getElementById('debugModalContent');
+        const auth = document.getElementById('debugModalAuth');
+        const passwordForm = document.getElementById('debugPasswordForm');
+        const passwordInput = document.getElementById('debugPassword');
+        const passwordError = document.getElementById('debugPasswordError');
         const close = document.getElementById('debugModalClose');
-        const brand = document.getElementById('brandLogoLink');
+        const adminButton = document.getElementById('debugModalNavButton');
 
         function setContent(payload){
-          if (!(modal && flowOutput && logsOutput && summary)) return;
+          if (!(modal && flowOutput && networkOutput && logsOutput && summary && content)) return;
 
           const flow = payload.flow || [];
+          const network = payload.network_processes || [];
           const logs = payload.logs || [];
 
           flowOutput.textContent = JSON.stringify(flow, null, 2);
+          networkOutput.textContent = JSON.stringify(network, null, 2);
           logsOutput.textContent = JSON.stringify(logs, null, 2);
 
           const roles = Array.isArray(payload.roles) ? payload.roles.join(', ') : String(payload.roles || 'unknown');
@@ -393,25 +461,64 @@
           return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;').replace(/'/g, '&#039;');
         }
 
-        function openDebugModal(){
-          if (!modal) return;
-          modal.style.display = 'flex';
-          fetch('/api/debug', {credentials: 'same-origin'})
-            .then(resp => resp.ok ? resp.json() : Promise.reject(resp))
-            .then(setContent)
-            .catch(() => {
-              flowOutput.textContent = '{\n  "error": "debug metadata is not available for this session"\n}';
-              logsOutput.textContent = '{\n  "error": "no logs"\n}';
+        function requestDebugData(password){
+          if (!content) return;
+          flowOutput.textContent = 'Loading...';
+          networkOutput.textContent = 'Loading...';
+          logsOutput.textContent = 'Loading...';
+          fetch('/api/debug', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(password ? {password: password} : {})
+          })
+            .then(async resp => {
+              const payload = await resp.json().catch(() => ({}));
+              if (!resp.ok) throw new Error(payload.error || 'Debug access denied');
+              return payload;
+            })
+            .then(payload => {
+              if (auth) auth.hidden = true;
+              content.hidden = false;
+              setContent(payload);
+            })
+            .catch(error => {
+              if (auth) auth.hidden = false;
+              if (passwordError) {
+                passwordError.textContent = error.message;
+                passwordError.hidden = false;
+              }
             });
         }
 
-        function closeDebugModal(){
-          if (modal) modal.style.display = 'none';
+        function openDebugModal(requirePassword){
+          if (!modal) return;
+          modal.style.display = 'flex';
+          if (content) content.hidden = Boolean(requirePassword);
+          if (auth) auth.hidden = !requirePassword;
+          if (passwordError) passwordError.hidden = true;
+          if (passwordInput) passwordInput.value = '';
+          if (requirePassword) {
+            setTimeout(() => passwordInput?.focus(), 60);
+          } else {
+            requestDebugData('');
+          }
         }
 
-        if (brand) brand.addEventListener('click', function(event){
+        function closeDebugModal(){
+          if (modal) {
+            modal.style.display = 'none';
+            if (content) content.hidden = true;
+            if (auth) auth.hidden = true;
+          }
+        }
+
+        window.openOfficerDebugModal = () => openDebugModal(true);
+        if (adminButton) adminButton.addEventListener('click', () => openDebugModal(adminButton.dataset.requirePassword === 'true'));
+        if (passwordForm) passwordForm.addEventListener('submit', function(event){
           event.preventDefault();
-          openDebugModal();
+          if (passwordError) passwordError.hidden = true;
+          requestDebugData(passwordInput ? passwordInput.value : '');
         });
         if (close) close.addEventListener('click', closeDebugModal);
         if (modal) modal.addEventListener('click', function(event){

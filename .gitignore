@@ -16,3 +16,18 @@ static/uploads/*
 qr_codes/
 *.pyo
 *.pyd
+
+# Frontend dependencies and build output
+frontend/node_modules/
+frontend/dist/
+
+# Android and Gradle generated files
+/.gradle/
+/build/
+/app/build/
+/local.properties
+/twa-manifest.json
+*.apk
+*.aab
+*.keystore
+*.jks

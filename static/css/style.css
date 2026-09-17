@@ -143,6 +143,37 @@ h1, h2, h3, h4 { font-family: var(--font-display); text-transform: uppercase; le
   padding: 16px 20px 20px;
 }
 
+.debug-modal-auth {
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.debug-modal-auth label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.debug-password-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.debug-password-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.debug-password-error {
+  margin: 8px 0 0;
+  color: #a11d2d;
+  font-weight: 700;
+}
+
 .debug-modal-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(280px, 1fr));
@@ -200,6 +231,11 @@ h1, h2, h3, h4 { font-family: var(--font-display); text-transform: uppercase; le
   font-size: 12px;
   overflow: auto;
   white-space: pre-wrap;
+}
+
+@media (max-width: 760px) {
+  .debug-modal-grid { grid-template-columns: 1fr; }
+  .debug-password-row { flex-direction: column; }
 }
 
 /* ============================================================

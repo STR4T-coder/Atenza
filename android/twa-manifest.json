@@ -1,0 +1,19 @@
+{
+  "packageId": "ph.edu.digits.attendance",
+  "host": "digifox.onrender.com",
+  "launcherName": "DIGITS",
+  "display": "standalone",
+  "themeColor": "#800020",
+  "navigationColor": "#800020",
+  "navigationColorDark": "#2d1b2b",
+  "navigationDividerColor": "#ffd700",
+  "orientation": "any",
+  "startUrl": "/login",
+  "iconUrl": "https://digifox.onrender.com/static/digits_logo.png",
+  "maskableIconUrl": "https://digifox.onrender.com/static/digits_logo.png",
+  "webManifestUrl": "https://digifox.onrender.com/static/manifest.json",
+  "fallbackType": "customtabs",
+  "enableNotifications": true,
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1
+}

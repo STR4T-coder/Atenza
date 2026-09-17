@@ -805,3 +805,42 @@ body::-webkit-scrollbar,
 @media (prefers-reduced-motion: reduce) {
   .btn, .stat-card, .action-card, .event-card, .picker-card { transition: none !important; }
 }
+
+/* Compact user-management tables: keep names readable without oversized controls. */
+.admin-users-panel > .section-header h2,
+.admin-users-panel .section-header h2 {
+  font-size: 13px !important;
+  line-height: 1.5 !important;
+}
+
+.admin-users-panel .admin-table th,
+.admin-users-panel .admin-table td {
+  font-size: 12px !important;
+  line-height: 1.35;
+  padding: 7px 9px;
+}
+
+.admin-users-panel .admin-table th {
+  font-size: 10px !important;
+}
+
+.admin-users-panel .status-badge,
+.admin-users-panel .role-badge,
+.admin-users-panel .badge,
+.admin-users-panel .session-pill {
+  font-size: 11px !important;
+  padding: 3px 6px !important;
+  line-height: 1.25;
+}
+
+.admin-users-panel .action-buttons,
+.admin-users-panel .action-buttons .btn {
+  gap: 5px;
+}
+
+.admin-users-panel .action-buttons .btn,
+.admin-users-panel .btn-sm {
+  font-size: 10px !important;
+  padding: 4px 7px !important;
+  box-shadow: 2px 2px 0 var(--ink) !important;
+}

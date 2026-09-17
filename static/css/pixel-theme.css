@@ -181,9 +181,9 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
    --------------------------------------------------------- */
 .btn {
   border: var(--pixel-border) solid var(--ink) !important;
-  font-size: 16px !important;
+  font-size: 14px !important;
   letter-spacing: .03em;
-  padding: 11px 16px;
+  padding: 9px 13px;
   box-shadow: 4px 4px 0 var(--ink) !important;
   transition: transform .08s steps(2,end), box-shadow .08s steps(2,end), background .15s ease;
 }
@@ -214,9 +214,9 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
 .btn-secondary, .btn-secondary:hover { background: #6c757d !important; color: #fff !important; }
 .btn-danger, .btn-danger:hover { background: #d9314a !important; color: #fff !important; }
 .btn-ghost, .btn-ghost:hover { background: var(--surface) !important; color: var(--text) !important; }
-.btn-link { border: none !important; box-shadow: none !important; font-family: var(--font-pixel) !important; font-size: 16px !important; text-transform: none; }
+.btn-link { border: none !important; box-shadow: none !important; font-family: var(--font-pixel) !important; font-size: 14px !important; text-transform: none; }
 .btn-link:hover { color: var(--maroon) !important; }
-.btn-sm { font-size: 16px !important; padding: 7px 10px; box-shadow: 3px 3px 0 var(--ink) !important; }
+.btn-sm { font-size: 13px !important; padding: 6px 9px; box-shadow: 3px 3px 0 var(--ink) !important; }
 .btn-outline {
   background: transparent !important;
   color: var(--gold) !important;
@@ -268,11 +268,47 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
 .picker-card,
 .feature-card, .stats-section,
 .empty-state, .table-responsive,
-.scanner-container, .scan-result, .scan-item,
-[class*="-section"], [class$="-card"] {
+.scanner-container, .scan-result, .scan-item {
   border: var(--pixel-border) solid var(--ink) !important;
   box-shadow: var(--shadow-sm) !important;
   background-image: none !important;
+}
+
+/* Structural wrappers stay transparent; only named panels receive a frame. */
+.main-content > *,
+.main-content > * > *,
+.analytics-panel-grid,
+.stats-grid,
+.admin-stats,
+.action-grid,
+.quick-link-grid,
+.events-list,
+.section-header,
+.header-actions {
+  min-width: 0;
+}
+
+.section-header h1,
+.section-header h2,
+.section-header h3,
+.welcome-section h1,
+.dashboard-header h1,
+.admin-header h1,
+.btn,
+.badge,
+.status-badge,
+.role-badge {
+  overflow-wrap: anywhere;
+}
+
+.header-actions,
+.section-actions,
+.action-buttons,
+.event-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 
 .welcome-section::before, .dashboard-header::before, .admin-header::before,
@@ -469,7 +505,7 @@ p, li, td, th, label, input, select, textarea, .small, .muted,
   .welcome-section h1, .dashboard-header h1, .admin-header h1 { font-size: 16px !important; }
   .hero-section h1 { font-size: 18px !important; }
   .nav-brand a { font-size: 16px !important; }
-  .btn { font-size: 16px !important; }
+  .btn { font-size: 14px !important; }
   .admin-table th { font-size: 7px !important; }
 }
 

@@ -130,7 +130,11 @@ document.addEventListener('click', function (event) {
   });
   window.addEventListener('blur', pauseMusic);
   window.addEventListener('focus', resumeMusic);
-  startMusic();
+  // Only auto-attempt playback for users who haven't muted — with preload="none"
+  // this avoids downloading the 6.5 MB track on load when it won't be heard anyway.
+  try {
+    if (localStorage.getItem('digits-background-music-muted') !== 'true') startMusic();
+  } catch (e) { startMusic(); }
 })();
 
 // ============================================================

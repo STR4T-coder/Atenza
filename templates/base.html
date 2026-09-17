@@ -119,7 +119,7 @@
         <span class="sidebar-profile-label">CURRENT USER</span>
         {% if session.user_id %}
         <strong>{{ session.full_name }}</strong>
-        <span>{{ 'ADMIN' if session.is_admin else ('OFFICER' if session.is_officer else 'STUDENT') }}</span>
+        <span>{{ access_level|upper }}</span>
         {% else %}
         <strong>GUEST PLAYER</strong>
         <span>WELCOME</span>
@@ -127,20 +127,28 @@
       </div>
       <div class="nav-menu">
           {% if session.user_id %}
-          <a href="{{ url_for('generate_qr_page') }}" class="nav-link"
-            >QR Code</a
-          >
-          {% if session.is_officer or session.is_admin %}
+          {% if is_class_rep_only %}
+          <a href="{{ url_for('scan_qr_page') }}" class="nav-link">Scan</a>
+          <button id="studentModeToggle" type="button" class="nav-link" aria-pressed="false">
+            Student Mode
+          </button>
+          <a id="representativeQrLink" href="{{ url_for('generate_qr_page') }}" class="nav-link" hidden>QR Code</a>
+          {% elif can_scan %}
+          <a href="{{ url_for('generate_qr_page') }}" class="nav-link">QR Code</a>
           <a href="{{ url_for('scan_qr_page') }}" class="nav-link">Scan</a>
           <a href="{{ url_for('officer_dashboard') }}" class="nav-link"
             >Officer</a
           >
+          {% else %}
+          <a href="{{ url_for('generate_qr_page') }}" class="nav-link">QR Code</a>
           {% endif %}
+          {% if not is_class_rep_only %}
           <a href="{{ url_for('dashboard') }}" class="nav-link">Dashboard</a>
           <a href="{{ url_for('announcements_page') }}" class="nav-link"
             >Announce</a
           >
-          {% if session.is_officer or session.is_admin %}
+          {% endif %}
+          {% if is_officer_access %}
           <a href="{{ url_for('analytics_page') }}" class="nav-link"
             >Analytics</a
           >
@@ -149,7 +157,7 @@
           >
           {% endif %}
           <a href="{{ url_for('settings') }}" class="nav-link">Settings</a>
-          {% if session.is_admin %}
+          {% if is_admin_access %}
           <a
             href="{{ url_for('admin_panel') }}"
             class="nav-link"
@@ -175,9 +183,9 @@
           <span class="nav-user" title="{{ session.full_name }}"
             >👋 {{ session.full_name }}</span
           >
-          {% if session.is_officer %}<span class="nav-badge officer"
+          {% if can_scan %}<span class="nav-badge officer"
             >Officer</span
-          >{% endif %} {% if session.is_admin %}<span class="nav-badge admin"
+          >{% endif %} {% if is_admin_access %}<span class="nav-badge admin"
             >Admin</span
           >{% endif %}
           <a href="{{ url_for('logout') }}" class="nav-link nav-logout"
@@ -281,6 +289,23 @@
           installButton.style.display = 'none';
           deferredInstallPrompt = null;
         });
+      })();
+      // Representatives can temporarily expose student QR access without gaining officer tools.
+      (function(){
+        const toggle = document.getElementById('studentModeToggle');
+        const qrLink = document.getElementById('representativeQrLink');
+        if(!toggle || !qrLink) return;
+        const storageKey = 'digits-representative-student-mode';
+        function setStudentMode(enabled){
+          qrLink.hidden = !enabled;
+          toggle.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+          toggle.textContent = enabled ? 'Exit Student Mode' : 'Student Mode';
+          try { window.localStorage.setItem(storageKey, enabled ? '1' : '0'); } catch(e) {}
+        }
+        let enabled = false;
+        try { enabled = window.localStorage.getItem(storageKey) === '1'; } catch(e) {}
+        setStudentMode(enabled);
+        toggle.addEventListener('click', function(){ setStudentMode(!enabled); enabled = !enabled; });
       })();
       // Keep navigation and server-side permissions in sync after role changes.
       {% if session.user_id %}

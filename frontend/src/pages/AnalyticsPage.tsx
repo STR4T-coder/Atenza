@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
-import { isAdmin } from '../lib/types'
+import { canUseOfficerTools } from '../lib/types'
 
 interface AnalyticsData {
   events: { event_id: string; event_name: string; event_date: string; scans: number; present: number; late: number }[]
@@ -49,7 +49,7 @@ export default function AnalyticsPage() {
   const { profile, roles } = useAuth()
   const [data, setData] = useState<AnalyticsData | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const officer = roles.length > 0 || isAdmin(profile)
+  const officer = canUseOfficerTools(profile, roles)
 
   useEffect(() => {
     void (async () => {

@@ -1240,7 +1240,7 @@ def register():
         if auth_confirmed:
             flash('Registration successful! Your account is active — email verification was handled at authentication.', 'success')
         elif auth_user_id:
-            flash(f'Registration successful! Check your email — Supabase sent a verification link to {email}. You will be able to log in once it is confirmed.', 'success')
+            flash(f'Registration successful! Supabase will send a verification link to {email} (rate-limited, about 2 emails every 2 hours), and you can log in once it\u2019s confirmed. If you don\u2019t get the email, ask an admin to approve your email verification on the admin page.', 'success')
         elif sent:
             flash('Registration successful! Check your email to verify your account.', 'success')
         else:

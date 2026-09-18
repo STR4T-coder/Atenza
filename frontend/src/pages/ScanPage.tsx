@@ -75,13 +75,20 @@ export default function ScanPage() {
 
   async function loadRecent(eventId: string) {
     // Last 20 scans for the chosen event (officer/admin can see all rows).
-    const { data, error } = await supabase
-      .from('attendance')
-      .select('*')
-      .eq('event_id', eventId)
-      .order('scan_time', { ascending: false })
-      .limit(20)
-    if (!error) setRecent(data ?? [])
+    // Never rejects: a network/RLS hiccup here must NOT surface as an unhandled
+    // promise rejection (the mount lane calls this fire-and-forget, so a throw
+    // would trip the dev overlay / failed render). Swallow into the flash lane.
+    try {
+      const { data, error } = await supabase
+        .from('attendance')
+        .select('*')
+        .eq('event_id', eventId)
+        .order('scan_time', { ascending: false })
+        .limit(20)
+      if (!error) setRecent(data ?? [])
+    } catch (e) {
+      await flashMsg('err', `Recent scans unavailable: ${String(e)}`)
+    }
   }
 
   async function handleDecode(decodedText: string) {

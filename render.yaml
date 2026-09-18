@@ -4,7 +4,7 @@ services:
     env: python
     plan: free
     buildCommand: pip install --upgrade pip && pip install -r requirements.txt
-    startCommand: gunicorn app:app
+    startCommand: gunicorn --workers 2 --threads 4 --timeout 120 --access-logfile - app:app
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.11
@@ -12,6 +12,12 @@ services:
         generateValue: true
       - key: PYTHONWARNINGS
         value: ignore
+      - key: DATABASE_URL
+        sync: false
+      - key: DB_POOL_MIN
+        value: "1"
+      - key: DB_POOL_MAX
+        value: "5"
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_ANON_KEY

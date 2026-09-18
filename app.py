@@ -22,8 +22,10 @@ except ImportError:
 try:
     import psycopg2
     import psycopg2.extras
+    from psycopg2.pool import ThreadedConnectionPool
 except ImportError:
     psycopg2 = None
+    ThreadedConnectionPool = None
 
 try:
     from supabase import ClientOptions, create_client
@@ -77,6 +79,8 @@ def _no_cache_dashboard(response):
 UPLOAD_FOLDER = 'static/uploads'
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif'}
 DATABASE_URL = os.environ.get('DATABASE_URL')
+DB_POOL_MIN = max(1, int(os.environ.get('DB_POOL_MIN', '1')))
+DB_POOL_MAX = max(DB_POOL_MIN, int(os.environ.get('DB_POOL_MAX', '10')))
 SUPABASE_URL = os.environ.get('SUPABASE_URL')
 SUPABASE_ANON_KEY = os.environ.get('SUPABASE_ANON_KEY') or os.environ.get('SUPABASE_KEY')
 SUPABASE_SERVICE_ROLE_KEY = os.environ.get('SUPABASE_SERVICE_ROLE_KEY') or os.environ.get('SUPABASE_SECRET_KEY')
@@ -114,18 +118,34 @@ class _QmarkCursor:
 
 class _QmarkConn:
     """Connection wrapper exposing the same interface the app already uses."""
-    def __init__(self, raw_conn):
+    def __init__(self, raw_conn, pool=None):
         self._conn = raw_conn
+        self._pool = pool
+        self._closed = False
     def cursor(self):
         return _QmarkCursor(self._conn.cursor(cursor_factory=psycopg2.extras.DictCursor))
     def commit(self):      return self._conn.commit()
     def rollback(self):    return self._conn.rollback()
     def close(self):
-        try: self._conn.close()
-        except Exception: pass
+        if self._closed:
+            return
+        self._closed = True
+        try:
+            if self._pool is not None:
+                self._conn.rollback()
+                self._pool.putconn(self._conn)
+            else:
+                self._conn.close()
+        except Exception:
+            try: self._conn.close()
+            except Exception: pass
+
+
+_db_pool = None
 
 def get_db():
-    """Return a PostgreSQL connection (wrapped for '?' placeholders + dict rows)."""
+    """Return a pooled PostgreSQL connection with dict rows."""
+    global _db_pool
     if not DATABASE_URL:
         raise RuntimeError(
             "DATABASE_URL is not set. Set it to your Postgres connection string, e.g. "
@@ -133,6 +153,8 @@ def get_db():
         )
     if psycopg2 is None:
         raise RuntimeError("psycopg2 is not installed. Run: pip install psycopg2-binary")
+    if ThreadedConnectionPool is None:
+        raise RuntimeError("psycopg2 connection pooling is unavailable")
     _url = DATABASE_URL
     if 'sslmode' not in _url and _url.startswith(('postgres://', 'postgresql://')):
         # Supabase/remote requires SSL; local (localhost/127.0.0.1) does not.
@@ -140,8 +162,9 @@ def get_db():
         if _host not in ('localhost', '127.0.0.1', '::1'):
             _sep = '&' if '?' in _url else '?'
             _url = f"{_url}{_sep}sslmode=require"
-    conn = psycopg2.connect(_url)
-    return _QmarkConn(conn)
+    if _db_pool is None:
+        _db_pool = ThreadedConnectionPool(DB_POOL_MIN, DB_POOL_MAX, dsn=_url)
+    return _QmarkConn(_db_pool.getconn(), _db_pool)
 
 # SQLite '?' placeholders are translated by _QmarkCursor; booleans stay INTEGER 0/1
 # (SQLite stored booleans as ints too, so all `is_active = 1` queries are unchanged).
@@ -482,21 +505,28 @@ def register():
         password_hash = hash_password(password)
         
         # Insert user (returning the new auto id — Postgres has no lastrowid)
-        cursor.execute('''
-            INSERT INTO users (
+        try:
+            cursor.execute('''
+                INSERT INTO users (
+                    student_id, last_name, first_name, middle_initial,
+                    section, year_level, gender, date_of_birth, email, contact,
+                    photo, password_hash, is_verified
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                RETURNING id
+            ''', (
                 student_id, last_name, first_name, middle_initial,
                 section, year_level, gender, date_of_birth, email, contact,
-                photo, password_hash, is_verified
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            RETURNING id
-        ''', (
-            student_id, last_name, first_name, middle_initial,
-            section, year_level, gender, date_of_birth, email, contact,
-            photo_data, password_hash, 1
-        ))
-        
-        conn.commit()
-        user_id = cursor.fetchone()[0]
+                photo_data, password_hash, 1
+            ))
+            conn.commit()
+            user_id = cursor.fetchone()[0]
+        except Exception as exc:
+            conn.rollback()
+            conn.close()
+            if psycopg2 is not None and isinstance(exc, psycopg2.errors.UniqueViolation):
+                flash('Student ID already registered. Please login or contact admin.', 'danger')
+                return render_template('register.html')
+            raise
         conn.close()
         
         # Log registration

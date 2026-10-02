@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import type { OfficerRole, UserProfile } from '../lib/types'
-import { ALL_OFFICER_ROLES } from '../lib/types'
+import { ALL_OFFICER_ROLES, YEAR_LEVELS } from '../lib/types'
 import { parseCsv } from '../lib/csv'
 
 type Tab = 'users' | 'officers' | 'import'
@@ -187,6 +188,20 @@ function UsersTab({
 }) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<'all' | 'pending' | 'active' | 'disabled'>('all')
+  // Year -> section drill-down, persisted in the URL so a specific block
+  // (e.g. ?year=1st+Year&section=AI12) can be shared/bookmarked.
+  const [params, setParams] = useSearchParams()
+  const year = params.get('year') ?? ''
+  const section = params.get('section') ?? ''
+
+  function setDrill(nextYear: string, nextSection: string) {
+    const next = new URLSearchParams(params)
+    if (nextYear) next.set('year', nextYear)
+    else next.delete('year')
+    if (nextSection) next.set('section', nextSection)
+    else next.delete('section')
+    setParams(next, { replace: true })
+  }
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -194,15 +209,84 @@ function UsersTab({
       if (q && !`${u.student_id} ${u.last_name} ${u.first_name} ${u.section}`.toLowerCase().includes(q)) {
         return false
       }
+      if (year && u.year_level !== year) return false
+      if (section && u.section !== section) return false
       if (filter === 'pending' && u.is_verified === 1) return false
       if (filter === 'active' && (u.is_active !== 1 || u.is_admin === 1)) return false
       if (filter === 'disabled' && u.is_active !== 0) return false
       return true
     })
-  }, [records.users, query, filter])
+  }, [records.users, query, filter, year, section])
+
+  // Per-section counts for the selected year, so admins can size a block at a
+  // glance before drilling in. Reflects the status filter, not the section pick.
+  const sectionCounts = useMemo(() => {
+    if (!year) return []
+    const counts = new Map<string, number>()
+    for (const u of records.users) {
+      if (u.year_level !== year) continue
+      if (filter === 'pending' && u.is_verified === 1) continue
+      if (filter === 'active' && (u.is_active !== 1 || u.is_admin === 1)) continue
+      if (filter === 'disabled' && u.is_active !== 0) continue
+      counts.set(u.section, (counts.get(u.section) ?? 0) + 1)
+    }
+    return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+  }, [records.users, year, filter])
+
+  const yearCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const u of records.users) {
+      if (filter === 'pending' && u.is_verified === 1) continue
+      if (filter === 'active' && (u.is_active !== 1 || u.is_admin === 1)) continue
+      if (filter === 'disabled' && u.is_active !== 0) continue
+      const key = u.year_level || '—'
+      counts.set(key, (counts.get(key) ?? 0) + 1)
+    }
+    return counts
+  }, [records.users, filter])
 
   return (
     <div>
+      <div className="tab-row" role="tablist" aria-label="Filter by year level" style={{ marginBottom: '.5rem' }}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={!year}
+          className={`tab${!year ? ' tab-active' : ''}`}
+          onClick={() => setDrill('', '')}
+        >
+          All years ({records.users.length})
+        </button>
+        {YEAR_LEVELS.map((y) => (
+          <button
+            key={y}
+            type="button"
+            role="tab"
+            aria-selected={year === y}
+            className={`tab${year === y ? ' tab-active' : ''}`}
+            onClick={() => setDrill(y, '')}
+          >
+            {y} ({yearCounts.get(y) ?? 0})
+          </button>
+        ))}
+      </div>
+      {year && (
+        <div style={{ marginBottom: '.5rem' }}>
+          <label className="muted" htmlFor="admin-section-filter">Section — {year}</label>{' '}
+          <select
+            id="admin-section-filter"
+            value={section}
+            onChange={(e) => setDrill(year, e.target.value)}
+          >
+            <option value="">All sections ({sectionCounts.reduce((n, [, c]) => n + c, 0)})</option>
+            {sectionCounts.map(([sec, count]) => (
+              <option key={sec} value={sec}>
+                {sec || 'No section'} ({count})
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', marginBottom: '.5rem' }}>
         <input
           placeholder="Search ID / name / section…"

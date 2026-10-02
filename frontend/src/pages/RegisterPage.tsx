@@ -2,13 +2,7 @@ import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
-
-const YEAR_SECTIONS: Record<string, string[]> = {
-  '1st Year': ['AI11', 'AI12', 'AI13', 'AI14', 'AI15'],
-  '2nd Year': ['AI21', 'AI22', 'AI23', 'AI24', 'AI25'],
-  '3rd Year': ['AI31', 'AI32', 'AI33', 'AI34', 'AI35'],
-  '4th Year': ['AI41', 'AI42', 'AI43', 'AI44', 'AI45'],
-}
+import { YEAR_SECTIONS } from '../lib/types'
 
 type Step = 'credentials' | 'profile' | 'done'
 

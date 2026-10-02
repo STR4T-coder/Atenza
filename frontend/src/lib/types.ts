@@ -113,6 +113,16 @@ export interface Notification {
 export const SESSION_TYPES = ['am_in', 'am_out', 'pm_in', 'pm_out'] as const
 export type SessionType = (typeof SESSION_TYPES)[number]
 
+// Year level -> section codes. Shared by registration (section picker) and the
+// admin roster drill-down (year tabs -> section select).
+export const YEAR_SECTIONS: Record<string, string[]> = {
+  '1st Year': ['AI11', 'AI12', 'AI13', 'AI14', 'AI15'],
+  '2nd Year': ['AI21', 'AI22', 'AI23', 'AI24', 'AI25'],
+  '3rd Year': ['AI31', 'AI32', 'AI33', 'AI34', 'AI35'],
+  '4th Year': ['AI41', 'AI42', 'AI43', 'AI44', 'AI45'],
+}
+export const YEAR_LEVELS = Object.keys(YEAR_SECTIONS)
+
 export const ADMIN_PANEL_ROLES = ['President', 'Vice President', 'PIO', 'Deputy PIO']
 export const DIGITS_OFFICER_ROLES = [
   'Secretary',

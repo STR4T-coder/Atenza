@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { Html5Qrcode } from 'html5-qrcode'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
-import { SESSION_TYPES, type AttendanceEvent, type AttendanceRecord } from '../lib/types'
+import { SESSION_TYPES, isAdmin, type AttendanceEvent, type AttendanceRecord } from '../lib/types'
 import { parseQrPayload } from '../lib/qr'
 import { countPendingScans, enqueueScan, flushPendingScans, onNetworkChange } from '../lib/offline'
 
@@ -45,6 +45,14 @@ export default function ScanPage() {
     return unsub
   }, [])
 
+  // The events effect below loads the recent feed on mount, which can land
+  // before AuthContext has resolved `profile`. Re-run once the profile arrives
+  // so the officer-scoped filter applies instead of briefly showing every scan.
+  useEffect(() => {
+    if (profile && selectedEvent) void loadRecent(selectedEvent)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile?.id])
+
   useEffect(() => {
     supabase
       .from('events')
@@ -74,15 +82,19 @@ export default function ScanPage() {
   }
 
   async function loadRecent(eventId: string) {
-    // Last 20 scans for the chosen event (officer/admin can see all rows).
+    // Last 20 scans for the chosen event. Non-admin officers see only their own
+    // scans (attendance.scanned_by = users.id, written by both the record_scan RPC
+    // and Flask session['user_id']); admins keep the full event feed.
     // Never rejects: a network/RLS hiccup here must NOT surface as an unhandled
     // promise rejection (the mount lane calls this fire-and-forget, so a throw
     // would trip the dev overlay / failed render). Swallow into the flash lane.
     try {
-      const { data, error } = await supabase
+      let query = supabase
         .from('attendance')
         .select('*')
         .eq('event_id', eventId)
+      if (profile && !isAdmin(profile)) query = query.eq('scanned_by', profile.id)
+      const { data, error } = await query
         .order('scan_time', { ascending: false })
         .limit(20)
       if (!error) setRecent(data ?? [])

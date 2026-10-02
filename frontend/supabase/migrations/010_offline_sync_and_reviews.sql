@@ -111,7 +111,7 @@ BEGIN
   IF NOT (public.current_is_officer() OR public.current_is_admin()) THEN
     RAISE EXCEPTION 'Officer or admin only';
   END IF;
-  SELECT COALESCE(jsonb_agg(row_to_jsonb(r) ORDER BY r.created_at DESC), '[]'::jsonb)
+  SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY r.created_at DESC), '[]'::jsonb)
     INTO v_rows
     FROM (
       SELECT review_id, client_scan_id, student_id, student_name, section,
@@ -130,7 +130,9 @@ END; $$;
 CREATE OR REPLACE FUNCTION public.resolve_duplicate_reviews(
   p_review_ids bigint[], p_resolution text
 ) RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
-DECLARE v_profile_id int := public.current_profile_id();
+DECLARE
+  v_profile_id int := public.current_profile_id();
+  v_done       int;
 BEGIN
   IF NOT (public.current_is_officer() OR public.current_is_admin()) THEN
     RAISE EXCEPTION 'Officer or admin only';

@@ -22,7 +22,7 @@ import { createClient } from '@supabase/supabase-js';
 
 const url = process.env.SUPABASE_URL;
 const anonKey = process.env.SUPABASE_ANON_KEY;
-const svcKey = process.env.SUPABASE_SERVICE_ROLE_KEY - '' || process.env.SUPABASE_SERVICE_ROLE_KEY;
+const svcKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!url || !anonKey || !svcKey) {
   console.error('Set SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY');
   process.exit(2);
@@ -35,7 +35,20 @@ function pass(name, ok, extra = '') {
 }
 
 const anon = createClient(url, anonKey);
-const svc  = createClient(url, svcKey);
+const svc = createClient(url, svcKey);
+
+// ADMIN001 (id 772, admin authority) is the persona that the review queue RPCs
+// gate on (current_is_officer() OR current_is_admin() reads JWT claims), same
+// as smoke-phase5/6. Service-role has NO persona, so the RPCs correctly refuse
+// it ("Officer or admin only") — we prove the gate by using a real admin
+// persona here and confirm that lane works.
+const admin = createClient(url, anonKey);
+const { data: adminSess, error: adminSignErr } =
+  await admin.auth.signInWithPassword({ email: 'admin@digits.edu.ph', password: 'admin123' });
+if (adminSignErr || !adminSess?.session) {
+  console.error('Could not mint ADMIN001 persona:', adminSignErr?.message);
+  process.exit(2);
+}
 
 // Distinct idempotency key so replays are isolated from any prior runs.
 const clientScanId = `smk10-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -49,13 +62,15 @@ const clientScanId = `smk10-${Date.now()}-${Math.random().toString(36).slice(2, 
 const ledgerBody = {
   client_scan_id: clientScanId,
   student_id: '9999001',
+  student_name: 'SMOKE, TEST TEN',
+  section: 'SMK10',
   event_id: 'EVT-SMOKE10',
+  event_name: 'Smoke 010 Event',
   session_type: 'am_in',
   scan_time: new Date().toISOString().replace('Z', '+00:00'),
   attendance_date: new Date().toISOString().slice(0, 10),
-  outcome: 'accepted',
+  status: 'accepted',
   message: 'Offline scan recorded (original scan time honored)',
-  created_by: null,
 };
 const first = await svc.from('attendance_sync_attempts').insert(ledgerBody);
 const second = await svc.from('attendance_sync_attempts').insert(ledgerBody);
@@ -74,13 +89,22 @@ const anonResolve = await anon.rpc('resolve_duplicate_reviews',
   { p_review_ids: [], p_resolution: 'resolved' });
 pass('anon cannot resolve reviews', !!anonResolve.error, anonResolve.error?.message);
 
-// ---- 3. Service-role (admin authority) can list (expect [] at baseline) ----
+// ---- 3. Admin persona can list + resolve ------------------------------------
+// The review RPCs gate on current_is_officer()/current_is_admin(), which read
+// JWT-backed profile claims — service-role has no persona, so it is correctly
+// refused. Use the minted ADMIN001 client here instead.
+const adminList = await admin.rpc('list_duplicate_reviews', { p_limit: 5 });
+pass('admin lists reviews (empty baseline)',
+  !adminList.error && Array.isArray(adminList.data) && adminList.data.length === 0,
+  JSON.stringify(adminList.error || adminList.data));
+
+const adminResolve = await admin.rpc('resolve_duplicate_reviews',
+  { p_review_ids: [], p_resolution: 'resolved' });
+pass('admin can call resolve (no-op on empty)', !adminResolve.error, adminResolve.error?.message);
+
+// And confirm service-role really is refused — proves the gate is live, not open.
 const svcList = await svc.rpc('list_duplicate_reviews', { p_limit: 5 });
-pass('service-role lists reviews (empty baseline)', Array.isArray(svcList?.data) && svcList.data.length === 0,
-  JSON.stringify(svcList?.error || svcList?.data));
-pass('service-role can call resolve (no-op on empty)',
-  svcList?.error == null && (!svcList?.error),
-  JSON.stringify(svcList?.error));
+pass('service-role refused (no persona to gate on)', !!svcList.error, svcList.error?.message);
 
 // ---- 4. No attendance-insert SECURITY DEFINER RPC introduced ----------------
 // The SPA must keep using Flask /api/scan-qr (the authority). Confirm the RPC
@@ -89,7 +113,7 @@ pass('service-role can call resolve (no-op on empty)',
 // only lane.
 const { error: noRpc } = await anon.rpc('record_offline_scan', {});
 pass('no record_offline_scan RPC (Flask remains sole authority)',
-  !!noRpc && /not found|Could not find function|function.*not/i.test(noRpc.message),
+  !!noRpc && /Could not find|schema cache|find the function|not found/i.test(noRpc.message),
   noRpc?.message);
 
 console.log('');

@@ -38,12 +38,20 @@ export default function ScanPage() {
     const unsub = onNetworkChange((online) => {
       if (online) {
         void flushPendingScans(supabase)
-          .then(async () => refreshPending())
+          .then(async (res) => {
+            await refreshPending()
+            // Replayed scans just landed on the server — pull them into the
+            // feed so they appear without a manual page refresh.
+            if (res.replayed + res.duplicates > 0 && selectedEvent) {
+              await loadRecent(selectedEvent)
+            }
+          })
           .catch(() => undefined)
       }
     })
     return unsub
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedEvent])
 
   // The events effect below loads the recent feed on mount, which can land
   // before AuthContext has resolved `profile`. Re-run once the profile arrives

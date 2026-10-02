@@ -280,7 +280,9 @@
       const res = await DigitsOffline.syncQueued(true);
       if(res.synced>0){
         showScanResult(`✅ Synced ${res.synced} queued scan(s)`, 'success');
-        // also refresh server list? fetch updated scans?
+        // Replayed scans are now on the server — refresh the history so they
+        // appear without the officer pressing Refresh.
+        await loadScanHistory();
       } else if(res.failed>0){
         showScanResult(`⚠️ Sync partial: ${res.synced} synced, ${res.failed} failed — check Student IDs`, 'info');
       } else {

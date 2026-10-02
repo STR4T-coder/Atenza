@@ -2917,7 +2917,12 @@ def api_scan_history():
         WHERE 1=1
     '''
     params = []
-    if not session.get('is_officer') and not session.get('is_admin'):
+    if is_representative_only():
+        # Class/Year Representatives are scanner-only accounts: each sees just
+        # the QR codes THEY scanned, not the whole school's feed.
+        q += ' AND a.scanned_by = ?'
+        params.append(session['user_id'])
+    elif not session.get('is_officer') and not session.get('is_admin'):
         q += ' AND a.student_id = ?'
         params.append(session['student_id'])
     if event_id:

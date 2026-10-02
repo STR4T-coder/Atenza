@@ -81,7 +81,7 @@
   <!-- Scan History (server) -->
   <div class="recent-scans">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px; flex-wrap:wrap;">
-      <h2 style="margin:0;">📋 Scan History</h2>
+      <h2 style="margin:0;">{% if is_class_rep_only %}📋 My Scans{% else %}📋 Scan History{% endif %}</h2>
       <div style="display:flex; gap:8px;">
         <button class="btn btn-sm btn-ghost" onclick="loadScanHistory()" title="Refresh history">🔄 Refresh</button>
         {% if not is_class_rep_only %}<button class="btn btn-sm btn-primary" onclick="exportServerExcel()" title="Export scan history (current event, or all events) to Excel">⬇ Export Excel</button>{% endif %}

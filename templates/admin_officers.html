@@ -3,9 +3,27 @@ endblock %} {% block content %}
 <div class="admin-container">
   <div class="admin-header">
     <h1>👔 Manage Officers</h1>
-    <a href="{{ url_for('admin_panel') }}" class="btn btn-secondary"
-      >← Back to Admin Panel</a
-    >
+    <div class="admin-header-actions">
+      <button
+        type="button"
+        class="btn btn-danger btn-danger-lg"
+        onclick="deleteAllRoles()"
+        title="Remove every officer role assignment"
+      >
+        🗑 Delete All Roles
+      </button>
+      <button
+        type="button"
+        class="btn btn-danger btn-danger-lg"
+        onclick="deleteAllMembers()"
+        title="Delete every non-admin member account, roles, attendance and summaries"
+      >
+        🗑 Delete All Members
+      </button>
+      <a href="{{ url_for('admin_panel') }}" class="btn btn-secondary"
+        >← Back to Admin Panel</a
+      >
+    </div>
   </div>
 
   <div class="admin-section admin-users-panel">
@@ -173,6 +191,20 @@ endblock %} {% block content %}
 
   .btn-secondary:hover {
     background: #5a6268;
+  }
+
+  .admin-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .admin-header .btn-danger-lg {
+    padding: 8px 16px;
+    font-size: 15px;
+    border-radius: 8px;
+    font-weight: 600;
   }
 
   .section-header {
@@ -434,6 +466,44 @@ endblock %} {% block content %}
       else alert("Error: " + (data.error||"failed"));
     })
     .catch(e=> alert("Error: "+e.message));
+  }
+
+  function postAdmin(path, body, successMsg) {
+    fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify(body)
+    })
+    .then(r=>r.json())
+    .then(data=>{
+      if(data.success){ alert(successMsg(data)); location.reload(); }
+      else alert("Error: " + (data.error||"failed"));
+    })
+    .catch(e=> alert("Error: "+e.message));
+  }
+
+  function deleteAllRoles(){
+    if(!confirm("Delete ALL officer role assignments for every member?\nMembers keep their accounts — roles are removed (cannot be undone).")){
+      return;
+    }
+    postAdmin("/api/admin/delete-all-roles", {}, d => `Removed ${d.removed} role assignment(s).`);
+  }
+
+  function deleteAllMembers(){
+    if(!confirm("Delete ALL member accounts?\nThis removes every non-admin user with their roles, attendance, summaries and notifications — admin accounts are kept. Cannot be undone.")){
+      return;
+    }
+    const phrase = prompt('This cannot be undone. Type DELETE ALL to confirm:');
+    if(phrase === null) return;
+    if(phrase.trim().toUpperCase() !== "DELETE ALL"){
+      alert("Confirmation phrase did not match — nothing was deleted.");
+      return;
+    }
+    postAdmin("/api/admin/delete-all-members", {}, d => {
+      const kept = (d.preserved && d.preserved.length) ? ` (${d.preserved.join(", ")})` : "";
+      return `Deleted ${d.deleted} member account(s)${kept}.`;
+    });
   }
 
   function openAssignModal(userId, studentId, userName, currentRole) {

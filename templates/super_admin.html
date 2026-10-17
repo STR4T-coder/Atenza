@@ -1,0 +1,101 @@
+{% extends "base.html" %} {% block title %}Super Admin - Organizations{% endblock %} {% block content %}
+<div class="admin-container">
+  <div class="admin-header">
+    <h1>🛡️ Super Admin — Organizations</h1>
+    <div class="admin-header-actions">
+      <a href="{{ url_for('dashboard') }}" class="btn btn-secondary">← Back</a>
+    </div>
+  </div>
+
+  <div class="admin-section">
+    <div class="section-header">
+      <h2>Create Organization</h2>
+    </div>
+    <form method="POST" action="{{ url_for('api_super_admin_create_org') }}" class="prov-form">
+      <div class="form-row">
+        <label for="name">Name</label>
+        <input id="name" name="name" type="text" required placeholder="e.g. Junior Philippine Society" />
+      </div>
+      <div class="form-row">
+        <label for="slug">Slug <span class="muted small">(optional)</span></label>
+        <input id="slug" name="slug" type="text" placeholder="auto from name" />
+      </div>
+      <button class="btn btn-primary" type="submit">Create Organization</button>
+    </form>
+  </div>
+
+  <div class="admin-section">
+    <div class="section-header">
+      <h2>All Organizations</h2>
+    </div>
+    <div class="table-responsive">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Name</th>
+            <th>Slug</th>
+            <th>Members</th>
+            <th>Events</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for o in orgs %}
+          <tr>
+            <td>{{ o.id }}</td>
+            <td><strong>{{ o.name }}</strong></td>
+            <td><code>{{ o.slug }}</code></td>
+            <td>{{ o.members }}</td>
+            <td>{{ o.events }}</td>
+            <td>
+              {% if o.is_active %}
+              <span class="status-badge status-active">Active</span>
+              {% else %}
+              <span class="status-badge status-inactive">Inactive</span>
+              {% endif %}
+            </td>
+            <td>
+              <a href="{{ url_for('super_admin_org', org_id=o.id) }}" class="btn btn-sm btn-primary">Manage</a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %} {% block extra_css %}
+<style>
+  .admin-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 25px;
+    flex-wrap: wrap;
+    gap: 15px;
+  }
+  .admin-header h1 { color: #2d1b2b; margin: 0; }
+  .btn-secondary { background: #6c757d; color: white; padding: 8px 16px; border-radius: 8px; text-decoration: none; font-weight: 600; }
+  .btn-secondary:hover { background: #5a6268; }
+  .section-header { margin-bottom: 15px; }
+  .section-header h2 { color: #2d1b2b; margin: 0; }
+  .table-responsive { overflow-x: auto; }
+  .admin-table { width: 100%; border-collapse: collapse; font-size: 16px; }
+  .admin-table th, .admin-table td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #f0ebe8; }
+  .admin-table th { background: #faf8f7; font-weight: 600; color: #2d1b2b; }
+  .admin-table tr:hover { background: #faf8f7; }
+  .prov-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+  .prov-form .form-row { display: flex; flex-direction: column; gap: 4px; }
+  .prov-form label { font-weight: 600; color: #2d1b2b; font-size: 14px; }
+  .prov-form input { padding: 9px 12px; border: 2px solid #e0d6d0; border-radius: 8px; font-size: 15px; min-width: 240px; }
+  .prov-form input:focus { outline: none; border-color: #ffd700; }
+  .btn-primary { background: #800020; color: #ffd700; border: none; padding: 9px 18px; border-radius: 8px; font-weight: 700; cursor: pointer; }
+  .btn-primary:hover { background: #5c0017; }
+  .btn-sm { padding: 5px 12px; font-size: 14px; border-radius: 6px; text-decoration: none; display: inline-block; }
+  .status-badge { padding: 2px 10px; border-radius: 12px; font-size: 13px; font-weight: 600; }
+  .status-active { background: #d4edda; color: #155724; }
+  .status-inactive { background: #f8d7da; color: #721c24; }
+</style>
+{% endblock %}

@@ -93,6 +93,38 @@ export default function AdminPage() {
     })
   }
 
+  async function deleteAllRoles() {
+    const ok = window.confirm(
+      'Delete ALL officer role assignments?\nMembers keep their accounts — every officer role is removed. This cannot be undone.'
+    )
+    if (!ok) return
+    await run(async () => {
+      const { data, error } = await supabase.rpc('delete_all_roles')
+      if (error) return `Delete all roles failed: ${error.message}`
+      await flashMsg('ok', `Removed ${data ?? 0} role assignment(s).`)
+      return null
+    })
+  }
+
+  async function deleteAllMembers() {
+    const ok = window.confirm(
+      'Delete ALL member accounts?\nThis removes every non-admin user with their roles, attendance, summaries and notifications — admin accounts are kept. Cannot be undone.'
+    )
+    if (!ok) return
+    const phrase = window.prompt('This cannot be undone. Type DELETE ALL to confirm:')
+    if (phrase === null) return
+    if (phrase.trim().toUpperCase() !== 'DELETE ALL') {
+      await flashMsg('err', 'Confirmation phrase did not match — nothing was deleted.')
+      return
+    }
+    await run(async () => {
+      const { data, error } = await supabase.rpc('delete_all_members')
+      if (error) return `Delete all members failed: ${error.message}`
+      await flashMsg('ok', `Deleted ${data ?? 0} member account(s).`)
+      return null
+    })
+  }
+
   async function assignOfficer(u: UserProfile, role: string) {
     await run(async () => {
       const { error } = await supabase.rpc('assign_officer', {
@@ -169,6 +201,24 @@ export default function AdminPage() {
             {label}
           </button>
         ))}
+        <button
+          className="btn"
+          type="button"
+          style={{ marginLeft: 'auto', background: '#b91c1c', color: '#fff' }}
+          onClick={() => void deleteAllRoles()}
+          title="Remove every officer role assignment"
+        >
+          Delete All Roles
+        </button>
+        <button
+          className="btn"
+          type="button"
+          style={{ background: '#b91c1c', color: '#fff' }}
+          onClick={() => void deleteAllMembers()}
+          title="Delete every non-admin member account"
+        >
+          Delete All Members
+        </button>
       </div>
       {body}
     </div>

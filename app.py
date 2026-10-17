@@ -116,7 +116,7 @@ _change_listener_started = False
 _bulk_mail_job = {'running': False, 'total': 0, 'done': 0, 'failed': 0, 'message': ''}
 _bulk_mail_lock = threading.Lock()
 
-def _run_bulk_verification_emails():
+def _run_bulk_verification_emails(org_id=None):
     """Throttled background sender for pending verification emails."""
     try:
         if not (os.environ.get('MAIL_SERVER') or '').strip():
@@ -136,8 +136,9 @@ def _run_bulk_verification_emails():
             WHERE is_verified = 0 AND is_active = 1
               AND email IS NOT NULL AND email <> ''
               AND email_verification_token IS NOT NULL
+              AND (? IS NULL OR org_id = ?)
             ORDER BY id
-        ''')
+        ''', (org_id, org_id))
         pending = cursor.fetchall()
         conn.close()
 
@@ -759,7 +760,7 @@ def generate_id(prefix):
     return f"{prefix}-{timestamp}-{random_part}"
 
 def refresh_session_user():
-    """Refresh account and role state so permission changes take effect promptly."""
+    """Refresh account, org membership and role state so permission changes take effect promptly."""
     if 'user_id' not in session:
         return None
     if getattr(g, 'session_user_refreshed', False):
@@ -768,20 +769,47 @@ def refresh_session_user():
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute(
-        "SELECT id, student_id, first_name, last_name, section, year_level, photo, is_verified, is_admin, is_active FROM users WHERE id = ?",
+        "SELECT id, student_id, first_name, last_name, section, year_level, photo, "
+        "is_verified, is_admin, is_active, is_super_admin, org_id FROM users WHERE id = ?",
         (session['user_id'],)
     )
     user = cursor.fetchone()
     if user and user['is_active']:
+        is_super = bool(user['is_super_admin'])
+        # Active org: honor the session's switch if the user is still a member;
+        # otherwise fall back to their account org (or any active membership).
         cursor.execute(
-            "SELECT role FROM officer_roles WHERE user_id = ? AND is_active = 1 ORDER BY role",
+            "SELECT m.org_id, m.is_admin, o.name, o.slug FROM memberships m "
+            "JOIN organizations o ON o.id = m.org_id "
+            "WHERE m.user_id = ? AND m.status = 'active' ORDER BY o.name",
             (user['id'],)
         )
+        org_rows = cursor.fetchall()
+        memberships = {row['org_id']: bool(row['is_admin']) for row in org_rows}
+        org_list = [{'id': row['org_id'], 'name': row['name'], 'slug': row['slug'], 'is_admin': bool(row['is_admin'])} for row in org_rows]
+        account_org = user['org_id']
+        active_org = session.get('org_id')
+        if active_org not in memberships:
+            if account_org in memberships:
+                active_org = account_org
+            elif memberships:
+                active_org = next(iter(memberships))
+            else:
+                active_org = account_org
+
+        cursor.execute(
+            "SELECT role FROM officer_roles WHERE user_id = ? AND is_active = 1 AND org_id = ? ORDER BY role",
+            (user['id'], active_org)
+        )
         roles = [row['role'] for row in cursor.fetchall()]
+
         session['student_id'] = user['student_id']
         session['full_name'] = f"{user['first_name']} {user['last_name']}"
         session['section'] = user['section']
-        session['is_admin'] = bool(user['is_admin'])
+        session['is_super_admin'] = is_super
+        session['org_id'] = active_org
+        session['orgs'] = org_list
+        session['is_admin'] = bool(is_super or memberships.get(active_org, False))
         session['is_officer'] = bool(roles)
         session['roles'] = roles
     else:
@@ -790,6 +818,29 @@ def refresh_session_user():
     g.session_user_refreshed = True
     g.session_user = user
     return user
+
+def active_org_id():
+    """The organization the current session is operating in."""
+    return session.get('org_id')
+
+def is_super_admin():
+    return bool(session.get('is_super_admin'))
+
+def super_admin_required(f):
+    """Decorator to require the platform super-admin flag."""
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if 'user_id' not in session:
+            flash('Please login first', 'warning')
+            return redirect(url_for('login'))
+        if refresh_session_user() is None:
+            flash('Your account is no longer active. Please contact an administrator.', 'warning')
+            return redirect(url_for('login'))
+        if not is_super_admin():
+            flash('Super-admin access required', 'danger')
+            return redirect(url_for('dashboard'))
+        return f(*args, **kwargs)
+    return decorated_function
 
 def login_required(f):
     """Decorator to require login"""
@@ -863,6 +914,10 @@ def inject_role_helpers():
         'can_scan': has_scan_access(),
         'can_manage_events': can_manage_events(),
         'is_full_access_officer': has_admin_access(),
+        'is_super_admin': is_super_admin(),
+        'active_org_id': active_org_id(),
+        'active_org_name': next((o['name'] for o in session.get('orgs', []) if o['id'] == active_org_id()), None),
+        'user_orgs': session.get('orgs', []),
     }
 
 def allowed_file(filename):
@@ -965,14 +1020,19 @@ def representative_mode():
     session['representative_student_mode'] = enabled
     return jsonify({'student_mode': enabled, 'redirect': url_for('dashboard' if enabled else 'scan_qr_page')})
 
-def log_action(user_id, action, details=None):
+def log_action(user_id, action, details=None, org_id=None):
     """Log user action for audit"""
+    if org_id is None:
+        try:
+            org_id = session.get('org_id')
+        except Exception:
+            org_id = None
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute('''
-        INSERT INTO audit_logs (user_id, action, details, ip_address)
-        VALUES (?, ?, ?, ?)
-    ''', (user_id, action, details, request.remote_addr))
+        INSERT INTO audit_logs (user_id, action, details, ip_address, org_id)
+        VALUES (?, ?, ?, ?, ?)
+    ''', (user_id, action, details, request.remote_addr, org_id))
     conn.commit()
     conn.close()
 
@@ -1425,25 +1485,10 @@ def login():
                 conn.commit()
                 conn.close()
 
-            # Login successful
+            # Login successful — build the (org-aware) session from the DB.
+            session.clear()
             session['user_id'] = user['id']
-            session['student_id'] = user['student_id']
-            session['full_name'] = f"{user['first_name']} {user['last_name']}"
-            session['section'] = user['section']
-            session['is_admin'] = user['is_admin']
-
-            # Check if user is officer
-            conn = get_db()
-            cursor = conn.cursor()
-            cursor.execute('''
-                SELECT role FROM officer_roles 
-                WHERE user_id = ? AND is_active = 1
-            ''', (user['id'],))
-            roles = cursor.fetchall()
-            conn.close()
-
-            session['is_officer'] = len(roles) > 0
-            session['roles'] = [r['role'] for r in roles]
+            refresh_session_user()
 
             # Log login
             log_action(user['id'], 'login', f"User logged in")
@@ -1687,27 +1732,28 @@ def dashboard():
     # Get upcoming events — SIMPLE: show ALL events, newest first, no filter — guarantees any created shows immediately
     cursor.execute('''
         SELECT * FROM events 
+        WHERE org_id = ?
         ORDER BY created_at DESC
         LIMIT 50
-    ''')
+    ''', (active_org_id(),))
     upcoming_events = cursor.fetchall()
     
     # Get unread event notifications so newly created events can surface as a banner
     cursor.execute('''
         SELECT * FROM notifications 
-        WHERE user_id = ? AND is_read = 0 AND type = 'event'
+        WHERE user_id = ? AND is_read = 0 AND type = 'event' AND org_id = ?
         ORDER BY created_at DESC
         LIMIT 10
-    ''', (user['id'],))
+    ''', (user['id'], active_org_id()))
     unread_event_notifications = cursor.fetchall()
     
     # Get recent attendance
     cursor.execute('''
         SELECT * FROM attendance 
-        WHERE student_id = ?
+        WHERE student_id = ? AND org_id = ?
         ORDER BY created_at DESC
         LIMIT 10
-    ''', (user['student_id'],))
+    ''', (user['student_id'], active_org_id()))
     recent_attendance = cursor.fetchall()
     
     # Get attendance statistics
@@ -1719,8 +1765,8 @@ def dashboard():
             SUM(CASE WHEN overall_status = 'Incomplete' THEN 1 ELSE 0 END) as incomplete,
             SUM(CASE WHEN overall_status = 'Absent' THEN 1 ELSE 0 END) as absent
         FROM attendance_summary
-        WHERE student_id = ?
-    ''', (user['student_id'],))
+        WHERE student_id = ? AND org_id = ?
+    ''', (user['student_id'], active_org_id()))
     stats = cursor.fetchone()
     
     conn.close()
@@ -1873,8 +1919,8 @@ def admin_officers():
             u.year_level, u.is_admin, u.is_active,
             STRING_AGG(o.role, ',') as roles
         FROM users u
-        LEFT JOIN officer_roles o ON u.id = o.user_id AND o.is_active = 1
-        WHERE u.is_admin = 0
+        LEFT JOIN officer_roles o ON u.id = o.user_id AND o.is_active = 1 AND o.org_id = ?
+        WHERE u.is_admin = 0 AND u.org_id = ?
         GROUP BY u.id, u.student_id, u.last_name, u.first_name, u.section, u.year_level, u.is_admin, u.is_active
         ORDER BY 
             CASE u.year_level
@@ -1885,7 +1931,7 @@ def admin_officers():
                 ELSE 5
             END ASC,
             u.section ASC, u.last_name ASC
-    ''')
+    ''', (active_org_id(), active_org_id()))
     users = cursor.fetchall()
     
     all_roles = ALL_OFFICER_ROLES
@@ -1914,20 +1960,25 @@ def api_assign_officer():
         conn = get_db()
         cursor = conn.cursor()
         
+        cursor.execute("SELECT 1 FROM users WHERE id = ? AND org_id = ?", (user_id, active_org_id()))
+        if not cursor.fetchone():
+            conn.close()
+            return jsonify({'error': 'User not found in this organization'}), 404
+
         # A user may hold only one active role. Assigning a new role replaces the old one.
         cursor.execute('''
             UPDATE officer_roles
             SET is_active = 0
-            WHERE user_id = ? AND is_active = 1
-        ''', (user_id,))
+            WHERE user_id = ? AND is_active = 1 AND org_id = ?
+        ''', (user_id, active_org_id()))
         cursor.execute('''
-            INSERT INTO officer_roles (user_id, role, assigned_by, is_active)
-            VALUES (?, ?, ?, 1)
+            INSERT INTO officer_roles (user_id, role, assigned_by, is_active, org_id)
+            VALUES (?, ?, ?, 1, ?)
             ON CONFLICT (user_id, role) DO UPDATE SET
                 is_active = 1,
                 assigned_by = EXCLUDED.assigned_by,
                 assigned_at = CURRENT_TIMESTAMP::text
-        ''', (user_id, role, session['user_id']))
+        ''', (user_id, role, session['user_id'], active_org_id()))
         conn.commit()
         conn.close()
         
@@ -1959,8 +2010,8 @@ def api_remove_officer():
         cursor.execute('''
             UPDATE officer_roles 
             SET is_active = 0 
-            WHERE user_id = ? AND is_active = 1
-        ''', (user_id,))
+            WHERE user_id = ? AND is_active = 1 AND org_id = ?
+        ''', (user_id, active_org_id()))
         if cursor.rowcount == 0:
             conn.close()
             return jsonify({'error': 'Active role not found'}), 404
@@ -1974,6 +2025,27 @@ def api_remove_officer():
         
     except Exception as e:
         return jsonify({'error': str(e)}), 500
+
+def _purge_user_row(cursor, user_id, student_id, reassign_to):
+    """Remove one member account and all rows that would trip a FK to users.
+
+    ownership (scanned_by / created_by / assigned_by / generated_by) is re-pointed
+    to `reassign_to` (the acting admin) so attendance, events and announcements
+    that OTHER people depend on survive the purge. The member's own rows are
+    deleted. Mirrored by the delete_user_local/delete_all_* RPCs in migration 012.
+    """
+    reassign = (reassign_to, user_id)
+    cursor.execute("UPDATE attendance SET scanned_by=? WHERE scanned_by=?", reassign)
+    cursor.execute("UPDATE events SET created_by=? WHERE created_by=?", reassign)
+    cursor.execute("UPDATE announcements SET created_by=? WHERE created_by=?", reassign)
+    cursor.execute("UPDATE officer_roles SET assigned_by=? WHERE assigned_by=?", reassign)
+    cursor.execute("UPDATE report_exports SET generated_by=? WHERE generated_by=?", reassign)
+    cursor.execute("DELETE FROM officer_roles WHERE user_id=?", (user_id,))
+    cursor.execute("DELETE FROM attendance WHERE student_id=?", (student_id,))
+    cursor.execute("DELETE FROM attendance_summary WHERE student_id=?", (student_id,))
+    cursor.execute("DELETE FROM notifications WHERE user_id=?", (user_id,))
+    cursor.execute("DELETE FROM audit_logs WHERE user_id=?", (user_id,))
+    cursor.execute("DELETE FROM users WHERE id=?", (user_id,))
 
 @app.route('/api/admin/delete-user', methods=['POST'])
 @login_required
@@ -1990,27 +2062,21 @@ def api_delete_user():
             return jsonify({'error': 'Cannot delete your own account'}), 400
         conn = get_db()
         cursor = conn.cursor()
-        cursor.execute("SELECT id, student_id, is_admin FROM users WHERE id=?", (user_id,))
+        cursor.execute("SELECT id, student_id, is_admin FROM users WHERE id=? AND org_id=?", (user_id, active_org_id()))
         target = cursor.fetchone()
         if not target:
             conn.close()
             return jsonify({'error': 'User not found'}), 404
         # Prevent deleting the built-in admin if it's the only admin
         if target['student_id'] == 'ADMIN001':
-            cursor.execute("SELECT COUNT(*) FROM users WHERE is_admin=1 AND is_active=1")
+            cursor.execute("SELECT COUNT(*) FROM users WHERE is_admin=1 AND is_active=1 AND org_id=?", (active_org_id(),))
             cnt = cursor.fetchone()[0]
             if cnt <= 1:
                 conn.close()
                 return jsonify({'error': 'Cannot delete the last admin (ADMIN001)'}), 400
         student_id = target['student_id']
-        # Cleanup related rows
-        cursor.execute("DELETE FROM officer_roles WHERE user_id=?", (user_id,))
-        cursor.execute("DELETE FROM attendance WHERE student_id=?", (student_id,))
-        cursor.execute("DELETE FROM attendance_summary WHERE student_id=?", (student_id,))
-        cursor.execute("DELETE FROM notifications WHERE user_id=?", (user_id,))
-        cursor.execute("DELETE FROM audit_logs WHERE user_id=?", (user_id,))
-        # Also clean announcements created_by if needed (keep but null? we keep)
-        cursor.execute("DELETE FROM users WHERE id=?", (user_id,))
+        # Cleanup related rows + re-point content owned by this member to the acting admin
+        _purge_user_row(cursor, user_id, student_id, session['user_id'])
         conn.commit()
         conn.close()
         log_action(session['user_id'], 'delete_user', f"Deleted user {student_id} (id {user_id})")
@@ -2037,7 +2103,7 @@ def api_delete_users():
             if str(user_id) == str(session.get('user_id')):
                 errors.append('user %s: cannot delete own account' % user_id)
                 continue
-            cursor.execute("SELECT id, student_id, is_admin FROM users WHERE id=?", (user_id,))
+            cursor.execute("SELECT id, student_id, is_admin FROM users WHERE id=? AND org_id=?", (user_id, active_org_id()))
             target = cursor.fetchone()
             if not target:
                 errors.append('user %s: not found' % user_id)
@@ -2046,23 +2112,80 @@ def api_delete_users():
                 errors.append('cannot delete ADMIN001')
                 continue
             if target['is_admin']:
-                cursor.execute("SELECT COUNT(*) FROM users WHERE is_admin=1 AND is_active=1")
+                cursor.execute("SELECT COUNT(*) FROM users WHERE is_admin=1 AND is_active=1 AND org_id=?", (active_org_id(),))
                 if cursor.fetchone()[0] <= 1:
                     errors.append('%s: last remaining admin' % target['student_id'])
                     continue
             student_id = target['student_id']
-            cursor.execute("DELETE FROM officer_roles WHERE user_id=?", (user_id,))
-            cursor.execute("DELETE FROM attendance WHERE student_id=?", (student_id,))
-            cursor.execute("DELETE FROM attendance_summary WHERE student_id=?", (student_id,))
-            cursor.execute("DELETE FROM notifications WHERE user_id=?", (user_id,))
-            cursor.execute("DELETE FROM audit_logs WHERE user_id=?", (user_id,))
-            cursor.execute("DELETE FROM users WHERE id=?", (user_id,))
+            _purge_user_row(cursor, user_id, student_id, session['user_id'])
             deleted += 1
         conn.commit()
         conn.close()
         if deleted:
             log_action(session['user_id'], 'bulk_delete_users', f"Bulk deleted {deleted} users")
         return jsonify({'success': True, 'deleted': deleted, 'errors': errors[:10]})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/admin/delete-all-members', methods=['POST'])
+@login_required
+@admin_required
+def api_delete_all_members():
+    """Delete every member account (admin only) — all non-admin users. Admin
+    accounts, ADMIN001 and the caller's own account are always preserved.
+    Set-based (one statement per table) so ~hundreds of members purge in a few
+    seconds instead of per-user FK-bound loops."""
+    try:
+        admin_id = session['user_id']
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT id, student_id FROM users WHERE COALESCE(is_admin, 0) = 0 "
+            "AND id <> ? AND student_id <> 'ADMIN001' AND org_id = ? ORDER BY id",
+            (admin_id, active_org_id()))
+        rows = cursor.fetchall()
+        ids = [r['id'] for r in rows]
+        sids = [r['student_id'] for r in rows]
+        skipped = []
+        if ids:
+            # re-point content other members depend on to the acting admin
+            cursor.execute("UPDATE attendance SET scanned_by=? WHERE scanned_by = ANY(?)", (admin_id, ids))
+            cursor.execute("UPDATE events SET created_by=? WHERE created_by = ANY(?)", (admin_id, ids))
+            cursor.execute("UPDATE announcements SET created_by=? WHERE created_by = ANY(?)", (admin_id, ids))
+            cursor.execute("UPDATE officer_roles SET assigned_by=? WHERE assigned_by = ANY(?)", (admin_id, ids))
+            cursor.execute("UPDATE report_exports SET generated_by=? WHERE generated_by = ANY(?)", (admin_id, ids))
+            # delete member-owned rows, then the accounts
+            cursor.execute("DELETE FROM officer_roles WHERE user_id = ANY(?)", (ids,))
+            cursor.execute("DELETE FROM attendance WHERE student_id = ANY(?)", (sids,))
+            cursor.execute("DELETE FROM attendance_summary WHERE student_id = ANY(?)", (sids,))
+            cursor.execute("DELETE FROM notifications WHERE user_id = ANY(?)", (ids,))
+            cursor.execute("DELETE FROM audit_logs WHERE user_id = ANY(?)", (ids,))
+            cursor.execute("DELETE FROM users WHERE id = ANY(?)", (ids,))
+        else:
+            skipped.append('no deletable members')
+        conn.commit()
+        conn.close()
+        deleted = len(ids)
+        log_action(admin_id, 'delete_all_members', f"Deleted {deleted} member account(s)")
+        return jsonify({'success': True, 'deleted': deleted, 'preserved': skipped})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/admin/delete-all-roles', methods=['POST'])
+@login_required
+@admin_required
+def api_delete_all_roles():
+    """Delete every officer role assignment (admin only) — members keep their
+    accounts, but all officer_roles rows are removed."""
+    try:
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM officer_roles WHERE org_id = ?", (active_org_id(),))
+        removed = cursor.rowcount
+        conn.commit()
+        conn.close()
+        log_action(session['user_id'], 'delete_all_roles', f"Deleted {removed} officer role assignment(s)")
+        return jsonify({'success': True, 'removed': removed})
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
@@ -2083,7 +2206,8 @@ def api_get_users():
             u.year_level, u.is_admin, u.is_active, u.is_verified,
             STRING_AGG(o.role, ',') as roles
         FROM users u
-        LEFT JOIN officer_roles o ON u.id = o.user_id AND o.is_active = 1
+        LEFT JOIN officer_roles o ON u.id = o.user_id AND o.is_active = 1 AND o.org_id = ?
+        WHERE u.org_id = ?
         GROUP BY u.id, u.student_id, u.last_name, u.first_name, u.section, u.year_level, u.is_admin, u.is_active, u.is_verified
         ORDER BY 
             CASE u.year_level
@@ -2094,7 +2218,7 @@ def api_get_users():
                 ELSE 5
             END ASC,
             u.section ASC, u.last_name ASC
-    ''')
+    ''', (active_org_id(), active_org_id()))
     users = cursor.fetchall()
     conn.close()
     
@@ -2119,24 +2243,26 @@ def officer_dashboard():
     # Show ALL events so newly created appears immediately, newest first
     cursor.execute('''
         SELECT * FROM events 
+        WHERE org_id = ?
         ORDER BY created_at DESC
         LIMIT 50
-    ''')
+    ''', (active_org_id(),))
     events = cursor.fetchall()
     
     today = datetime.now().strftime('%Y-%m-%d')
     cursor.execute('''
         SELECT COUNT(*) FROM attendance 
-        WHERE scan_time::timestamp::date = %s::date
-    ''', (today,))
+        WHERE scan_time::timestamp::date = %s::date AND org_id = ?
+    ''', (today, active_org_id()))
     today_attendance = cursor.fetchone()[0]
 
     cursor.execute('''
         SELECT id, filename, event_id, size_bytes, created_at
         FROM report_exports
+        WHERE org_id = ?
         ORDER BY created_at DESC
         LIMIT 20
-    ''')
+    ''', (active_org_id(),))
     saved_reports = cursor.fetchall()
     
     conn.close()
@@ -2164,7 +2290,7 @@ def event_detail_page(event_id):
     conn = get_db()
     cursor = conn.cursor()
 
-    cursor.execute("SELECT * FROM events WHERE event_id = ?", (event_id,))
+    cursor.execute("SELECT * FROM events WHERE event_id = ? AND org_id = ?", (event_id, active_org_id()))
     event = cursor.fetchone()
     if event is None:
         conn.close()
@@ -2174,9 +2300,9 @@ def event_detail_page(event_id):
     cursor.execute('''
         SELECT student_id, student_name, section, session_type, scan_time, status, is_verified
         FROM attendance
-        WHERE event_id = ?
+        WHERE event_id = ? AND org_id = ?
         ORDER BY scan_time ASC
-    ''', (event_id,))
+    ''', (event_id, active_org_id()))
     attendance = cursor.fetchall()
 
     cursor.execute('''
@@ -2185,9 +2311,9 @@ def event_detail_page(event_id):
                u.last_name, u.first_name, u.section
         FROM attendance_summary s
         LEFT JOIN users u ON u.student_id = s.student_id
-        WHERE s.event_id = ?
+        WHERE s.event_id = ? AND s.org_id = ?
         ORDER BY s.student_id ASC
-    ''', (event_id,))
+    ''', (event_id, active_org_id()))
     summary = cursor.fetchall()
 
     conn.close()
@@ -2206,26 +2332,27 @@ def admin_panel():
     cursor = conn.cursor()
     
     # Get statistics
-    cursor.execute("SELECT COUNT(*) FROM users")
+    cursor.execute("SELECT COUNT(*) FROM users WHERE org_id = ?", (active_org_id(),))
     total_users = cursor.fetchone()[0]
     
-    cursor.execute("SELECT COUNT(*) FROM users WHERE is_admin = 1")
+    cursor.execute("SELECT COUNT(*) FROM users WHERE is_admin = 1 AND org_id = ?", (active_org_id(),))
     total_admins = cursor.fetchone()[0]
     
-    cursor.execute("SELECT COUNT(*) FROM officer_roles WHERE is_active = 1")
+    cursor.execute("SELECT COUNT(*) FROM officer_roles WHERE is_active = 1 AND org_id = ?", (active_org_id(),))
     total_officers = cursor.fetchone()[0]
     
-    cursor.execute("SELECT COUNT(*) FROM events WHERE status = 'upcoming'")
+    cursor.execute("SELECT COUNT(*) FROM events WHERE status = 'upcoming' AND org_id = ?", (active_org_id(),))
     upcoming_events = cursor.fetchone()[0]
     
-    cursor.execute("SELECT COUNT(*) FROM events WHERE status = 'active'")
+    cursor.execute("SELECT COUNT(*) FROM events WHERE status = 'active' AND org_id = ?", (active_org_id(),))
     active_events = cursor.fetchone()[0]
     
     # Get recent users — arranged by year level for easy access (1st→4th)
     cursor.execute('''
         SELECT u.*, STRING_AGG(o.role, ',') as roles
         FROM users u
-        LEFT JOIN officer_roles o ON u.id = o.user_id AND o.is_active = 1
+        LEFT JOIN officer_roles o ON u.id = o.user_id AND o.is_active = 1 AND o.org_id = ?
+        WHERE u.org_id = ?
         GROUP BY u.id
         ORDER BY 
             CASE u.year_level
@@ -2237,7 +2364,7 @@ def admin_panel():
             END ASC,
             u.last_name ASC, u.first_name ASC
         LIMIT 20
-    ''')
+    ''', (active_org_id(), active_org_id()))
     recent_users = cursor.fetchall()
 
     # Pending email verification — includes the token so admins can copy a link
@@ -2245,10 +2372,10 @@ def admin_panel():
         SELECT u.id, u.student_id, u.first_name, u.last_name, u.email,
                u.email_verification_token, u.created_at
         FROM users u
-        WHERE u.is_active = 1 AND u.is_verified = 0
+        WHERE u.is_active = 1 AND u.is_verified = 0 AND u.org_id = ?
         ORDER BY u.created_at ASC
         LIMIT 25
-    ''')
+    ''', (active_org_id(),))
     unverified_users = cursor.fetchall()
 
     conn.close()
@@ -2276,16 +2403,16 @@ def admin_verify_user():
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute('''
-        SELECT auth_user_id FROM users WHERE id = ?
-    ''', (user_id,))
+        SELECT auth_user_id FROM users WHERE id = ? AND org_id = ?
+    ''', (user_id, active_org_id()))
     row = cursor.fetchone()
     auth_user_id = row['auth_user_id'] if row else None
 
     cursor.execute('''
         UPDATE users SET is_verified = 1, email_verification_token = NULL,
             email_verified_at = CURRENT_TIMESTAMP::text
-        WHERE id = ? AND is_active = 1
-    ''', (user_id,))
+        WHERE id = ? AND is_active = 1 AND org_id = ?
+    ''', (user_id, active_org_id()))
     conn.commit()
     conn.close()
 
@@ -2314,7 +2441,7 @@ def bulk_send_verification():
         _bulk_mail_job['running'] = True
         _bulk_mail_job['message'] = ''
     log_action(session['user_id'], 'bulk_verification_email', 'Bulk verification email send started')
-    thread = threading.Thread(target=_run_bulk_verification_emails, daemon=True)
+    thread = threading.Thread(target=_run_bulk_verification_emails, args=(active_org_id(),), daemon=True)
     thread.start()
     return jsonify({'running': True, 'message': 'Bulk verification email send started.'})
 
@@ -2332,11 +2459,13 @@ def list_events():
     cursor = conn.cursor()
     cursor.execute("""
         SELECT * FROM events 
+        WHERE org_id = ?
         ORDER BY created_at DESC
         LIMIT 50
-    """)
+    """, (active_org_id(),))
     rows = [dict(r) for r in cursor.fetchall()]
     conn.close()
+
     return jsonify({'events': rows})
 
 @app.route('/api/events', methods=['POST'])
@@ -2370,8 +2499,8 @@ def create_event():
                 am_timeout_start, am_timeout_cutoff,
                 has_pm_session, pm_timein_start, pm_timein_cutoff,
                 pm_timeout_start, pm_timeout_cutoff,
-                created_by, status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                created_by, status, org_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ''', (
             event_id,
             str(data.get('event_name')).strip(),
@@ -2389,7 +2518,8 @@ def create_event():
             data.get('pm_timeout_start', '16:30') or '16:30',
             data.get('pm_timeout_cutoff', '17:30') or '17:30',
             session['user_id'],
-            'upcoming'
+            'upcoming',
+            active_org_id()
         ))
         
         conn.commit()
@@ -2399,12 +2529,12 @@ def create_event():
         event_link = f"/dashboard?event_id={event_id}"
         notify_title = str(data.get('event_name')).strip()
         notify_message = f"{str(data.get('event_date')).strip()} • {str(data.get('venue', '')).strip() or 'TBA'}"
-        cursor.execute("SELECT id FROM users WHERE is_active = 1 AND id != ?", (session['user_id'],))
+        cursor.execute("SELECT id FROM users WHERE is_active = 1 AND id != ? AND org_id = ?", (session['user_id'], active_org_id()))
         notified = 0
         for u in cursor.fetchall():
             cursor.execute(
-                'INSERT INTO notifications (user_id, type, title, message, link) VALUES (?, ?, ?, ?, ?)',
-                (u['id'], 'event', notify_title, notify_message, event_link)
+                'INSERT INTO notifications (user_id, type, title, message, link, org_id) VALUES (?, ?, ?, ?, ?, ?)',
+                (u['id'], 'event', notify_title, notify_message, event_link, active_org_id())
             )
             notified += 1
         conn.commit()
@@ -2431,16 +2561,48 @@ def update_event_status(event_id):
             return jsonify({'error': f"Invalid status. Allowed: {', '.join(sorted(allowed))}"}), 400
         conn = get_db()
         cursor = conn.cursor()
-        cursor.execute("SELECT event_id, status FROM events WHERE event_id=?", (event_id,))
+        cursor.execute("SELECT event_id, status FROM events WHERE event_id=? AND org_id=?", (event_id, active_org_id()))
         ev = cursor.fetchone()
         if not ev:
             conn.close()
             return jsonify({'error': 'Event not found'}), 404
-        cursor.execute("UPDATE events SET status=? WHERE event_id=?", (new_status, event_id))
+        cursor.execute("UPDATE events SET status=? WHERE event_id=? AND org_id=?", (new_status, event_id, active_org_id()))
         conn.commit()
         conn.close()
         log_action(session['user_id'], 'update_event_status', f"{event_id}: {ev['status']} -> {new_status}")
         return jsonify({'success': True, 'event_id': event_id, 'old_status': ev['status'], 'new_status': new_status})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/events/<event_id>/delete', methods=['POST'])
+@login_required
+def delete_event(event_id):
+    """Permanently delete an event and its dependent rows (admin tier only).
+
+    FK cleanup: attendance.event_id cascades, so no explicit delete is strictly
+    required, but attendance_summary / announcements reference events with
+    NO ACTION and NOT NULL, so they must go. report_exports.event_id is
+    nullable, so its ledger rows are preserved by nulling the reference.
+    """
+    try:
+        if not can_manage_events():
+            return jsonify({'error': 'Admin access required to delete events'}), 403
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT event_id, event_name FROM events WHERE event_id=? AND org_id=?", (event_id, active_org_id()))
+        ev = cursor.fetchone()
+        if not ev:
+            conn.close()
+            return jsonify({'error': 'Event not found'}), 404
+        cursor.execute("DELETE FROM attendance WHERE event_id=? AND org_id=?", (event_id, active_org_id()))
+        cursor.execute("DELETE FROM attendance_summary WHERE event_id=? AND org_id=?", (event_id, active_org_id()))
+        cursor.execute("DELETE FROM announcements WHERE event_id=? AND org_id=?", (event_id, active_org_id()))
+        cursor.execute("UPDATE report_exports SET event_id=NULL WHERE event_id=? AND org_id=?", (event_id, active_org_id()))
+        cursor.execute("DELETE FROM events WHERE event_id=? AND org_id=?", (event_id, active_org_id()))
+        conn.commit()
+        conn.close()
+        log_action(session['user_id'], 'delete_event', f"Deleted event: {ev['event_name']} ({event_id})")
+        return jsonify({'success': True, 'event_id': event_id})
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
@@ -2454,10 +2616,10 @@ def archive_page():
     cursor = conn.cursor()
     cursor.execute("""
         SELECT * FROM events 
-        WHERE status IN ('completed','cancelled')
+        WHERE status IN ('completed','cancelled') AND org_id = ?
         ORDER BY event_date DESC, created_at DESC
         LIMIT 50
-    """)
+    """, (active_org_id(),))
     events = cursor.fetchall()
     conn.close()
     return render_template('archive.html', events=events)
@@ -2469,7 +2631,7 @@ def api_events_archive():
         return jsonify({'error': 'Class Representatives only have scanner access'}), 403
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM events WHERE status IN ('completed','cancelled') ORDER BY event_date DESC LIMIT 50")
+    cursor.execute("SELECT * FROM events WHERE status IN ('completed','cancelled') AND org_id = ? ORDER BY event_date DESC LIMIT 50", (active_org_id(),))
     rows = [dict(r) for r in cursor.fetchall()]
     conn.close()
     return jsonify({'events': rows})
@@ -2490,9 +2652,10 @@ def generate_qr_page():
     # Get active events for dropdown — ALL events so every student sees new events instantly, newest first
     cursor.execute('''
         SELECT * FROM events 
+        WHERE org_id = ?
         ORDER BY created_at DESC
         LIMIT 50
-    ''')
+    ''', (active_org_id(),))
     events = cursor.fetchall()
     
     conn.close()
@@ -2517,7 +2680,7 @@ def api_generate_qr():
         user = cursor.fetchone()
         
         # Get event info
-        cursor.execute("SELECT * FROM events WHERE event_id = ?", (event_id,))
+        cursor.execute("SELECT * FROM events WHERE event_id = ? AND org_id = ?", (event_id, active_org_id()))
         event = cursor.fetchone()
         
         if not event:
@@ -2588,9 +2751,10 @@ def scan_qr_page():
     # Get active events — ALL events for visibility on every dashboard
     cursor.execute('''
         SELECT * FROM events 
+        WHERE org_id = ?
         ORDER BY created_at DESC
         LIMIT 50
-    ''')
+    ''', (active_org_id(),))
     events = cursor.fetchall()
     
     conn.close()
@@ -2668,8 +2832,8 @@ def api_scan_qr():
             cursor.execute('''
                 INSERT INTO attendance (
                     record_id, student_id, student_name, section,
-                    event_id, session_type, scan_time, attendance_date, scanned_by, status
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    event_id, session_type, scan_time, attendance_date, scanned_by, status, org_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ''', (
                 record_id,
                 user['student_id'],
@@ -2680,7 +2844,8 @@ def api_scan_qr():
                 submitted_scan_time or datetime.now().isoformat(),
                 attendance_date,
                 session['user_id'],
-                status
+                status,
+                active_org_id()
             ))
             update_attendance_summary(cursor, user['student_id'], event_id)
             conn.commit()
@@ -2865,13 +3030,13 @@ def api_scan_qr_batch():
                 cursor.execute('''
                     INSERT INTO attendance (
                         record_id, student_id, student_name, section, event_id,
-                        session_type, scan_time, attendance_date, scanned_by, status
-                    ) VALUES (?,?,?,?,?,?,?,?,?,?)
+                        session_type, scan_time, attendance_date, scanned_by, status, org_id
+                    ) VALUES (?,?,?,?,?,?,?,?,?,?,?)
                 ''', (
                     record_id, user['student_id'],
                     f"{user['first_name']} {user['last_name']}", user['section'],
                     event_id, session_type, scan_time or datetime.now().isoformat(),
-                    attendance_date, session['user_id'], status
+                    attendance_date, session['user_id'], status, active_org_id()
                 ))
                 update_attendance_summary(cursor, user['student_id'], event_id)
                 conn.commit()
@@ -2914,9 +3079,9 @@ def api_scan_history():
                e.event_name
         FROM attendance a
         LEFT JOIN events e ON e.event_id = a.event_id
-        WHERE 1=1
+        WHERE a.org_id = ?
     '''
-    params = []
+    params = [active_org_id()]
     if is_representative_only():
         # Class/Year Representatives are scanner-only accounts: each sees just
         # the QR codes THEY scanned, not the whole school's feed.
@@ -2944,9 +3109,9 @@ def api_announcements():
     if request.method == 'GET':
         event_id = request.args.get('event_id')
         if event_id:
-            cursor.execute("SELECT * FROM announcements WHERE event_id=? ORDER BY created_at DESC", (event_id,))
+            cursor.execute("SELECT * FROM announcements WHERE event_id=? AND org_id=? ORDER BY created_at DESC", (event_id, active_org_id()))
         else:
-            cursor.execute("SELECT * FROM announcements ORDER BY created_at DESC LIMIT 50")
+            cursor.execute("SELECT * FROM announcements WHERE org_id=? ORDER BY created_at DESC LIMIT 50", (active_org_id(),))
         rows = [dict(r) for r in cursor.fetchall()]
         conn.close()
         return jsonify({'announcements': rows})
@@ -2966,14 +3131,14 @@ def api_announcements():
         conn.close()
         return jsonify({'error':'event_id and title required'}), 400
     ann_id = f"ANN-{datetime.now().strftime('%Y%m%d%H%M%S')}-{secrets.token_hex(2).upper()}"
-    cursor.execute('''INSERT INTO announcements (announcement_id, event_id, title, message, priority, created_by) VALUES (?,?,?,?,?,?)''',
-                   (ann_id, event_id, title, message, priority, session['user_id']))
+    cursor.execute('''INSERT INTO announcements (announcement_id, event_id, title, message, priority, created_by, org_id) VALUES (?,?,?,?,?,?,?)''',
+                   (ann_id, event_id, title, message, priority, session['user_id'], active_org_id()))
     conn.commit()
     # create notifications for all users (lightweight)
-    cursor.execute("SELECT id FROM users WHERE is_active=1")
+    cursor.execute("SELECT id FROM users WHERE is_active=1 AND org_id=?", (active_org_id(),))
     for u in cursor.fetchall():
-        cursor.execute('''INSERT INTO notifications (user_id, type, title, message, link) VALUES (?,?,?,?,?)''',
-                       (u['id'], 'announcement', title, message, f"/dashboard?ann={ann_id}"))
+        cursor.execute('''INSERT INTO notifications (user_id, type, title, message, link, org_id) VALUES (?,?,?,?,?,?)''',
+                       (u['id'], 'announcement', title, message, f"/dashboard?ann={ann_id}", active_org_id()))
     conn.commit()
     conn.close()
     log_action(session['user_id'], 'create_announcement', f"{ann_id} for {event_id}")
@@ -2985,7 +3150,7 @@ def api_announcements():
 def api_notifications():
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM notifications WHERE user_id=? ORDER BY created_at DESC LIMIT 30", (session['user_id'],))
+    cursor.execute("SELECT * FROM notifications WHERE user_id=? AND org_id=? ORDER BY created_at DESC LIMIT 30", (session['user_id'], active_org_id()))
     rows = [dict(r) for r in cursor.fetchall()]
     conn.close()
     return jsonify({'notifications': rows})
@@ -2999,11 +3164,11 @@ def api_notifications_read():
     notification_type = data.get('type')
     if notification_type:
         cursor.execute(
-            "UPDATE notifications SET is_read=1 WHERE user_id=? AND type=?",
-            (session['user_id'], notification_type)
+            "UPDATE notifications SET is_read=1 WHERE user_id=? AND type=? AND org_id=?",
+            (session['user_id'], notification_type, active_org_id())
         )
     else:
-        cursor.execute("UPDATE notifications SET is_read=1 WHERE user_id=?", (session['user_id'],))
+        cursor.execute("UPDATE notifications SET is_read=1 WHERE user_id=? AND org_id=?", (session['user_id'], active_org_id()))
     conn.commit()
     conn.close()
     return jsonify({'success': True})
@@ -3032,12 +3197,12 @@ def _load_scan_context(cursor, student_id, event_id, session_type, scan_time=Non
     if session_type not in SCAN_WINDOWS:
         raise ValueError('Invalid session type')
 
-    cursor.execute("SELECT * FROM users WHERE student_id = ? AND is_active = 1", (student_id,))
+    cursor.execute("SELECT * FROM users WHERE student_id = ? AND is_active = 1 AND org_id = ?", (student_id, active_org_id()))
     user = cursor.fetchone()
     if not user:
         raise LookupError('Student not found')
 
-    cursor.execute("SELECT * FROM events WHERE event_id = ?", (event_id,))
+    cursor.execute("SELECT * FROM events WHERE event_id = ? AND org_id = ?", (event_id, active_org_id()))
     event = cursor.fetchone()
     if not event:
         raise LookupError('Event not found')
@@ -3074,8 +3239,8 @@ def _store_report_export(content, filename, mime_type, event_id=None, section=No
     cursor = conn.cursor()
     cursor.execute('''
         INSERT INTO report_exports
-            (filename, mime_type, content, event_id, section, generated_by, size_bytes)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+            (filename, mime_type, content, event_id, section, generated_by, size_bytes, org_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         RETURNING id
     ''', (
         filename,
@@ -3084,7 +3249,8 @@ def _store_report_export(content, filename, mime_type, event_id=None, section=No
         event_id,
         section,
         session['user_id'],
-        len(content)
+        len(content),
+        active_org_id()
     ))
     export_id = cursor.fetchone()[0]
     conn.commit()
@@ -3102,10 +3268,11 @@ def saved_reports():
     query = '''
         SELECT id, filename, mime_type, event_id, section, size_bytes, created_at
         FROM report_exports
+        WHERE org_id = ?
     '''
-    params = []
+    params = [active_org_id()]
     if not session.get('is_officer') and not session.get('is_admin'):
-        query += ' WHERE generated_by = ?'
+        query += ' AND generated_by = ?'
         params.append(session['user_id'])
     query += ' ORDER BY created_at DESC LIMIT 50'
     cursor.execute(query, params)
@@ -3121,7 +3288,7 @@ def download_saved_report(export_id):
         return jsonify({'error': 'Class Representatives only have scanner access'}), 403
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('SELECT * FROM report_exports WHERE id = ?', (export_id,))
+    cursor.execute('SELECT * FROM report_exports WHERE id = ? AND org_id = ?', (export_id, active_org_id()))
     report = cursor.fetchone()
     conn.close()
     if not report:
@@ -3151,9 +3318,9 @@ def report_excel():
     q = (
         "SELECT a.student_name, a.section, a.event_id, a.session_type, a.scan_time, a.status, "
         "COALESCE(ev.event_name, a.event_id) AS event_name "
-        "FROM attendance a LEFT JOIN events ev ON ev.event_id = a.event_id WHERE 1=1"
+        "FROM attendance a LEFT JOIN events ev ON ev.event_id = a.event_id WHERE a.org_id = ?"
     )
-    params = []
+    params = [active_org_id()]
     if event_id:
         q += " AND a.event_id=?"
         params.append(event_id)
@@ -3274,8 +3441,8 @@ def report_pdf():
     event_id = request.args.get('event_id')
     conn = get_db()
     cursor = conn.cursor()
-    q = "SELECT student_name, section, event_id, session_type, scan_time, status FROM attendance WHERE 1=1"
-    params = []
+    q = "SELECT student_name, section, event_id, session_type, scan_time, status FROM attendance WHERE org_id=?"
+    params = [active_org_id()]
     if event_id:
         q += " AND event_id=?"; params.append(event_id)
     if not session.get('is_officer') and not session.get('is_admin'):
@@ -3454,14 +3621,14 @@ def bulk_import():
                 for r, h in zip(to_insert, hashes):
                     if r[7] and validate_email_address(r[7]):
                         token = secrets.token_urlsafe(32)
-                        params.append((r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], h, 0, 1, token))
+                        params.append((r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], h, 0, 1, token, active_org_id()))
                         emailed += 1
                     else:
-                        params.append((r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], h, 1, 1, None))
+                        params.append((r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], h, 1, 1, None, active_org_id()))
                 # Single batched multi-row INSERT (one round-trip via the pooler).
                 psycopg2.extras.execute_values(
                     conn._conn.cursor(),
-                    '''INSERT INTO users (student_id,last_name,first_name,section,year_level,gender,date_of_birth,email,contact,password_hash,is_verified,is_active,email_verification_token) VALUES %s''',
+                    '''INSERT INTO users (student_id,last_name,first_name,section,year_level,gender,date_of_birth,email,contact,password_hash,is_verified,is_active,email_verification_token,org_id) VALUES %s''',
                     params, page_size=500)
                 inserted = len(to_insert)
             conn.commit()
@@ -3493,10 +3660,10 @@ def sync_google_sheet():
         # fetch attendance
         conn = get_db()
         cursor = conn.cursor()
-        q = "SELECT student_name, section, event_id, session_type, scan_time, status FROM attendance"
-        params = []
+        q = "SELECT student_name, section, event_id, session_type, scan_time, status FROM attendance WHERE org_id=?"
+        params = [active_org_id()]
         if event_id:
-            q += " WHERE event_id=?"
+            q += " AND event_id=?"
             params.append(event_id)
         q += " ORDER BY LOWER(student_name)"
         cursor.execute(q, params)
@@ -3539,7 +3706,12 @@ def sync_google_sheet():
 def announcements_page():
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM events ORDER BY created_at DESC LIMIT 50")
+    cursor.execute('''
+        SELECT * FROM events 
+        WHERE org_id = ?
+        ORDER BY created_at DESC
+        LIMIT 50
+    ''', (active_org_id(),))
     events = cursor.fetchall()
     conn.close()
     return render_template('announcements.html', events=events)
@@ -3562,22 +3734,24 @@ def api_analytics_data():
     conn = get_db()
     cursor = conn.cursor()
     # Overall trend per event
+    # Overall trend per event
     cursor.execute('''SELECT e.event_id, e.event_name, e.event_date, COUNT(a.id) as scans, 
                              SUM(CASE WHEN a.status='Present' THEN 1 ELSE 0 END) as present,
                              SUM(CASE WHEN a.status='Late' THEN 1 ELSE 0 END) as late
-                      FROM events e LEFT JOIN attendance a ON a.event_id=e.event_id
-                      GROUP BY e.event_id, e.event_name, e.event_date ORDER BY e.event_date ASC''')
+                      FROM events e LEFT JOIN attendance a ON a.event_id=e.event_id AND a.org_id = e.org_id
+                      WHERE e.org_id = ?
+                      GROUP BY e.event_id, e.event_name, e.event_date ORDER BY e.event_date ASC''', (active_org_id(),))
     events = [dict(r) for r in cursor.fetchall()]
     # Section breakdown
-    cursor.execute('''SELECT section, COUNT(*) as cnt, SUM(CASE WHEN status='Present' THEN 1 ELSE 0 END) as present FROM attendance GROUP BY section ORDER BY cnt DESC LIMIT 10''')
+    cursor.execute('''SELECT section, COUNT(*) as cnt, SUM(CASE WHEN status='Present' THEN 1 ELSE 0 END) as present FROM attendance WHERE org_id = ? GROUP BY section ORDER BY cnt DESC LIMIT 10''', (active_org_id(),))
     sections = [dict(r) for r in cursor.fetchall()]
     # Daily scans last 14 days
-    cursor.execute('''SELECT to_char(scan_time::timestamp::date, 'YYYY-MM-DD') as d, COUNT(*) as cnt FROM attendance WHERE scan_time::timestamp::date >= (CURRENT_DATE - INTERVAL '14 days') GROUP BY d ORDER BY d ASC''')
+    cursor.execute('''SELECT to_char(scan_time::timestamp::date, 'YYYY-MM-DD') as d, COUNT(*) as cnt FROM attendance WHERE org_id = ? AND scan_time::timestamp::date >= (CURRENT_DATE - INTERVAL '14 days') GROUP BY d ORDER BY d ASC''', (active_org_id(),))
     daily = [dict(r) for r in cursor.fetchall()]
     # Student personal vs overall if not admin/officer
     personal = None
     if not has_officer_access():
-        cursor.execute('''SELECT COUNT(*) as total, SUM(CASE WHEN overall_status='Present' THEN 1 ELSE 0 END) as present FROM attendance_summary WHERE student_id=?''', (session['student_id'],))
+        cursor.execute('''SELECT COUNT(*) as total, SUM(CASE WHEN overall_status='Present' THEN 1 ELSE 0 END) as present FROM attendance_summary WHERE student_id=? AND org_id=?''', (session['student_id'], active_org_id()))
         personal = dict(cursor.fetchone())
 
     conn.close()
@@ -3616,7 +3790,7 @@ def api_analytics_data():
     # Multi-session stats
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT COUNT(*) FROM events WHERE has_am_session=1 AND has_pm_session=1")
+    cursor.execute("SELECT COUNT(*) FROM events WHERE has_am_session=1 AND has_pm_session=1 AND org_id=?", (active_org_id(),))
     multi = cursor.fetchone()[0]
     conn.close()
 
@@ -3691,8 +3865,8 @@ def update_attendance_summary(cursor, student_id, event_id):
     cursor.execute('''
         INSERT INTO attendance_summary (
             student_id, event_id, am_status, pm_status, overall_status,
-            am_time_in, am_time_out, pm_time_in, pm_time_out
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            am_time_in, am_time_out, pm_time_in, pm_time_out, org_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(student_id, event_id) DO UPDATE SET
             am_status = excluded.am_status,
             pm_status = excluded.pm_status,
@@ -3704,7 +3878,7 @@ def update_attendance_summary(cursor, student_id, event_id):
 updated_at = CURRENT_TIMESTAMP::text
     ''', (
         student_id, event_id, am_status, pm_status, overall,
-        am_time_in, am_time_out, pm_time_in, pm_time_out
+        am_time_in, am_time_out, pm_time_in, pm_time_out, active_org_id()
     ))
 
 # ===== PWA / OFFLINE / STATIC =====
@@ -3735,11 +3909,11 @@ def debug_check_events():
     cursor = conn.cursor()
     
     # Count events
-    cursor.execute("SELECT COUNT(*) FROM events")
+    cursor.execute("SELECT COUNT(*) FROM events WHERE org_id = ?", (active_org_id(),))
     count = cursor.fetchone()[0]
     
     # Get all events
-    cursor.execute("SELECT * FROM events ORDER BY created_at DESC")
+    cursor.execute("SELECT * FROM events WHERE org_id = ? ORDER BY created_at DESC", (active_org_id(),))
     events = cursor.fetchall()
     
     conn.close()
@@ -3808,6 +3982,219 @@ def debug_check_events():
     """
     
     return html
+
+# ===== MULTI-TENANT: ORGANIZATION SWITCHER + SUPER-ADMIN CONSOLE =====
+@app.route('/switch-org', methods=['POST'])
+@login_required
+def switch_org():
+    """Change the session's active organization (membership enforced)."""
+    try:
+        org_id = int(request.form.get('org_id', ''))
+    except (TypeError, ValueError):
+        org_id = None
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT 1 FROM memberships WHERE user_id = ? AND org_id = ? AND status = 'active'",
+        (session['user_id'], org_id)
+    )
+    is_member = cursor.fetchone()
+    conn.close()
+    if not is_member:
+        flash('You are not a member of that organization', 'danger')
+        return redirect(request.referrer or url_for('dashboard'))
+    session['org_id'] = org_id
+    g.session_user_refreshed = False
+    refresh_session_user()
+    flash('Switched organization', 'success')
+    return redirect(request.referrer or url_for('dashboard'))
+
+
+@app.route('/super-admin')
+@super_admin_required
+def super_admin_console():
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT o.id, o.name, o.slug, o.is_active, o.created_at,
+               (SELECT COUNT(*) FROM memberships m WHERE m.org_id = o.id AND m.status = 'active') AS members,
+               (SELECT COUNT(*) FROM events e WHERE e.org_id = o.id) AS events
+        FROM organizations o
+        ORDER BY o.name
+    """)
+    orgs = cursor.fetchall()
+    conn.close()
+    return render_template('super_admin.html', orgs=orgs)
+
+
+@app.route('/super-admin/org/<int:org_id>')
+@super_admin_required
+def super_admin_org(org_id):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("SELECT id, name, slug, is_active FROM organizations WHERE id = ?", (org_id,))
+    org = cursor.fetchone()
+    if not org:
+        conn.close()
+        flash('Organization not found', 'danger')
+        return redirect(url_for('super_admin_console'))
+    cursor.execute("""
+        SELECT u.id, u.student_id, u.first_name, u.last_name, u.section, u.year_level,
+               m.is_admin, m.status
+        FROM memberships m
+        JOIN users u ON u.id = m.user_id
+        WHERE m.org_id = ?
+        ORDER BY m.is_admin DESC, u.last_name, u.first_name
+    """, (org_id,))
+    members = cursor.fetchall()
+    conn.close()
+    return render_template('super_admin_org.html', org=org, members=members)
+
+
+@app.route('/api/super-admin/create-org', methods=['POST'])
+@super_admin_required
+def api_super_admin_create_org():
+    name = (request.form.get('name') or '').strip()
+    raw_slug = (request.form.get('slug') or '').strip() or name
+    slug = re.sub(r'[^a-z0-9]+', '-', raw_slug.lower()).strip('-')
+    if not name:
+        flash('Organization name is required', 'warning')
+        return redirect(url_for('super_admin_console'))
+    if not slug:
+        flash('Invalid slug', 'warning')
+        return redirect(url_for('super_admin_console'))
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("SELECT id FROM organizations WHERE slug = ?", (slug,))
+        if cursor.fetchone():
+            flash('Organization slug already exists', 'danger')
+            return redirect(url_for('super_admin_console'))
+        cursor.execute("INSERT INTO organizations (name, slug) VALUES (?, ?) RETURNING id", (name, slug))
+        new_id = cursor.fetchone()['id']
+        conn.commit()
+    finally:
+        conn.close()
+    log_action(session['user_id'], 'create_organization', f'{new_id} {name}', org_id=new_id)
+    flash(f'Organization "{name}" created', 'success')
+    return redirect(url_for('super_admin_org', org_id=new_id))
+
+
+@app.route('/api/super-admin/add-member', methods=['POST'])
+@super_admin_required
+def api_super_admin_add_member():
+    org_id = request.form.get('org_id', type=int)
+    student_id = (request.form.get('student_id') or '').strip()
+    make_admin = request.form.get('is_admin') in ('1', 'true', 'on')
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("SELECT id FROM users WHERE student_id = ? AND is_active = 1", (student_id,))
+        u = cursor.fetchone()
+        if not u:
+            flash('Student not found', 'danger')
+            return redirect(url_for('super_admin_org', org_id=org_id))
+        cursor.execute("""
+            INSERT INTO memberships (user_id, org_id, is_admin, status)
+            VALUES (?, ?, ?, 'active')
+            ON CONFLICT (user_id, org_id) DO UPDATE SET is_admin = EXCLUDED.is_admin, status = 'active'
+        """, (u['id'], org_id, make_admin))
+        conn.commit()
+    finally:
+        conn.close()
+    log_action(session['user_id'], 'add_org_member',
+               f'user {student_id} -> org {org_id} admin={make_admin}', org_id=org_id)
+    flash(f'{student_id} added to organization', 'success')
+    return redirect(url_for('super_admin_org', org_id=org_id))
+
+
+@app.route('/api/super-admin/set-admin', methods=['POST'])
+@super_admin_required
+def api_super_admin_set_admin():
+    org_id = request.form.get('org_id', type=int)
+    user_id = request.form.get('user_id', type=int)
+    make_admin = request.form.get('is_admin') in ('1', 'true', 'on')
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        if not make_admin:
+            cursor.execute(
+                "SELECT is_admin FROM memberships WHERE user_id = ? AND org_id = ?",
+                (user_id, org_id)
+            )
+            row = cursor.fetchone()
+            if row and row['is_admin']:
+                cursor.execute(
+                    "SELECT COUNT(*) AS c FROM memberships WHERE org_id = ? AND is_admin AND status = 'active'",
+                    (org_id,)
+                )
+                if cursor.fetchone()['c'] <= 1:
+                    flash('Cannot demote the last admin of this organization', 'danger')
+                    return redirect(url_for('super_admin_org', org_id=org_id))
+        cursor.execute(
+            "UPDATE memberships SET is_admin = ? WHERE user_id = ? AND org_id = ?",
+            (make_admin, user_id, org_id)
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    log_action(session['user_id'], 'set_membership_admin',
+               f'user_id={user_id} org={org_id} admin={make_admin}', org_id=org_id)
+    flash('Membership updated', 'success')
+    return redirect(url_for('super_admin_org', org_id=org_id))
+
+
+@app.route('/api/super-admin/remove-member', methods=['POST'])
+@super_admin_required
+def api_super_admin_remove_member():
+    org_id = request.form.get('org_id', type=int)
+    user_id = request.form.get('user_id', type=int)
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "SELECT is_admin FROM memberships WHERE user_id = ? AND org_id = ? AND status = 'active'",
+            (user_id, org_id)
+        )
+        row = cursor.fetchone()
+        if not row:
+            flash('Membership not found', 'danger')
+            return redirect(url_for('super_admin_org', org_id=org_id))
+        if row['is_admin']:
+            cursor.execute(
+                "SELECT COUNT(*) AS c FROM memberships WHERE org_id = ? AND is_admin AND status = 'active'",
+                (org_id,)
+            )
+            if cursor.fetchone()['c'] <= 1:
+                flash('Cannot remove the last admin of this organization', 'danger')
+                return redirect(url_for('super_admin_org', org_id=org_id))
+        cursor.execute("DELETE FROM memberships WHERE user_id = ? AND org_id = ?", (user_id, org_id))
+        conn.commit()
+    finally:
+        conn.close()
+    log_action(session['user_id'], 'remove_org_member',
+               f'user_id={user_id} from org {org_id}', org_id=org_id)
+    flash('Member removed from organization', 'success')
+    return redirect(url_for('super_admin_org', org_id=org_id))
+
+
+@app.route('/api/super-admin/set-org-active', methods=['POST'])
+@super_admin_required
+def api_super_admin_set_org_active():
+    org_id = request.form.get('org_id', type=int)
+    active = request.form.get('active') in ('1', 'true', 'on')
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("UPDATE organizations SET is_active = ? WHERE id = ?", (active, org_id))
+        conn.commit()
+    finally:
+        conn.close()
+    log_action(session['user_id'], 'set_organization_active',
+               f'org {org_id} active={active}', org_id=org_id)
+    flash('Organization updated', 'success')
+    return redirect(url_for('super_admin_console'))
+
 
 # ===== RUN =====
 if __name__ == '__main__':

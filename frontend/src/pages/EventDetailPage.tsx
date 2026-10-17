@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import type { AttendanceEvent, AttendanceRecord, AttendanceSummary } from '../lib/types'
@@ -24,6 +24,7 @@ const STATUS_OPTIONS = ['upcoming', 'active', 'completed', 'cancelled']
 export default function EventDetailPage() {
   const { eventId } = useParams<{ eventId: string }>()
   const { profile, roles } = useAuth()
+  const navigate = useNavigate()
   const canEditStatus = canCreateEvents(profile, roles)
   const [event, setEvent] = useState<AttendanceEvent | null>(null)
   const [records, setRecords] = useState<AttendanceRecord[] | null>(null)
@@ -31,6 +32,7 @@ export default function EventDetailPage() {
   const [users, setUsers] = useState<StudentInfo[]>([])
   const [error, setError] = useState<string | null>(null)
   const [savingStatus, setSavingStatus] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
     if (!eventId) return
@@ -124,6 +126,17 @@ export default function EventDetailPage() {
     else setEvent((e) => (e ? { ...e, status } : e))
   }
 
+  async function deleteEvent() {
+    if (!eventId) return
+    if (!window.confirm(`Permanently delete "${event?.event_name ?? eventId}" and ALL its attendance records?\n\nThis cannot be undone.`)) return
+    setDeleting(true)
+    setError(null)
+    const { error } = await supabase.rpc('delete_event', { p_event_id: eventId })
+    setDeleting(false)
+    if (error) setError(error.message)
+    else navigate('/events')
+  }
+
   if (error) return <div className="flash flash-error">{error}</div>
   if (!event) return <span className="spinner" />
 
@@ -159,6 +172,18 @@ export default function EventDetailPage() {
         )}
       </p>
       {event.description && <p className="muted">{event.description}</p>}
+
+      {canEditStatus && (
+        <button
+          className="btn"
+          type="button"
+          onClick={() => void deleteEvent()}
+          disabled={deleting}
+          style={{ background: '#b91c1c', color: '#fff', width: 'auto', marginBottom: '1rem' }}
+        >
+          {deleting ? 'Deleting…' : 'Delete Event'}
+        </button>
+      )}
 
       <div className="card" style={{ margin: '1rem 0' }}>
         <h3>Session windows</h3>

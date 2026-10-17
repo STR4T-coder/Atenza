@@ -24,6 +24,9 @@
       <a href="{{ url_for('officer_dashboard') }}" class="btn btn-ghost">← Back</a>
       <a href="/api/reports/attendance/excel?event_id={{ event.event_id }}" class="btn btn-primary">⬇ Excel</a>
       <a href="/api/reports/attendance/pdf?event_id={{ event.event_id }}" class="btn btn-ghost">⬇ PDF</a>
+      {% if can_manage_events %}
+      <button type="button" class="btn btn-danger" onclick="deleteEvent('{{ event.event_id }}')">🗑 Delete Event</button>
+      {% endif %}
     </div>
   </section>
 
@@ -169,4 +172,17 @@
     {% endif %}
   </section>
 </div>
+{% endblock %}
+{% block extra_js %}
+<script>
+async function deleteEvent(eventId){
+  if(!confirm('Permanently delete event '+eventId+' and ALL its attendance records?\n\nThis cannot be undone.')) return;
+  try{
+    const r=await fetch('/api/events/'+encodeURIComponent(eventId)+'/delete',{method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin'});
+    const j=await r.json();
+    if(j.success){ alert('🗑 Event deleted'); location.href='/archive'; }
+    else alert('❌ '+(j.error||'failed'));
+  }catch(e){ alert('❌ '+e.message); }
+}
+</script>
 {% endblock %}

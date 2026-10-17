@@ -1,0 +1,131 @@
+{% extends "base.html" %} {% block title %}{{ org.name }} - Super Admin{% endblock %} {% block content %}
+<div class="admin-container">
+  <div class="admin-header">
+    <h1>🏢 {{ org.name }} <span class="muted small">({{ org.slug }})</span></h1>
+    <div class="admin-header-actions">
+      <form method="POST" action="{{ url_for('api_super_admin_set_org_active') }}" style="display:inline;">
+        <input type="hidden" name="org_id" value="{{ org.id }}" />
+        <input type="hidden" name="active" value="{{ '0' if org.is_active else '1' }}" />
+        <button class="btn btn-secondary" type="submit">
+          {{ 'Deactivate Organization' if org.is_active else 'Activate Organization' }}
+        </button>
+      </form>
+      <a href="{{ url_for('super_admin_console') }}" class="btn btn-secondary">← All Organizations</a>
+    </div>
+  </div>
+
+  <div class="admin-section">
+    <div class="section-header">
+      <h2>Add Member</h2>
+    </div>
+    <form method="POST" action="{{ url_for('api_super_admin_add_member') }}" class="prov-form">
+      <input type="hidden" name="org_id" value="{{ org.id }}" />
+      <div class="form-row">
+        <label for="student_id">Student ID</label>
+        <input id="student_id" name="student_id" type="text" required placeholder="7-digit ID" pattern="\d{7}" />
+      </div>
+      <div class="form-row checkbox-row">
+        <label><input type="checkbox" name="is_admin" value="1" /> Org admin</label>
+      </div>
+      <button class="btn btn-primary" type="submit">Add Member</button>
+    </form>
+  </div>
+
+  <div class="admin-section">
+    <div class="section-header">
+      <h2>Members ({{ members|length }})</h2>
+    </div>
+    <div class="table-responsive">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Student ID</th>
+            <th>Name</th>
+            <th>Section</th>
+            <th>Year</th>
+            <th>Role</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for m in members %}
+          <tr>
+            <td><strong>{{ m.student_id }}</strong></td>
+            <td>{{ m.last_name }}, {{ m.first_name }}</td>
+            <td>{{ m.section }}</td>
+            <td>{{ m.year_level }}</td>
+            <td>
+              {% if m.is_admin %}
+              <span class="role-badge">Org Admin</span>
+              {% else %}
+              <span class="text-muted">Member</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if m.status == 'active' %}
+              <span class="status-badge status-active">Active</span>
+              {% else %}
+              <span class="status-badge status-inactive">{{ m.status }}</span>
+              {% endif %}
+            </td>
+            <td>
+              <div class="action-buttons">
+                <form method="POST" action="{{ url_for('api_super_admin_set_admin') }}" style="display:inline;">
+                  <input type="hidden" name="org_id" value="{{ org.id }}" />
+                  <input type="hidden" name="user_id" value="{{ m.id }}" />
+                  <input type="hidden" name="is_admin" value="{{ '0' if m.is_admin else '1' }}" />
+                  <button class="btn btn-sm btn-primary" type="submit">
+                    {{ 'Demote' if m.is_admin else 'Make Admin' }}
+                  </button>
+                </form>
+                <form method="POST" action="{{ url_for('api_super_admin_remove_member') }}" style="display:inline;"
+                      onsubmit="return confirm('Remove {{ m.student_id }} from this organization?');">
+                  <input type="hidden" name="org_id" value="{{ org.id }}" />
+                  <input type="hidden" name="user_id" value="{{ m.id }}" />
+                  <button class="btn btn-sm btn-danger" type="submit">Remove</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="7" style="text-align:center; color:var(--muted);">No members yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %} {% block extra_css %}
+<style>
+  .admin-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; flex-wrap: wrap; gap: 15px; }
+  .admin-header h1 { color: #2d1b2b; margin: 0; }
+  .admin-header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .btn-secondary { background: #6c757d; color: white; padding: 8px 16px; border-radius: 8px; text-decoration: none; font-weight: 600; border: none; cursor: pointer; }
+  .btn-secondary:hover { background: #5a6268; }
+  .section-header { margin-bottom: 15px; }
+  .section-header h2 { color: #2d1b2b; margin: 0; }
+  .table-responsive { overflow-x: auto; }
+  .admin-table { width: 100%; border-collapse: collapse; font-size: 16px; }
+  .admin-table th, .admin-table td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #f0ebe8; }
+  .admin-table th { background: #faf8f7; font-weight: 600; color: #2d1b2b; }
+  .admin-table tr:hover { background: #faf8f7; }
+  .prov-form { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
+  .prov-form .form-row { display: flex; flex-direction: column; gap: 4px; }
+  .prov-form label { font-weight: 600; color: #2d1b2b; font-size: 14px; }
+  .prov-form input[type=text] { padding: 9px 12px; border: 2px solid #e0d6d0; border-radius: 8px; font-size: 15px; min-width: 160px; }
+  .prov-form input:focus { outline: none; border-color: #ffd700; }
+  .checkbox-row { justify-content: flex-end; padding-bottom: 8px; }
+  .btn-primary { background: #800020; color: #ffd700; border: none; padding: 9px 18px; border-radius: 8px; font-weight: 700; cursor: pointer; }
+  .btn-primary:hover { background: #5c0017; }
+  .btn-sm { padding: 5px 12px; font-size: 14px; border-radius: 6px; }
+  .btn-danger { background: #dc3545; color: white; border: none; cursor: pointer; }
+  .btn-danger:hover { background: #c82333; }
+  .action-buttons { display: flex; gap: 5px; flex-wrap: wrap; }
+  .role-badge { display: inline-block; padding: 2px 10px; border-radius: 12px; font-size: 13px; font-weight: 600; background: rgba(128,0,32,.1); color: #800020; }
+  .text-muted { color: var(--muted); font-size: 15px; }
+  .status-badge { padding: 2px 10px; border-radius: 12px; font-size: 13px; font-weight: 600; }
+  .status-active { background: #d4edda; color: #155724; }
+  .status-inactive { background: #f8d7da; color: #721c24; }
+</style>
+{% endblock %}

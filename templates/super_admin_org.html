@@ -16,13 +16,40 @@
 
   <div class="admin-section">
     <div class="section-header">
+      <h2>Create Org Admin</h2>
+    </div>
+    <p class="text-muted">Professors/officers have no student ID — a login ID is assigned automatically (ADMIN002, ADMIN003, …). An org must have an admin before other members can be added.</p>
+    <form method="POST" action="{{ url_for('api_super_admin_create_admin') }}" class="prov-form">
+      <input type="hidden" name="org_id" value="{{ org.id }}" />
+      <div class="form-row">
+        <label for="first_name">First name</label>
+        <input id="first_name" name="first_name" type="text" required />
+      </div>
+      <div class="form-row">
+        <label for="last_name">Last name</label>
+        <input id="last_name" name="last_name" type="text" required />
+      </div>
+      <div class="form-row">
+        <label for="middle_initial">M.I. <span class="muted small">(optional)</span></label>
+        <input id="middle_initial" name="middle_initial" type="text" maxlength="1" style="min-width:60px;" />
+      </div>
+      <div class="form-row">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" required minlength="6" autocomplete="new-password" />
+      </div>
+      <button class="btn btn-primary" type="submit">Create Org Admin</button>
+    </form>
+  </div>
+
+  <div class="admin-section">
+    <div class="section-header">
       <h2>Add Member</h2>
     </div>
     <form method="POST" action="{{ url_for('api_super_admin_add_member') }}" class="prov-form">
       <input type="hidden" name="org_id" value="{{ org.id }}" />
       <div class="form-row">
         <label for="student_id">Student ID</label>
-        <input id="student_id" name="student_id" type="text" required placeholder="7-digit ID" pattern="\d{7}" />
+        <input id="student_id" name="student_id" type="text" required placeholder="7-digit ID or ADMINnnn" />
       </div>
       <div class="form-row checkbox-row">
         <label><input type="checkbox" name="is_admin" value="1" /> Org admin</label>

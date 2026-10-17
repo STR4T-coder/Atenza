@@ -4080,6 +4080,65 @@ def api_super_admin_create_org():
     return redirect(url_for('super_admin_org', org_id=new_id))
 
 
+def _next_admin_login(cursor):
+    """Next free ADMINnnn login id (professors/officers have no student ID)."""
+    cursor.execute("SELECT student_id FROM users WHERE student_id LIKE 'ADMIN%'")
+    used = set()
+    for row in cursor.fetchall():
+        m = re.match(r'^ADMIN(\d+)$', row['student_id'] or '')
+        if m:
+            used.add(int(m.group(1)))
+    n = 2
+    while n in used:
+        n += 1
+    return f'ADMIN{n:03d}'
+
+
+@app.route('/api/super-admin/create-admin', methods=['POST'])
+@super_admin_required
+def api_super_admin_create_admin():
+    """Create a brand-new org admin (professor/officer) with an ADMINnnn login."""
+    org_id = request.form.get('org_id', type=int)
+    first_name = (request.form.get('first_name') or '').strip()
+    last_name = (request.form.get('last_name') or '').strip()
+    middle_initial = (request.form.get('middle_initial') or '').strip().upper()
+    password = request.form.get('password') or ''
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("SELECT id FROM organizations WHERE id = ?", (org_id,))
+        if not cursor.fetchone():
+            flash('Organization not found', 'danger')
+            return redirect(url_for('super_admin_console'))
+        if not first_name or not last_name:
+            flash('First and last name are required', 'warning')
+            return redirect(url_for('super_admin_org', org_id=org_id))
+        if len(password) < 6:
+            flash('Password must be at least 6 characters', 'warning')
+            return redirect(url_for('super_admin_org', org_id=org_id))
+        login_id = _next_admin_login(cursor)
+        cursor.execute("""
+            INSERT INTO users
+                (student_id, last_name, first_name, middle_initial, section, year_level,
+                 gender, password_hash, is_verified, is_active, is_admin, org_id)
+            VALUES (?, ?, ?, ?, 'N/A', 'N/A', 'N/A', ?, 1, 1, 0, ?)
+            RETURNING id
+        """, (login_id, last_name, first_name, middle_initial or None, hash_password(password), org_id))
+        new_uid = cursor.fetchone()['id']
+        cursor.execute("""
+            INSERT INTO memberships (user_id, org_id, is_admin, status)
+            VALUES (?, ?, TRUE, 'active')
+            ON CONFLICT (user_id, org_id) DO UPDATE SET is_admin = TRUE, status = 'active'
+        """, (new_uid, org_id))
+        conn.commit()
+    finally:
+        conn.close()
+    log_action(session['user_id'], 'create_org_admin',
+               f'{login_id} ({new_uid}) admin of org {org_id}', org_id=org_id)
+    flash(f'Org admin created. Login ID: {login_id}', 'success')
+    return redirect(url_for('super_admin_org', org_id=org_id))
+
+
 @app.route('/api/super-admin/add-member', methods=['POST'])
 @super_admin_required
 def api_super_admin_add_member():
@@ -4089,6 +4148,14 @@ def api_super_admin_add_member():
     conn = get_db()
     cursor = conn.cursor()
     try:
+        if not make_admin:
+            cursor.execute(
+                "SELECT COUNT(*) AS c FROM memberships WHERE org_id = ? AND is_admin AND status = 'active'",
+                (org_id,)
+            )
+            if cursor.fetchone()['c'] == 0:
+                flash('This organization has no admin yet — create an org admin first.', 'danger')
+                return redirect(url_for('super_admin_org', org_id=org_id))
         cursor.execute("SELECT id FROM users WHERE student_id = ? AND is_active = 1", (student_id,))
         u = cursor.fetchone()
         if not u:

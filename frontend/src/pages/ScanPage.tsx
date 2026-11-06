@@ -318,8 +318,10 @@ export default function ScanPage() {
         <h3>Manual entry</h3>
         <div className="flex items-end gap-2">
           {/* legacy: .form-row with an inline `flex: 1; margin: 0` override.
-              No `min-w-0` here — the legacy div kept its automatic minimum
-              size, which is what keeps the input from collapsing to 0px. */}
+              The `.btn-primary { width: 100% }` base was never intended inside
+              this row — it starved the input down to its 26px minimum, which is
+              unusable on the app's main fallback path (type the ID instead of
+              scanning), so the button opts out with `w-auto!`. */}
           <div className="flex-1">
             <label className={fieldLabel}>Student ID (7 digits)</label>
             <input
@@ -329,7 +331,7 @@ export default function ScanPage() {
               placeholder="2402417"
             />
           </div>
-          <button className={btnPrimary} type="submit" disabled={busy}>
+          <button className={`${btnPrimary} w-auto!`} type="submit" disabled={busy}>
             {busy ? <span className="spinner" /> : 'Record'}
           </button>
         </div>

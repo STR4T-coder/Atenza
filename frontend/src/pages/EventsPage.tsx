@@ -4,6 +4,23 @@ import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import type { AttendanceEvent } from '../lib/types'
 import { canCreateEvents } from '../lib/types'
+import {
+  btnPrimary,
+  card,
+  fieldLabel,
+  flash,
+  flashError,
+  formRow,
+  grid2,
+  input,
+  link,
+  muted,
+  pageTitle,
+  table,
+  tableRow,
+  textarea,
+  thMuted,
+} from '../lib/ui'
 
 const DEFAULT_TIMES = {
   am_timein_start: '08:00',
@@ -115,50 +132,55 @@ export default function EventsPage() {
 
   return (
     <div>
-      <h2 className="page-title">Events</h2>
-      {error && <div className="flash flash-error">{error}</div>}
+      <h2 className={`${pageTitle} mb-4`}>Events</h2>
+      {error && <div className={`${flash} ${flashError}`}>{error}</div>}
 
       {canCreate && (
-        <div style={{ marginBottom: '1rem' }}>
-          <button className="btn btn-primary" type="button" onClick={() => setShowForm((s) => !s)}>
+        <div className="mb-4">
+          <button className={btnPrimary} type="button" onClick={() => setShowForm((s) => !s)}>
             {showForm ? 'Close form' : '+ New event'}
           </button>
         </div>
       )}
 
       {canCreate && showForm && (
-        <form className="card" onSubmit={createEvent} style={{ marginBottom: '1.5rem' }}>
+        /* legacy: .card (margin: 2rem auto) with an inline 1.5rem bottom override */
+        <form className={`${card} mx-auto mt-8 mb-6`} onSubmit={createEvent}>
           <h3>Create event</h3>
-          <div className="form-row">
-            <label>Event name</label>
+          <div className={formRow}>
+            <label className={fieldLabel}>Event name</label>
             <input
+              className={input}
               value={form.event_name}
               onChange={(e) => setField('event_name', e.target.value)}
               placeholder="Intramurals 2026 Opening"
               required
             />
           </div>
-          <div className="form-row">
-            <label>Description</label>
+          <div className={formRow}>
+            <label className={fieldLabel}>Description</label>
             <textarea
+              className={textarea}
               value={form.description}
               onChange={(e) => setField('description', e.target.value)}
               rows={2}
             />
           </div>
-          <div className="grid-2">
-            <div className="form-row">
-              <label>Date</label>
+          <div className={grid2}>
+            <div className={formRow}>
+              <label className={fieldLabel}>Date</label>
               <input
+                className={input}
                 type="date"
                 value={form.event_date}
                 onChange={(e) => setField('event_date', e.target.value)}
                 required
               />
             </div>
-            <div className="form-row">
-              <label>Venue</label>
+            <div className={formRow}>
+              <label className={fieldLabel}>Venue</label>
               <input
+                className={input}
                 value={form.venue}
                 onChange={(e) => setField('venue', e.target.value)}
                 placeholder="Gymnasium"
@@ -166,8 +188,8 @@ export default function EventsPage() {
             </div>
           </div>
 
-          <div className="form-row" style={{ display: 'flex', gap: '1.5rem' }}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: '.4rem' }}>
+          <div className={`${formRow} flex gap-6`}>
+            <label className="mb-1 flex items-center gap-[.4rem] text-[.8rem] text-muted">
               <input
                 type="checkbox"
                 checked={form.has_am_session}
@@ -175,7 +197,7 @@ export default function EventsPage() {
               />
               AM session
             </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: '.4rem' }}>
+            <label className="mb-1 flex items-center gap-[.4rem] text-[.8rem] text-muted">
               <input
                 type="checkbox"
                 checked={form.has_pm_session}
@@ -186,10 +208,10 @@ export default function EventsPage() {
           </div>
 
           {(form.has_am_session || form.has_pm_session) && (
-            <div className="grid-2">
+            <div className={grid2}>
               {form.has_am_session && (
                 <div>
-                  <h4 style={{ margin: '.5rem 0' }}>AM</h4>
+                  <h4 className="my-2">AM</h4>
                   {(
                     [
                       ['am_timein_start', 'Time-in starts'],
@@ -198,9 +220,10 @@ export default function EventsPage() {
                       ['am_timeout_cutoff', 'Time-out cutoff'],
                     ] as const
                   ).map(([key, label]) => (
-                    <div className="form-row" key={key}>
-                      <label>{label}</label>
+                    <div className={formRow} key={key}>
+                      <label className={fieldLabel}>{label}</label>
                       <input
+                        className={input}
                         type="time"
                         value={form[key]}
                         onChange={(e) => setField(key, e.target.value)}
@@ -211,7 +234,7 @@ export default function EventsPage() {
               )}
               {form.has_pm_session && (
                 <div>
-                  <h4 style={{ margin: '.5rem 0' }}>PM</h4>
+                  <h4 className="my-2">PM</h4>
                   {(
                     [
                       ['pm_timein_start', 'Time-in starts'],
@@ -220,9 +243,10 @@ export default function EventsPage() {
                       ['pm_timeout_cutoff', 'Time-out cutoff'],
                     ] as const
                   ).map(([key, label]) => (
-                    <div className="form-row" key={key}>
-                      <label>{label}</label>
+                    <div className={formRow} key={key}>
+                      <label className={fieldLabel}>{label}</label>
                       <input
+                        className={input}
                         type="time"
                         value={form[key]}
                         onChange={(e) => setField(key, e.target.value)}
@@ -234,7 +258,7 @@ export default function EventsPage() {
             </div>
           )}
 
-          <button className="btn btn-primary" type="submit" disabled={saving}>
+          <button className={btnPrimary} type="submit" disabled={saving}>
             {saving ? <span className="spinner" /> : 'Create event'}
           </button>
         </form>
@@ -243,40 +267,41 @@ export default function EventsPage() {
       {!events ? (
         <span className="spinner" />
       ) : events.length === 0 ? (
-        <p className="muted">No events yet.</p>
+        <p className={muted}>No events yet.</p>
       ) : (
         <>
-          <div className="tabs" role="tablist" style={{ marginBottom: '1rem' }}>
+          {/* `.tabs` / `.tab` / `.tab-active` never had any CSS — these render
+              as native buttons, unchanged by the migration. */}
+          <div role="tablist" className="mb-4">
             {STATUS_TABS.map((t) => (
               <button
                 key={t}
                 type="button"
                 role="tab"
                 aria-selected={filter === t}
-                className={`tab${filter === t ? ' tab-active' : ''}`}
                 onClick={() => setFilter(t)}
               >
                 {t === 'all' ? 'All' : t} ({events.filter((e) => t === 'all' || (e.status ?? 'upcoming') === t).length})
               </button>
             ))}
           </div>
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <table className={table}>
           <thead>
             <tr>
-              <th className="muted" style={{ textAlign: 'left' }}>Event</th>
-              <th className="muted" style={{ textAlign: 'left' }}>Date</th>
-              <th className="muted" style={{ textAlign: 'left' }}>Venue</th>
-              <th className="muted" style={{ textAlign: 'left' }}>Sessions</th>
-              <th className="muted" style={{ textAlign: 'left' }}>Status</th>
+              <th className={thMuted}>Event</th>
+              <th className={thMuted}>Date</th>
+              <th className={thMuted}>Venue</th>
+              <th className={thMuted}>Sessions</th>
+              <th className={thMuted}>Status</th>
             </tr>
           </thead>
           <tbody>
             {events
               .filter((e) => filter === 'all' || (e.status ?? 'upcoming') === filter)
               .map((e) => (
-              <tr key={e.id} style={{ borderBottom: '1px solid #333' }}>
+              <tr key={e.id} className={tableRow}>
                 <td>
-                  <Link to={`/events/${e.event_id}`} style={{ textDecoration: 'none' }}>
+                  <Link to={`/events/${e.event_id}`} className={link}>
                     {e.event_name}
                   </Link>
                 </td>

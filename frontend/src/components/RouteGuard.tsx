@@ -9,7 +9,8 @@ export default function RouteGuard({ children }: { children: ReactNode }) {
 
   if (loading) {
     return (
-      <div className="text-center" style={{ marginTop: '3rem' }}>
+      <div className="mt-12 text-center">
+        {/* .spinner stays a legacy class until Stage 5 — 10 pages still use it. */}
         <span className="spinner" />
       </div>
     )
@@ -28,7 +29,7 @@ export function AdminGuard({ children }: { children: ReactNode }) {
   const { profile, roles, session, loading } = useAuth()
   if (loading) {
     return (
-      <div className="text-center" style={{ marginTop: '3rem' }}>
+      <div className="mt-12 text-center">
         <span className="spinner" />
       </div>
     )
@@ -42,7 +43,7 @@ export function OfficerGuard({ children }: { children: ReactNode }) {
   const { profile, roles, session, loading } = useAuth()
   if (loading) {
     return (
-      <div className="text-center" style={{ marginTop: '3rem' }}>
+      <div className="mt-12 text-center">
         <span className="spinner" />
       </div>
     )

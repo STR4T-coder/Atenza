@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import type { Notification } from '../lib/types'
+import { btn, flash, flashError, link, muted, pageTitle } from '../lib/ui'
 
 export default function NotificationsPage() {
   const { profile } = useAuth()
@@ -33,33 +34,35 @@ export default function NotificationsPage() {
 
   return (
     <div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1rem' }}>
-        <h2 className="page-title" style={{ margin: 0 }}>Notifications</h2>
-        <button className="btn" type="button" onClick={() => void markAllRead()}>
+      <div className="mb-4 flex items-center gap-4">
+        <h2 className={pageTitle}>Notifications</h2>
+        <button className={btn} type="button" onClick={() => void markAllRead()}>
           Mark all read
         </button>
       </div>
-      {error && <div className="flash flash-error">{error}</div>}
+      {error && <div className={`${flash} ${flashError}`}>{error}</div>}
       {!items ? (
         <span className="spinner" />
       ) : items.length === 0 ? (
-        <p className="muted">No notifications yet.</p>
+        <p className={muted}>No notifications yet.</p>
       ) : (
-        <div className="notif-list">
+        /* `.notif-list` / `.notif-item` / `.notif-unread` / `.badge` never had
+           any CSS — these were plain block elements before the migration too. */
+        <div>
           {items.map((n) => {
             const body = n.link ? (
-              <Link to={n.link} style={{ textDecoration: 'none' }}>{n.title}</Link>
+              <Link to={n.link} className={link}>{n.title}</Link>
             ) : (
               <strong>{n.title}</strong>
             )
             return (
-              <div key={n.id} className={`notif-item${!n.is_read ? ' notif-unread' : ''}`}>
-                <div style={{ display: 'flex', gap: '1rem' }}>
-                  <span className="badge">{n.type}</span>
+              <div key={n.id}>
+                <div className="flex gap-4">
+                  <span>{n.type}</span>
                   {body}
                 </div>
-                {n.message && <p className="muted" style={{ margin: '.25rem 0 0' }}>{n.message}</p>}
-                <small className="muted">{n.created_at}</small>
+                {n.message && <p className={`${muted} mt-1`}>{n.message}</p>}
+                <small className={muted}>{n.created_at}</small>
               </div>
             )
           })}

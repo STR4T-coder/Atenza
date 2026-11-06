@@ -2,6 +2,17 @@ import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
+import {
+  btnLink,
+  btnPrimary,
+  card,
+  cardTitle,
+  fieldLabel,
+  flash,
+  flashError,
+  formRow,
+  input,
+} from '../lib/ui'
 
 export default function LinkProfilePage() {
   const { session, profile, refreshProfile } = useAuth()
@@ -44,23 +55,24 @@ export default function LinkProfilePage() {
   }
 
   return (
-    <div className="card" style={{ maxWidth: 420, margin: '3rem auto' }}>
-      <h2>Link your account</h2>
-      <p style={{ marginTop: '0.25rem' }}>
+    <div className={`${card} mx-auto my-12`}>
+      <h2 className={cardTitle}>Link your account</h2>
+      <p className="mt-1">
         Signed in as <strong>{authEmail}</strong>
       </p>
-      <p style={{ marginTop: '0.5rem' }}>
+      <p className="mt-2">
         Enter the student ID for the DIGITS profile you want to attach. Your
         school email must match the one on file (or you can claim an unclaimed
         imported profile).
       </p>
 
-      {error && <div className="flash flash-error" style={{ marginTop: '1rem' }}>{error}</div>}
+      {error && <div className={`${flash} ${flashError} mt-4`}>{error}</div>}
 
-      <form onSubmit={handleLink} style={{ marginTop: '1rem' }}>
-        <div className="form-row">
-          <label>Student ID</label>
+      <form onSubmit={handleLink} className="mt-4">
+        <div className={formRow}>
+          <label className={fieldLabel}>Student ID</label>
           <input
+            className={input}
             type="text"
             value={studentId}
             onChange={(e) => setStudentId(e.target.value)}
@@ -71,17 +83,17 @@ export default function LinkProfilePage() {
             autoComplete="off"
           />
         </div>
-        <button className="btn btn-primary" type="submit" disabled={loading}>
+        <button className={btnPrimary} type="submit" disabled={loading}>
           {loading ? <span className="spinner" /> : 'Link profile'}
         </button>
       </form>
 
-      <div style={{ marginTop: '1.25rem', textAlign: 'center' }}>
-        <Link className="btn btn-link" to="/login">
+      <div className="mt-5 text-center">
+        <Link className={btnLink} to="/login">
           Use email/password instead
         </Link>
-        <span style={{ display: 'block', marginTop: '0.5rem' }}>
-          <Link className="btn btn-link" to="/register">
+        <span className="mt-2 block">
+          <Link className={btnLink} to="/register">
             Register as a new student
           </Link>
         </span>

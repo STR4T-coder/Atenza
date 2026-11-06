@@ -3,6 +3,7 @@ import { AuthProvider } from './context/AuthContext'
 import RouteGuard, { AdminGuard, OfficerGuard } from './components/RouteGuard'
 import Layout from './components/Layout'
 import LoginPage from './pages/LoginPage'
+import SignInPage from './pages/SignInPage'
 import RegisterPage from './pages/RegisterPage'
 import LinkProfilePage from './pages/LinkProfilePage'
 import DashboardPage from './pages/DashboardPage'
@@ -24,6 +25,7 @@ function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/signin" element={<SignInPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/link-profile" element={<LinkProfilePage />} />
           <Route

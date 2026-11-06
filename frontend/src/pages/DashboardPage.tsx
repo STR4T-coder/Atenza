@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import type { AttendanceEvent } from '../lib/types'
 import { canAccessAdminPanel, canCreateEvents } from '../lib/types'
 import { supabase } from '../lib/supabase'
+import { flash, flashError, link, muted, pageTitle, table, tableRow, thMuted } from '../lib/ui'
 
 export default function DashboardPage() {
   const { profile, roles } = useAuth()
@@ -27,32 +28,32 @@ export default function DashboardPage() {
 
   return (
     <div>
-      <h2 className="page-title">Dashboard</h2>
-      {error && <div className="flash flash-error">{error}</div>}
-      {canCreate && <p className="muted">You can create events.</p>}
-      {canAccessAdmin && <p className="muted">You have admin access.</p>}
+      <h2 className={`${pageTitle} mb-4`}>Dashboard</h2>
+      {error && <div className={`${flash} ${flashError}`}>{error}</div>}
+      {canCreate && <p className={muted}>You can create events.</p>}
+      {canAccessAdmin && <p className={muted}>You have admin access.</p>}
 
-      <h3 style={{ marginTop: '1rem', marginBottom: '.5rem' }}>Recent events</h3>
+      <h3 className="mt-4 mb-2">Recent events</h3>
       {!events ? (
         <span className="spinner" />
       ) : events.length === 0 ? (
-        <p className="muted">No events yet.</p>
+        <p className={muted}>No events yet.</p>
       ) : (
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <table className={table}>
           <thead>
             <tr>
-              <th className="muted" style={{ textAlign: 'left' }}>Event</th>
-              <th className="muted" style={{ textAlign: 'left' }}>Date</th>
-              <th className="muted" style={{ textAlign: 'left' }}>Venue</th>
-              <th className="muted" style={{ textAlign: 'left' }}>Status</th>
-              <th className="muted" style={{ textAlign: 'left' }}>QR</th>
+              <th className={thMuted}>Event</th>
+              <th className={thMuted}>Date</th>
+              <th className={thMuted}>Venue</th>
+              <th className={thMuted}>Status</th>
+              <th className={thMuted}>QR</th>
             </tr>
           </thead>
           <tbody>
             {events.map((e) => (
-              <tr key={e.id} style={{ borderBottom: '1px solid #333' }}>
+              <tr key={e.id} className={tableRow}>
                 <td>
-                  <Link to={`/events/${e.event_id}`} style={{ textDecoration: 'none' }}>
+                  <Link to={`/events/${e.event_id}`} className={link}>
                     {e.event_name}
                   </Link>
                 </td>
@@ -60,7 +61,7 @@ export default function DashboardPage() {
                 <td>{e.venue ?? '-'}</td>
                 <td>{e.status ?? 'upcoming'}</td>
                 <td>
-                  <Link to={`/my-qr?event_id=${e.event_id}`} style={{ textDecoration: 'none' }}>
+                  <Link to={`/my-qr?event_id=${e.event_id}`} className={link}>
                     My QR
                   </Link>
                 </td>

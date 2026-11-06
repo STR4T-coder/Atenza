@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { canUseOfficerTools } from '../lib/types'
+import { card, cardCentered, flash, flashError, muted, pageTitle, table, tableRow, thMuted } from '../lib/ui'
 
 interface AnalyticsData {
   events: { event_id: string; event_name: string; event_date: string; scans: number; present: number; late: number }[]
@@ -45,6 +46,9 @@ function predict(daily: { d: string; cnt: number }[]): Prediction {
   return { slope: Math.round(slope * 100) / 100, trend, next_3, method: 'linear_regression(14d)' }
 }
 
+/** `.card` with an inline `margin-bottom: 1rem` override (top stays 2rem). */
+const cardStacked = `${card} mx-auto mt-8 mb-4`
+
 export default function AnalyticsPage() {
   const { profile, roles } = useAuth()
   const [data, setData] = useState<AnalyticsData | null>(null)
@@ -61,8 +65,8 @@ export default function AnalyticsPage() {
 
   if (error && error.includes('Class Representatives'))
     return (
-      <div className="card">
-        <p className="muted">Class Representatives only have scanner access.</p>
+      <div className={cardCentered}>
+        <p className={muted}>Class Representatives only have scanner access.</p>
       </div>
     )
 
@@ -73,14 +77,14 @@ export default function AnalyticsPage() {
 
   return (
     <div>
-      <h2 className="page-title">Analytics</h2>
-      {error && <div className="flash flash-error">{error}</div>}
+      <h2 className={`${pageTitle} mb-4`}>Analytics</h2>
+      {error && <div className={`${flash} ${flashError}`}>{error}</div>}
       {!data ? (
         <span className="spinner" />
       ) : (
         <>
           {!officer && data.personal && (
-            <div className="card" style={{ marginBottom: '1rem' }}>
+            <div className={cardStacked}>
               <h3>My attendance</h3>
               <p>
                 {data.personal.present} / {data.personal.total} events present
@@ -89,9 +93,9 @@ export default function AnalyticsPage() {
           )}
 
           {officer && pred && (
-            <div className="card" style={{ marginBottom: '1rem' }}>
+            <div className={cardStacked}>
               <h3>Trend prediction (next 3 days)</h3>
-              <p className="muted">{pred.method}</p>
+              <p className={muted}>{pred.method}</p>
               <p>
                 Trend: <strong>{pred.trend}</strong> (slope {pred.slope}) · forecast {pred.next_3.join(', ')}{' '}
                 scans
@@ -100,12 +104,12 @@ export default function AnalyticsPage() {
           )}
 
           {officer && data.sections.length > 0 && (
-            <div className="card" style={{ marginBottom: '1rem' }}>
+            <div className={cardStacked}>
               <h3>Section breakdown</h3>
               {data.sections.map((s) => (
-                <div key={s.section} style={{ display: 'flex', gap: '1rem', marginBottom: '.25rem' }}>
-                  <span style={{ minWidth: '8rem' }}>{s.section}</span>
-                  <span className="muted">{s.cnt} scans · {s.present} present</span>
+                <div key={s.section} className="mb-1 flex gap-4">
+                  <span className="min-w-32">{s.section}</span>
+                  <span className={muted}>{s.cnt} scans · {s.present} present</span>
                 </div>
               ))}
             </div>
@@ -113,45 +117,45 @@ export default function AnalyticsPage() {
 
           {officer && (
             <>
-              <div className="card" style={{ marginBottom: '1rem' }}>
+              <div className={cardStacked}>
                 <h3>Scans last 14 days</h3>
                 {data.daily.length === 0 ? (
-                  <p className="muted">No scans in the last 14 days.</p>
+                  <p className={muted}>No scans in the last 14 days.</p>
                 ) : (
-                  <div style={{ display: 'flex', alignItems: 'flex-end', gap: '4px', height: '140px' }}>
+                  <div className="flex h-[140px] items-end gap-[4px]">
                     {data.daily.map((d) => (
-                      <div key={d.d} title={`${d.d}: ${d.cnt}`} style={{ flex: 1 }}>
+                      <div key={d.d} title={`${d.d}: ${d.cnt}`} className="flex-1">
                         <div
+                          className="bg-[#800020]"
                           style={{
-                            background: '#800020',
                             height: `${Math.max(2, (d.cnt / maxDaily) * 120)}px`,
                           }}
                         />
-                        <small className="muted" style={{ fontSize: '.6rem' }}>{d.d.slice(5)}</small>
+                        <small className="text-[.6rem] text-muted">{d.d.slice(5)}</small>
                       </div>
                     ))}
                   </div>
                 )}
               </div>
 
-              <div className="card" style={{ marginBottom: '1rem' }}>
+              <div className={cardStacked}>
                 <h3>Attendance by event</h3>
                 {data.events.length === 0 ? (
-                  <p className="muted">No events yet.</p>
+                  <p className={muted}>No events yet.</p>
                 ) : (
-                  <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <table className={table}>
                     <thead>
                       <tr>
-                        <th className="muted" style={{ textAlign: 'left' }}>Event</th>
-                        <th className="muted" style={{ textAlign: 'left' }}>Date</th>
-                        <th className="muted" style={{ textAlign: 'left' }}>Scans</th>
-                        <th className="muted" style={{ textAlign: 'left' }}>Present</th>
-                        <th className="muted" style={{ textAlign: 'left' }}>Late</th>
+                        <th className={thMuted}>Event</th>
+                        <th className={thMuted}>Date</th>
+                        <th className={thMuted}>Scans</th>
+                        <th className={thMuted}>Present</th>
+                        <th className={thMuted}>Late</th>
                       </tr>
                     </thead>
                     <tbody>
                       {data.events.map((e) => (
-                        <tr key={e.event_id} style={{ borderBottom: '1px solid #333' }}>
+                        <tr key={e.event_id} className={tableRow}>
                           <td>{e.event_name}</td>
                           <td>{e.event_date}</td>
                           <td>{e.scans}</td>
@@ -172,12 +176,12 @@ export default function AnalyticsPage() {
               </div>
 
               {data.sessions.length > 0 && (
-                <div className="card">
+                <div className={cardCentered}>
                   <h3>By session</h3>
                   {data.sessions.map((s) => (
-                    <div key={s.session_type} style={{ display: 'flex', gap: '1rem', marginBottom: '.25rem' }}>
-                      <span style={{ minWidth: '8rem' }}>{s.session_type}</span>
-                      <span className="muted">{s.cnt} scans · {s.present} present · {s.late} late</span>
+                    <div key={s.session_type} className="mb-1 flex gap-4">
+                      <span className="min-w-32">{s.session_type}</span>
+                      <span className={muted}>{s.cnt} scans · {s.present} present · {s.late} late</span>
                     </div>
                   ))}
                 </div>

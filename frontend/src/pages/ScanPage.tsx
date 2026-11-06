@@ -6,6 +6,24 @@ import { supabase } from '../lib/supabase'
 import { SESSION_TYPES, isAdmin, type AttendanceEvent, type AttendanceRecord } from '../lib/types'
 import { parseQrPayload } from '../lib/qr'
 import { countPendingScans, enqueueScan, flushPendingScans, onNetworkChange } from '../lib/offline'
+import {
+  btn as btnBox,
+  btnPrimary,
+  card,
+  fieldLabel,
+  flash as flashBox,
+  flashError,
+  flashSuccess,
+  formRow,
+  grid2,
+  input,
+  link,
+  muted,
+  pageTitle,
+  table,
+  tableRow,
+  thMuted,
+} from '../lib/ui'
 
 const SESSION_LABELS: Record<string, string> = {
   am_in: 'AM Time-in',
@@ -226,24 +244,26 @@ export default function ScanPage() {
 
   return (
     <div>
-      <h2 className="page-title">Scan QR</h2>
+      <h2 className={`${pageTitle} mb-4`}>Scan QR</h2>
       {flash && (
-        <div className={flash.kind === 'ok' ? 'flash flash-success' : 'flash flash-error'}>
+        <div className={flash.kind === 'ok' ? `${flashBox} ${flashSuccess}` : `${flashBox} ${flashError}`}>
           {flash.text}
         </div>
       )}
 
+      {/* legacy: `flash flash-info` — `.flash-info` was never defined, so this
+          banner only ever got the bare `.flash` box. */}
       {pendingCount > 0 && (
-        <div className="flash flash-info" style={{ marginBottom: '1rem' }}>
+        <div className={flashBox}>
           {pendingCount} scan(s) queued offline —{' '}
-          <Link to="/offline" style={{ textDecoration: 'none' }}>review & replay</Link>
+          <Link to="/offline" className={link}>review & replay</Link>
         </div>
       )}
 
-      <div className="grid-2">
-        <div className="form-row">
-          <label>Event</label>
-          <select value={selectedEvent} onChange={(e) => void pickEvent(e.target.value)}>
+      <div className={grid2}>
+        <div className={formRow}>
+          <label className={fieldLabel}>Event</label>
+          <select className={input} value={selectedEvent} onChange={(e) => void pickEvent(e.target.value)}>
             {events.map((ev) => (
               <option key={ev.event_id} value={ev.event_id}>
                 {ev.event_name} — {ev.event_date}
@@ -251,9 +271,9 @@ export default function ScanPage() {
             ))}
           </select>
         </div>
-        <div className="form-row">
-          <label>Session type</label>
-          <select value={sessionType} onChange={(e) => setSessionType(e.target.value)}>
+        <div className={formRow}>
+          <label className={fieldLabel}>Session type</label>
+          <select className={input} value={sessionType} onChange={(e) => setSessionType(e.target.value)}>
             {SESSION_TYPES.map((s) => (
               <option key={s} value={s}>
                 {SESSION_LABELS[s]}
@@ -263,18 +283,18 @@ export default function ScanPage() {
         </div>
       </div>
 
-      <div className="card" style={{ margin: '1rem 0' }}>
+      <div className={`${card} my-4`}>
         {!scannerRunning ? (
-          <div style={{ textAlign: 'center', padding: '1rem' }}>
-            <button className="btn btn-primary" type="button" onClick={startScanner}>
+          <div className="p-4 text-center">
+            <button className={btnPrimary} type="button" onClick={startScanner}>
               Start camera scanner
             </button>
           </div>
         ) : (
           <>
-            <div id="qr-scanner" style={{ width: '100%', maxWidth: 360, margin: '0 auto' }} />
-            <div style={{ textAlign: 'center', marginTop: '.5rem' }}>
-              <button className="btn" type="button" onClick={stopScanner}>
+            <div id="qr-scanner" className="mx-auto w-full max-w-[360px]" />
+            <div className="mt-2 text-center">
+              <button className={btnBox} type="button" onClick={stopScanner}>
                 Stop camera
               </button>
             </div>
@@ -283,7 +303,7 @@ export default function ScanPage() {
       </div>
 
       <form
-        className="card"
+        className={`${card} my-4`}
         onSubmit={async (e) => {
           e.preventDefault()
           if (!/^\d{7}$/.test(manualId)) {
@@ -293,51 +313,72 @@ export default function ScanPage() {
           await performScan(manualId)
           setManualId('')
         }}
-        style={{ margin: '1rem 0' }}
       >
         <h3>Manual entry</h3>
-        <div style={{ display: 'flex', gap: '.5rem', alignItems: 'flex-end' }}>
-          <div className="form-row" style={{ flex: 1, margin: 0 }}>
-            <label>Student ID (7 digits)</label>
+        <div className="flex items-end gap-2">
+          {/* legacy: .form-row with an inline `flex: 1; margin: 0` override.
+              No `min-w-0` here — the legacy div kept its automatic minimum
+              size, which is what keeps the input from collapsing to 0px. */}
+          <div className="flex-1">
+            <label className={fieldLabel}>Student ID (7 digits)</label>
             <input
+              className={input}
               value={manualId}
               onChange={(e) => setManualId(e.target.value.replace(/\D/g, '').slice(0, 7))}
               placeholder="2402417"
             />
           </div>
-          <button className="btn btn-primary" type="submit" disabled={busy}>
+          <button className={btnPrimary} type="submit" disabled={busy}>
             {busy ? <span className="spinner" /> : 'Record'}
           </button>
         </div>
-        <p className="muted" style={{ marginTop: '.5rem' }}>
+        <p className={`${muted} mt-2`}>
           Recording as {profile?.student_id} • {profile?.first_name} {profile?.last_name}
         </p>
       </form>
 
-      <section className="scan-queue" aria-live="polite" aria-label="Latest completed scans">
-        <div className="scan-queue-heading">
+      <section
+        className="my-6 w-full rounded-box border border-solid border-[#475071] bg-[linear-gradient(135deg,#20264b,#17213b)] p-4"
+        aria-live="polite"
+        aria-label="Latest completed scans"
+      >
+        <div className="mb-[.85rem] flex items-center justify-between gap-4">
           <div>
-            <p className="scan-queue-kicker">Live feed</p>
-            <h3>Scan queue</h3>
+            <p className="text-[.68rem] font-bold tracking-[.12em] text-[#f59e0b] uppercase">Live feed</p>
+            <h3 className="mt-[.15rem] text-[1.05rem]">Scan queue</h3>
           </div>
-          <span className="scan-queue-count">{recent.length > 5 ? '5+' : recent.length}</span>
+          <span className="inline-flex h-8 min-w-8 items-center justify-center rounded-full border border-solid border-[#f59e0b] px-2 text-[.78rem] font-bold text-[#fde68a]">
+            {recent.length > 5 ? '5+' : recent.length}
+          </span>
         </div>
         {recent.length === 0 ? (
-          <p className="muted">Completed scans will appear here.</p>
+          <p className={muted}>Completed scans will appear here.</p>
         ) : (
-          <div className="scan-queue-list">
+          <div className="grid gap-2">
             {recent.slice(0, 5).map((record, index) => (
-              <div className="scan-queue-item" key={record.id}>
-                <span className="scan-queue-index">{String(index + 1).padStart(2, '0')}</span>
-                <div className="scan-queue-person">
-                  <strong>{record.student_name || record.student_id}</strong>
-                  <span>{record.student_id} · {record.section || 'No section'}</span>
+              <div
+                key={record.id}
+                className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-[6px] border border-solid border-[#303858] bg-[rgba(10,14,32,.48)] px-3 py-[.65rem] [animation:queue-in_.25s_ease-out_both] max-[760px]:grid-cols-[auto_minmax(0,1fr)_auto]"
+              >
+                <span className="text-[.72rem] text-[#f59e0b] [font-variant-numeric:tabular-nums]">
+                  {String(index + 1).padStart(2, '0')}
+                </span>
+                <div className="grid min-w-0 gap-[.15rem]">
+                  <strong className="text-[.86rem]">{record.student_name || record.student_id}</strong>
+                  <span className="text-[.72rem] text-muted">
+                    {record.student_id} · {record.section || 'No section'}
+                  </span>
                 </div>
-                <div className="scan-queue-meta">
-                  <span className="scan-queue-status">{record.status}</span>
-                  <span>{SESSION_LABELS[record.session_type] ?? record.session_type}</span>
+                <div className="grid min-w-0 justify-items-end gap-[.15rem] text-right">
+                  <span className="text-[.72rem] font-bold text-[#86efac]">{record.status}</span>
+                  <span className="text-[.72rem] text-muted">
+                    {SESSION_LABELS[record.session_type] ?? record.session_type}
+                  </span>
                 </div>
-                <time dateTime={record.scan_time}>
+                <time
+                  dateTime={record.scan_time}
+                  className="text-[.72rem] whitespace-nowrap text-muted [font-variant-numeric:tabular-nums] max-[760px]:[grid-column:2/-1]"
+                >
                   {record.scan_time?.replace('T', ' ').slice(11, 19)}
                 </time>
               </div>
@@ -346,23 +387,23 @@ export default function ScanPage() {
         )}
       </section>
 
-      <h3 style={{ marginBottom: '.5rem' }}>Recent scans — {selectedEvent}</h3>
+      <h3 className="mb-2">Recent scans — {selectedEvent}</h3>
       {recent.length === 0 ? (
-        <p className="muted">No scans recorded for this event yet.</p>
+        <p className={muted}>No scans recorded for this event yet.</p>
       ) : (
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <table className={table}>
           <thead>
             <tr>
-              <th className="muted" style={{ textAlign: 'left' }}>Time</th>
-              <th className="muted" style={{ textAlign: 'left' }}>Student</th>
-              <th className="muted" style={{ textAlign: 'left' }}>Section</th>
-              <th className="muted" style={{ textAlign: 'left' }}>Session</th>
-              <th className="muted" style={{ textAlign: 'left' }}>Status</th>
+              <th className={thMuted}>Time</th>
+              <th className={thMuted}>Student</th>
+              <th className={thMuted}>Section</th>
+              <th className={thMuted}>Session</th>
+              <th className={thMuted}>Status</th>
             </tr>
           </thead>
           <tbody>
             {recent.map((r) => (
-              <tr key={r.id} style={{ borderBottom: '1px solid #333' }}>
+              <tr key={r.id} className={tableRow}>
                 <td>{r.scan_time?.replace('T', ' ').slice(0, 19)}</td>
                 <td>{r.student_name}</td>
                 <td>{r.section}</td>

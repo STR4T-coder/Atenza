@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { fullName } from '../lib/types'
+import { btnPrimary, card, cardTitle, fieldLabel, flash, flashError, flashSuccess, formRow, input, muted, pageTitle } from '../lib/ui'
 
 export default function SettingsPage() {
   const { user, profile, roles, recovery, refreshProfile } = useAuth()
@@ -59,36 +60,37 @@ export default function SettingsPage() {
   }
 
   return (
-    <div style={{ maxWidth: 480 }}>
-      <h2 className="page-title">Settings</h2>
-      <div className="card" style={{ margin: '0 0 1rem' }}>
-        <h2>{fullName(profile)}</h2>
-        <p className="muted">Student ID: {profile?.student_id}</p>
-        <p className="muted">Email: {user?.email}</p>
-        <p className="muted">Section: {profile?.section} ({profile?.year_level})</p>
-        {roles.length > 0 && <p className="muted">Roles: {roles.join(', ')}</p>}
+    <div className="max-w-[480px]">
+      <h2 className={`${pageTitle} mb-4`}>Settings</h2>
+      {/* legacy: .card with an inline `margin: 0 0 1rem` override */}
+      <div className={`${card} mb-4`}>
+        <h2 className={cardTitle}>{fullName(profile)}</h2>
+        <p className={muted}>Student ID: {profile?.student_id}</p>
+        <p className={muted}>Email: {user?.email}</p>
+        <p className={muted}>Section: {profile?.section} ({profile?.year_level})</p>
+        {roles.length > 0 && <p className={muted}>Roles: {roles.join(', ')}</p>}
       </div>
 
-      <div className="card" style={{ margin: 0 }}>
-        <h2>Change password</h2>
-        {error && <div className="flash flash-error">{error}</div>}
-        {message && <div className="flash flash-success">{message}</div>}
+      <div className={card}>
+        <h2 className={cardTitle}>Change password</h2>
+        {error && <div className={`${flash} ${flashError}`}>{error}</div>}
+        {message && <div className={`${flash} ${flashSuccess}`}>{message}</div>}
         <form onSubmit={changePassword}>
           {!recovery && (
-            <div className="form-row">
-              <label>Current password</label>
-              <input type="password" value={current} onChange={(e) => setCurrent(e.target.value)} />
+            <div className={formRow}>
+              <label className={fieldLabel}>Current password</label>
+              <input className={input} type="password" value={current} onChange={(e) => setCurrent(e.target.value)} />
             </div>
           )}
-          <div className="form-row">
-            <label>New password</label>
-            <input type="password" value={next} onChange={(e) => setNext(e.target.value)} />
+          <div className={formRow}>
+            <label className={fieldLabel}>New password</label>
+            <input className={input} type="password" value={next} onChange={(e) => setNext(e.target.value)} />
           </div>
-          <div className="form-row">
-            <label>Confirm new password</label>
-            <input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+          <div className={formRow}>
+            <label className={fieldLabel}>Confirm new password</label>
+            <input className={input} type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
           </div>
-          <button className="btn btn-primary" type="submit" disabled={loading}>
+          <button className={btnPrimary} type="submit" disabled={loading}>
             {loading ? <span className="spinner" /> : recovery ? 'Set new password' : 'Change password'}
           </button>
         </form>

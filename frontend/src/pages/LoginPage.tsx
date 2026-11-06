@@ -2,6 +2,19 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
+import {
+  btnLink,
+  btnPrimary,
+  cardCentered,
+  cardTitle,
+  fieldLabel,
+  flash,
+  flashError,
+  flashSuccess,
+  flashWarning,
+  formRow,
+  input,
+} from '../lib/ui'
 
 type Mode = 'signin' | 'forgot'
 
@@ -71,16 +84,17 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="card">
-      <h2>DIGITS Attendance</h2>
-      {error && <div className="flash flash-error">{error}</div>}
-      {info && <div className="flash flash-success">{info}</div>}
+    <div className={cardCentered}>
+      <h2 className={cardTitle}>DIGITS Attendance</h2>
+      {error && <div className={`${flash} ${flashError}`}>{error}</div>}
+      {info && <div className={`${flash} ${flashSuccess}`}>{info}</div>}
 
       {mode === 'signin' ? (
         <form onSubmit={signin}>
-          <div className="form-row">
-            <label>Email</label>
+          <div className={formRow}>
+            <label className={fieldLabel}>Email</label>
             <input
+              className={input}
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -88,9 +102,10 @@ export default function LoginPage() {
               autoComplete="email"
             />
           </div>
-          <div className="form-row">
-            <label>Password</label>
+          <div className={formRow}>
+            <label className={fieldLabel}>Password</label>
             <input
+              className={input}
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -98,15 +113,15 @@ export default function LoginPage() {
               autoComplete="current-password"
             />
           </div>
-          <button className="btn btn-primary" type="submit" disabled={loading}>
+          <button className={btnPrimary} type="submit" disabled={loading}>
             {loading ? <span className="spinner" /> : 'Sign in'}
           </button>
           {unconfirmedEmail && (
-            <div className="flash flash-warning" style={{ marginTop: '0.75rem' }}>
-              <p style={{ margin: 0 }}>Your email isn&apos;t confirmed yet. Check your inbox for a
+            <div className={`${flash} ${flashWarning} mt-3`}>
+              <p className="m-0">Your email isn&apos;t confirmed yet. Check your inbox for a
               confirmation link, or resend it:</p>
               <button
-                className="btn btn-link"
+                className={btnLink}
                 type="button"
                 onClick={resendConfirmation}
                 disabled={loading}
@@ -118,16 +133,17 @@ export default function LoginPage() {
         </form>
       ) : (
         <form onSubmit={forgot}>
-          <div className="form-row">
-            <label>Email</label>
+          <div className={formRow}>
+            <label className={fieldLabel}>Email</label>
             <input
+              className={input}
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
             />
           </div>
-          <button className="btn btn-primary" type="submit" disabled={loading}>
+          <button className={btnPrimary} type="submit" disabled={loading}>
             {loading ? <span className="spinner" /> : 'Send reset link'}
           </button>
         </form>
@@ -135,15 +151,16 @@ export default function LoginPage() {
 
       {mode === 'signin' && (
         <>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '1rem', marginBottom: '0.5rem', color: 'var(--muted, #888)' }}>
-            <hr style={{ flex: 1, border: 'none', borderTop: '1px solid var(--border, #ccc)' }} />
-            <span style={{ fontSize: '0.85em' }}>or</span>
-            <hr style={{ flex: 1, border: 'none', borderTop: '1px solid var(--border, #ccc)' }} />
+          {/* legacy used `var(--muted, #888)`, which rendered #888 (4.48:1 on
+              the card). Uses the muted token now so it clears AA. */}
+          <div className="mt-4 mb-2 flex items-center gap-2 text-muted">
+            <hr className="flex-1 border-x-0 border-t border-b-0 border-solid border-line" />
+            <span className="text-[0.85em]">or</span>
+            <hr className="flex-1 border-x-0 border-t border-b-0 border-solid border-line" />
           </div>
           <button
             type="button"
-            className="btn"
-            style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.5rem', width: '100%', background: '#fff', border: '1px solid var(--border, #ccc)', color: '#1a1a1a' }}
+            className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-box border border-solid border-line bg-white px-[.8rem] py-[.45rem] text-[.82rem] text-[#1a1a1a] transition-colors duration-150 max-[760px]:min-w-0 max-[760px]:px-[.7rem] max-[760px]:py-[.45rem] max-[760px]:text-center max-[760px]:text-[.8rem] max-[760px]:whitespace-normal"
             disabled={loading}
             onClick={async () => {
               setGoogleError(null)
@@ -159,21 +176,21 @@ export default function LoginPage() {
             </svg>
             Continue with Google
           </button>
-          {googleError && <div className="flash flash-error" style={{ marginTop: '0.5rem' }}>{googleError}</div>}
+          {googleError && <div className={`${flash} ${flashError} mt-2`}>{googleError}</div>}
         </>
       )}
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '1rem' }}>
+      <div className="mt-4 flex justify-between">
         {mode === 'signin' ? (
-          <button className="btn btn-link" type="button" onClick={() => setMode('forgot')}>
+          <button className={btnLink} type="button" onClick={() => setMode('forgot')}>
             Forgot password?
           </button>
         ) : (
-          <button className="btn btn-link" type="button" onClick={() => setMode('signin')}>
+          <button className={btnLink} type="button" onClick={() => setMode('signin')}>
             Back to sign in
           </button>
         )}
-        <Link className="btn btn-link" to="/register">
+        <Link className={btnLink} to="/register">
           Create account
         </Link>
       </div>

@@ -5,6 +5,19 @@ import { supabase } from '../lib/supabase'
 import type { OfficerRole, UserProfile } from '../lib/types'
 import { ALL_OFFICER_ROLES, YEAR_LEVELS } from '../lib/types'
 import { parseCsv } from '../lib/csv'
+import {
+  btn as btnBox,
+  btnPrimary,
+  cardCentered,
+  flash as flashBox,
+  flashError,
+  flashSuccess,
+  muted,
+  pageTitle,
+  table,
+  tableRow,
+  thMuted,
+} from '../lib/ui'
 
 type Tab = 'users' | 'officers' | 'import'
 
@@ -177,14 +190,14 @@ export default function AdminPage() {
 
   return (
     <div>
-      <h2 className="page-title">Admin</h2>
-      <p className="muted">Signed in as {profile?.student_id}</p>
+      <h2 className={`${pageTitle} mb-4`}>Admin</h2>
+      <p className={muted}>Signed in as {profile?.student_id}</p>
       {flash && flash.text && (
-        <div className={flash.kind === 'ok' ? 'flash flash-success' : 'flash flash-error'}>
+        <div className={flash.kind === 'ok' ? `${flashBox} ${flashSuccess}` : `${flashBox} ${flashError}`}>
           {flash.text}
         </div>
       )}
-      <div style={{ display: 'flex', gap: '.5rem', margin: '0 0 1rem' }}>
+      <div className="mb-4 flex gap-2">
         {(
           [
             ['users', 'Users'],
@@ -194,7 +207,7 @@ export default function AdminPage() {
         ).map(([t, label]) => (
           <button
             key={t}
-            className={tab === t ? 'btn btn-primary' : 'btn'}
+            className={tab === t ? btnPrimary : btnBox}
             type="button"
             onClick={() => setTab(t)}
           >
@@ -202,18 +215,16 @@ export default function AdminPage() {
           </button>
         ))}
         <button
-          className="btn"
+          className={`${btnBox} ml-auto bg-[#b91c1c] text-white`}
           type="button"
-          style={{ marginLeft: 'auto', background: '#b91c1c', color: '#fff' }}
           onClick={() => void deleteAllRoles()}
           title="Remove every officer role assignment"
         >
           Delete All Roles
         </button>
         <button
-          className="btn"
+          className={`${btnBox} bg-[#b91c1c] text-white`}
           type="button"
-          style={{ background: '#b91c1c', color: '#fff' }}
           onClick={() => void deleteAllMembers()}
           title="Delete every non-admin member account"
         >
@@ -297,12 +308,13 @@ function UsersTab({
 
   return (
     <div>
-      <div className="tab-row" role="tablist" aria-label="Filter by year level" style={{ marginBottom: '.5rem' }}>
+      {/* `.tab-row` / `.tab` / `.tab-active` never had any CSS — these render as
+          native buttons, unchanged by the migration. */}
+      <div role="tablist" aria-label="Filter by year level" className="mb-2">
         <button
           type="button"
           role="tab"
           aria-selected={!year}
-          className={`tab${!year ? ' tab-active' : ''}`}
           onClick={() => setDrill('', '')}
         >
           All years ({records.users.length})
@@ -313,7 +325,6 @@ function UsersTab({
             type="button"
             role="tab"
             aria-selected={year === y}
-            className={`tab${year === y ? ' tab-active' : ''}`}
             onClick={() => setDrill(y, '')}
           >
             {y} ({yearCounts.get(y) ?? 0})
@@ -321,8 +332,8 @@ function UsersTab({
         ))}
       </div>
       {year && (
-        <div style={{ marginBottom: '.5rem' }}>
-          <label className="muted" htmlFor="admin-section-filter">Section — {year}</label>{' '}
+        <div className="mb-2">
+          <label className={muted} htmlFor="admin-section-filter">Section — {year}</label>{' '}
           <select
             id="admin-section-filter"
             value={section}
@@ -337,12 +348,12 @@ function UsersTab({
           </select>
         </div>
       )}
-      <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', marginBottom: '.5rem' }}>
+      <div className="mb-2 flex items-center gap-2">
         <input
           placeholder="Search ID / name / section…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          style={{ flex: 1, maxWidth: 320 }}
+          className="max-w-[320px] flex-1"
         />
         <select value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
           <option value="all">All</option>
@@ -352,21 +363,21 @@ function UsersTab({
         </select>
       </div>
       {rows.length === 0 ? (
-        <p className="muted">No matching users.</p>
+        <p className={muted}>No matching users.</p>
       ) : (
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <table className={table}>
           <thead>
             <tr>
-              <th className="muted" style={{ textAlign: 'left' }}>ID</th>
-              <th className="muted" style={{ textAlign: 'left' }}>Name</th>
-              <th className="muted" style={{ textAlign: 'left' }}>Section</th>
-              <th className="muted" style={{ textAlign: 'left' }}>Status</th>
-              <th className="muted" style={{ textAlign: 'left' }}>Actions</th>
+              <th className={thMuted}>ID</th>
+              <th className={thMuted}>Name</th>
+              <th className={thMuted}>Section</th>
+              <th className={thMuted}>Status</th>
+              <th className={thMuted}>Actions</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((u) => (
-              <tr key={u.id} style={{ borderBottom: '1px solid #333' }}>
+              <tr key={u.id} className={tableRow}>
                 <td>{u.student_id}</td>
                 <td>
                   {u.last_name}, {u.first_name}
@@ -375,27 +386,28 @@ function UsersTab({
                 </td>
                 <td>{u.section}</td>
                 <td>
+                  {/* `.pill` never had any CSS — only the inline colour applied. */}
                   {u.is_active !== 1 ? (
-                    <span className="pill" style={{ color: '#FF6347' }}>disabled</span>
+                    <span className="text-[#FF6347]">disabled</span>
                   ) : u.is_verified !== 1 ? (
-                    <span className="pill" style={{ color: '#FFA500' }}>unverified</span>
+                    <span className="text-[#FFA500]">unverified</span>
                   ) : (
-                    <span className="pill" style={{ color: '#7CFC00' }}>active</span>
+                    <span className="text-[#7CFC00]">active</span>
                   )}
                 </td>
-                <td style={{ whiteSpace: 'nowrap' }}>
+                <td className="whitespace-nowrap">
                   {u.is_verified !== 1 && (
                     <>
-                      <button className="btn" type="button" onClick={() => void onVerify(u)}>
+                      <button className={btnBox} type="button" onClick={() => void onVerify(u)}>
                         Verify
                       </button>{' '}
                     </>
                   )}
-                  <button className="btn" type="button" onClick={() => void onToggle(u)}>
+                  <button className={btnBox} type="button" onClick={() => void onToggle(u)}>
                     {u.is_active === 1 ? 'Disable' : 'Enable'}
                   </button>{' '}
                   {u.is_admin !== 1 && (
-                    <button className="btn" type="button" onClick={() => void onDelete(u)}>
+                    <button className={btnBox} type="button" onClick={() => void onDelete(u)}>
                       Delete
                     </button>
                   )}
@@ -405,8 +417,8 @@ function UsersTab({
           </tbody>
         </table>
       )}
-      <p className="muted">
-        <span className="muted">*</span> no Supabase login linked (pre-imported profile).
+      <p className={muted}>
+        <span className={muted}>*</span> no Supabase login linked (pre-imported profile).
       </p>
     </div>
   )
@@ -435,15 +447,15 @@ function OfficersTab({
   return (
     <div>
       {nonAdmins.length === 0 ? (
-        <p className="muted">No active non-admin users.</p>
+        <p className={muted}>No active non-admin users.</p>
       ) : (
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <table className={table}>
           <thead>
             <tr>
-              <th className="muted" style={{ textAlign: 'left' }}>Student</th>
-              <th className="muted" style={{ textAlign: 'left' }}>Section</th>
-              <th className="muted" style={{ textAlign: 'left' }}>Officer roles</th>
-              <th className="muted" style={{ textAlign: 'left' }}>Assign</th>
+              <th className={thMuted}>Student</th>
+              <th className={thMuted}>Section</th>
+              <th className={thMuted}>Officer roles</th>
+              <th className={thMuted}>Assign</th>
             </tr>
           </thead>
           <tbody>
@@ -451,7 +463,7 @@ function OfficersTab({
               const myRoles = rolesByUser.get(u.id) ?? []
               const currentRole = myRoles[0] ?? ''
               return (
-                <tr key={u.id} style={{ borderBottom: '1px solid #333' }}>
+                <tr key={u.id} className={tableRow}>
                   <td>
                     {u.last_name}, {u.first_name} {`(${u.student_id})`}
                   </td>
@@ -460,13 +472,13 @@ function OfficersTab({
                   </td>
                   <td>
                     {!currentRole ? (
-                      <span className="muted">—</span>
+                      <span className={muted}>—</span>
                     ) : (
-                      <span className="pill">{ROLE_LABELS[currentRole] ?? currentRole}</span>
+                      <span>{ROLE_LABELS[currentRole] ?? currentRole}</span>
                     )}
                   </td>
                   <td>
-                    <div style={{ display: 'flex', gap: '.35rem', alignItems: 'center' }}>
+                    <div className="flex items-center gap-[.35rem]">
                       <select
                         value={assignRole[u.id] ?? ''}
                         onChange={(e) => setAssignRole((s) => ({ ...s, [u.id]: e.target.value }))}
@@ -479,7 +491,7 @@ function OfficersTab({
                         ))}
                       </select>
                       <button
-                        className="btn"
+                        className={btnBox}
                         type="button"
                         disabled={!assignRole[u.id]}
                         onClick={() => void onAssign(u, assignRole[u.id])}
@@ -488,7 +500,7 @@ function OfficersTab({
                       </button>
                       {currentRole && (
                         <button
-                          className="btn"
+                          className={btnBox}
                           type="button"
                           onClick={() => void onRemove(u, currentRole)}
                         >
@@ -545,9 +557,9 @@ function ImportTab({ onDone }: { onDone: () => Promise<void> }) {
 
   return (
     <div>
-      <div className="card">
+      <div className={cardCentered}>
         <h3>Import student profiles</h3>
-        <p className="muted">
+        <p className={muted}>
           Paste CSV/XLSX-exported rows. Required columns:{' '}
           <strong>student_id, last_name, first_name, section, year_level, gender</strong>; optional:{' '}
           <em>email, contact, date_of_birth</em>. Student IDs must be 7 digits.
@@ -556,24 +568,24 @@ function ImportTab({ onDone }: { onDone: () => Promise<void> }) {
           value={csv}
           onChange={(e) => setCsv(e.target.value)}
           rows={8}
-          style={{ width: '100%', fontFamily: 'monospace', fontSize: '.85rem' }}
+          className="w-full [font-family:monospace] text-[.85rem]"
           placeholder={TEMPLATE}
           spellCheck={false}
         />
-        <div style={{ marginTop: '.5rem' }}>
-          <button className="btn btn-primary" type="button" onClick={() => void doImport()} disabled={busy}>
+        <div className="mt-2">
+          <button className={btnPrimary} type="button" onClick={() => void doImport()} disabled={busy}>
             {busy ? <span className="spinner" /> : 'Import'}
           </button>
-          <button className="btn" type="button" onClick={() => setCsv(TEMPLATE)} style={{ marginLeft: '.5rem' }}>
+          <button className={`${btnBox} ml-2`} type="button" onClick={() => setCsv(TEMPLATE)}>
             Fill example
           </button>
         </div>
-        {error && <div className="flash flash-error" style={{ marginTop: '.75rem' }}>{error}</div>}
+        {error && <div className={`${flashBox} ${flashError} mt-3`}>{error}</div>}
         {result && (
-          <div className="flash flash-success" style={{ marginTop: '.75rem' }}>
+          <div className={`${flashBox} ${flashSuccess} mt-3`}>
             Imported {result.inserted}, skipped {result.skipped}.
             {result.errors.length > 0 && (
-              <ul style={{ marginTop: '.4rem', paddingLeft: '1.2rem' }}>
+              <ul className="mt-[.4rem] pl-[1.2rem]">
                 {result.errors.slice(0, 10).map((e, i) => (
                   <li key={i}>{e}</li>
                 ))}
@@ -582,7 +594,7 @@ function ImportTab({ onDone }: { onDone: () => Promise<void> }) {
           </div>
         )}
       </div>
-      <p className="muted" style={{ marginTop: '1rem' }}>
+      <p className={`${muted} mt-4`}>
         Imported students get a profile now, and claim it when they self-register with their own
         email + password (the register form links the same student ID to their new login).
       </p>

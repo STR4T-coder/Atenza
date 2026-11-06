@@ -3,6 +3,19 @@ import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { YEAR_SECTIONS } from '../lib/types'
+import {
+  btnLink,
+  btnPrimary,
+  cardCentered,
+  cardTitle,
+  fieldLabel,
+  flash,
+  flashError,
+  flashSuccess,
+  formRow,
+  grid2,
+  input,
+} from '../lib/ui'
 
 type Step = 'credentials' | 'profile' | 'done'
 
@@ -127,26 +140,26 @@ export default function RegisterPage() {
   const sections = YEAR_SECTIONS[year] ?? []
 
   return (
-    <div className="card">
-      <h2>Create account</h2>
-      {error && <div className="flash flash-error">{error}</div>}
-      {info && <div className="flash flash-success">{info}</div>}
+    <div className={cardCentered}>
+      <h2 className={cardTitle}>Create account</h2>
+      {error && <div className={`${flash} ${flashError}`}>{error}</div>}
+      {info && <div className={`${flash} ${flashSuccess}`}>{info}</div>}
 
       {step === 'credentials' && (
         <div>
-          <div className="form-row">
-            <label>Email</label>
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <div className={formRow}>
+            <label className={fieldLabel}>Email</label>
+            <input className={input} type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
           </div>
-          <div className="form-row">
-            <label>Password</label>
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          <div className={formRow}>
+            <label className={fieldLabel}>Password</label>
+            <input className={input} type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
           </div>
-          <div className="form-row">
-            <label>Confirm password</label>
-            <input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
+          <div className={formRow}>
+            <label className={fieldLabel}>Confirm password</label>
+            <input className={input} type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
           </div>
-          <button className="btn btn-primary" onClick={submitCredentials} disabled={loading}>
+          <button className={btnPrimary} onClick={submitCredentials} disabled={loading}>
             {loading ? <span className="spinner" /> : 'Continue'}
           </button>
         </div>
@@ -154,41 +167,41 @@ export default function RegisterPage() {
 
       {step === 'profile' && (
         <form onSubmit={submitProfile}>
-          <div className="form-row">
-            <label>Email (from step 1)</label>
-            <input type="email" value={email} disabled />
+          <div className={formRow}>
+            <label className={fieldLabel}>Email (from step 1)</label>
+            <input className={input} type="email" value={email} disabled />
           </div>
-          <div className="form-row">
-            <label>Student ID (7 digits)</label>
-            <input value={studentId} onChange={(e) => setStudentId(e.target.value)} placeholder="2402417" required />
+          <div className={formRow}>
+            <label className={fieldLabel}>Student ID (7 digits)</label>
+            <input className={input} value={studentId} onChange={(e) => setStudentId(e.target.value)} placeholder="2402417" required />
           </div>
-          <div className="grid-2">
-            <div className="form-row">
-              <label>First name</label>
-              <input value={firstName} onChange={(e) => setFirstName(e.target.value)} required />
+          <div className={grid2}>
+            <div className={formRow}>
+              <label className={fieldLabel}>First name</label>
+              <input className={input} value={firstName} onChange={(e) => setFirstName(e.target.value)} required />
             </div>
-            <div className="form-row">
-              <label>Middle initial</label>
-              <input maxLength={1} value={middleInitial} onChange={(e) => setMiddleInitial(e.target.value)} />
+            <div className={formRow}>
+              <label className={fieldLabel}>Middle initial</label>
+              <input className={input} maxLength={1} value={middleInitial} onChange={(e) => setMiddleInitial(e.target.value)} />
             </div>
           </div>
-          <div className="form-row">
-            <label>Last name</label>
-            <input value={lastName} onChange={(e) => setLastName(e.target.value)} required />
+          <div className={formRow}>
+            <label className={fieldLabel}>Last name</label>
+            <input className={input} value={lastName} onChange={(e) => setLastName(e.target.value)} required />
           </div>
-          <div className="grid-2">
-            <div className="form-row">
-              <label>Year level</label>
-              <select value={year} onChange={(e) => { setYear(e.target.value); setSection('') }} required>
+          <div className={grid2}>
+            <div className={formRow}>
+              <label className={fieldLabel}>Year level</label>
+              <select className={input} value={year} onChange={(e) => { setYear(e.target.value); setSection('') }} required>
                 <option value="">Select year</option>
                 {Object.keys(YEAR_SECTIONS).map((y) => (
                   <option key={y} value={y}>{y}</option>
                 ))}
               </select>
             </div>
-            <div className="form-row">
-              <label>Section</label>
-              <select value={section} onChange={(e) => setSection(e.target.value)} required disabled={!year}>
+            <div className={formRow}>
+              <label className={fieldLabel}>Section</label>
+              <select className={input} value={section} onChange={(e) => setSection(e.target.value)} required disabled={!year}>
                 <option value="">Select section</option>
                 {sections.map((s) => (
                   <option key={s} value={s}>{s}</option>
@@ -196,21 +209,21 @@ export default function RegisterPage() {
               </select>
             </div>
           </div>
-          <div className="grid-2">
-            <div className="form-row">
-              <label>Gender</label>
-              <select value={gender} onChange={(e) => setGender(e.target.value)} required>
+          <div className={grid2}>
+            <div className={formRow}>
+              <label className={fieldLabel}>Gender</label>
+              <select className={input} value={gender} onChange={(e) => setGender(e.target.value)} required>
                 <option value="">Select</option>
                 <option>Male</option>
                 <option>Female</option>
               </select>
             </div>
-            <div className="form-row">
-              <label>Contact (optional)</label>
-              <input value={contact} onChange={(e) => setContact(e.target.value)} />
+            <div className={formRow}>
+              <label className={fieldLabel}>Contact (optional)</label>
+              <input className={input} value={contact} onChange={(e) => setContact(e.target.value)} />
             </div>
           </div>
-          <button className="btn btn-primary" type="submit" disabled={loading}>
+          <button className={btnPrimary} type="submit" disabled={loading}>
             {loading ? <span className="spinner" /> : 'Finish'}
           </button>
         </form>
@@ -218,17 +231,17 @@ export default function RegisterPage() {
 
       {step === 'done' && (
         <div className="text-center">
-          <div className="flash flash-success">
+          <div className={`${flash} ${flashSuccess}`}>
             Account created! Supabase sent a confirmation link to <strong>{email}</strong>.
             Click it, then sign in.
           </div>
-          <Link className="btn btn-link" to="/login">Go to sign in</Link>
+          <Link className={btnLink} to="/login">Go to sign in</Link>
         </div>
       )}
 
       {step !== 'done' && (
-        <div className="text-center" style={{ marginTop: '1rem' }}>
-          <Link className="btn btn-link" to="/login">Already have an account? Sign in</Link>
+        <div className="mt-4 text-center">
+          <Link className={btnLink} to="/login">Already have an account? Sign in</Link>
         </div>
       )}
     </div>

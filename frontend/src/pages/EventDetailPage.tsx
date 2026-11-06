@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import type { AttendanceEvent, AttendanceRecord, AttendanceSummary } from '../lib/types'
 import { canCreateEvents } from '../lib/types'
+import { btn, card, flash, flashError, link, muted, pageTitle, table, tableRow, thMuted } from '../lib/ui'
 
 interface StudentInfo {
   student_id: string
@@ -137,7 +138,7 @@ export default function EventDetailPage() {
     else navigate('/events')
   }
 
-  if (error) return <div className="flash flash-error">{error}</div>
+  if (error) return <div className={`${flash} ${flashError}`}>{error}</div>
   if (!event) return <span className="spinner" />
 
   const cutoffRows = [
@@ -149,13 +150,14 @@ export default function EventDetailPage() {
 
   return (
     <div>
-      <Link to="/events" style={{ textDecoration: 'none' }}>&larr; Events</Link>
-      <h2 className="page-title">{event.event_name}</h2>
-      <p className="muted">
+      <Link to="/events" className={link}>&larr; Events</Link>
+      <h2 className={`${pageTitle} mb-4`}>{event.event_name}</h2>
+      <p className={muted}>
         {event.event_date} • {event.venue || 'TBA'}
         {canEditStatus ? (
-          <span style={{ marginLeft: '1rem' }}>
-            <label className="muted" htmlFor="event-status">Status: </label>
+          <span className="ml-4">
+            <label className={muted} htmlFor="event-status">Status: </label>
+            {/* not inside .form-row in the legacy markup, so it keeps the native select look */}
             <select
               id="event-status"
               value={event.status ?? 'upcoming'}
@@ -171,36 +173,37 @@ export default function EventDetailPage() {
           <span>• {event.status ?? 'upcoming'}</span>
         )}
       </p>
-      {event.description && <p className="muted">{event.description}</p>}
+      {event.description && <p className={muted}>{event.description}</p>}
 
       {canEditStatus && (
+        /* legacy put `width: auto` inline, which beat the ≤760px
+           `.btn { width: 100% }` rule — hence the `!` on `w-auto`. */
         <button
-          className="btn"
+          className={`${btn} mb-4 w-auto! bg-[#b91c1c] text-white`}
           type="button"
           onClick={() => void deleteEvent()}
           disabled={deleting}
-          style={{ background: '#b91c1c', color: '#fff', width: 'auto', marginBottom: '1rem' }}
         >
           {deleting ? 'Deleting…' : 'Delete Event'}
         </button>
       )}
 
-      <div className="card" style={{ margin: '1rem 0' }}>
+      <div className={`${card} my-4`}>
         <h3>Session windows</h3>
         {cutoffRows.length === 0 ? (
-          <p className="muted">No sessions configured for this event.</p>
+          <p className={muted}>No sessions configured for this event.</p>
         ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <table className={table}>
             <thead>
               <tr>
-                <th className="muted" style={{ textAlign: 'left' }}>Session</th>
-                <th className="muted" style={{ textAlign: 'left' }}>Starts</th>
-                <th className="muted" style={{ textAlign: 'left' }}>Cutoff</th>
+                <th className={thMuted}>Session</th>
+                <th className={thMuted}>Starts</th>
+                <th className={thMuted}>Cutoff</th>
               </tr>
             </thead>
             <tbody>
               {cutoffRows.map(([label, start, cutoff]) => (
-                <tr key={label} style={{ borderBottom: '1px solid #333' }}>
+                <tr key={label} className={tableRow}>
                   <td>{label}</td>
                   <td>{start}</td>
                   <td>{cutoff}</td>
@@ -211,38 +214,38 @@ export default function EventDetailPage() {
         )}
       </div>
 
-      <h3 style={{ marginBottom: '.5rem' }}>Attendance summary ({summaries?.length ?? 0} students)</h3>
+      <h3 className="mb-2">Attendance summary ({summaries?.length ?? 0} students)</h3>
       {summaries === null ? (
         <span className="spinner" />
       ) : summaries.length === 0 ? (
-        <p className="muted">No attendance recorded yet.</p>
+        <p className={muted}>No attendance recorded yet.</p>
       ) : (
         <>
-          <button className="btn" type="button" onClick={exportCsv} style={{ marginBottom: '.5rem' }}>
+          <button className={`${btn} mb-2`} type="button" onClick={exportCsv}>
             Export CSV
           </button>
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <table className={table}>
             <thead>
               <tr>
-                <th className="muted" style={{ textAlign: 'left' }}>Student</th>
-                <th className="muted" style={{ textAlign: 'left' }}>AM</th>
-                <th className="muted" style={{ textAlign: 'left' }}>PM</th>
-                <th className="muted" style={{ textAlign: 'left' }}>Overall</th>
+                <th className={thMuted}>Student</th>
+                <th className={thMuted}>AM</th>
+                <th className={thMuted}>PM</th>
+                <th className={thMuted}>Overall</th>
               </tr>
             </thead>
             <tbody>
               {summaries.map((s) => (
-                <tr key={s.id} style={{ borderBottom: '1px solid #333' }}>
+                <tr key={s.id} className={tableRow}>
                   <td>
                     {s.student_id} — {nameOf(s.student_id)}
                   </td>
                   <td>{s.am_status ?? '-'}</td>
                   <td>{s.pm_status ?? '-'}</td>
                   <td>
-                    {s.overall_status === 'Present' && <span className="pill" style={{ color: '#7CFC00' }}>Present</span>}
-                    {s.overall_status === 'Late' && <span className="pill" style={{ color: '#FFD700' }}>Late</span>}
-                    {s.overall_status === 'Incomplete' && <span className="pill" style={{ color: '#FFA500' }}>Incomplete</span>}
-                    {s.overall_status === 'Absent' && <span className="pill" style={{ color: '#FF6347' }}>Absent</span>}
+                    {s.overall_status === 'Present' && <span className="text-[#7CFC00]">Present</span>}
+                    {s.overall_status === 'Late' && <span className="text-[#FFD700]">Late</span>}
+                    {s.overall_status === 'Incomplete' && <span className="text-[#FFA500]">Incomplete</span>}
+                    {s.overall_status === 'Absent' && <span className="text-[#FF6347]">Absent</span>}
                     {!s.overall_status && '-'}
                   </td>
                 </tr>
@@ -252,24 +255,24 @@ export default function EventDetailPage() {
         </>
       )}
 
-      <h3 style={{ margin: '1rem 0 .5rem' }}>Raw scans ({records?.length ?? 0})</h3>
+      <h3 className="mt-4 mb-2">Raw scans ({records?.length ?? 0})</h3>
       {records === null ? (
         <span className="spinner" />
       ) : records.length === 0 ? (
-        <p className="muted">No scans yet.</p>
+        <p className={muted}>No scans yet.</p>
       ) : (
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <table className={table}>
           <thead>
             <tr>
-              <th className="muted" style={{ textAlign: 'left' }}>Time</th>
-              <th className="muted" style={{ textAlign: 'left' }}>Student</th>
-              <th className="muted" style={{ textAlign: 'left' }}>Session</th>
-              <th className="muted" style={{ textAlign: 'left' }}>Status</th>
+              <th className={thMuted}>Time</th>
+              <th className={thMuted}>Student</th>
+              <th className={thMuted}>Session</th>
+              <th className={thMuted}>Status</th>
             </tr>
           </thead>
           <tbody>
             {records.map((r) => (
-              <tr key={r.id} style={{ borderBottom: '1px solid #333' }}>
+              <tr key={r.id} className={tableRow}>
                 <td>{r.scan_time?.replace('T', ' ').slice(0, 19)}</td>
                 <td>{r.student_name}</td>
                 <td>{SESSION_LABELS[r.session_type] ?? r.session_type}</td>

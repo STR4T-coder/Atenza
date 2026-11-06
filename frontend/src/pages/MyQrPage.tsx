@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import type { AttendanceEvent } from '../lib/types'
 import { buildQrPayload, generateQrDataUrl } from '../lib/qr'
+import { card, fieldLabel, flash, flashError, formRow, input, link, muted, pageTitle } from '../lib/ui'
 
 export default function MyQrPage() {
   const { profile } = useAuth()
@@ -51,14 +52,15 @@ export default function MyQrPage() {
       })
   }, [eventId, profile])
 
-  if (error) return <div className="flash flash-error">{error}</div>
+  if (error) return <div className={`${flash} ${flashError}`}>{error}</div>
 
   return (
     <div>
-      <h2 className="page-title">My attendance QR</h2>
-      <div className="form-row">
-        <label>Choose event</label>
+      <h2 className={`${pageTitle} mb-4`}>My attendance QR</h2>
+      <div className={formRow}>
+        <label className={fieldLabel}>Choose event</label>
         <select
+          className={input}
           value={eventId}
           onChange={(e) => setSearchParams(e.target.value ? { event_id: e.target.value } : {})}
         >
@@ -71,12 +73,12 @@ export default function MyQrPage() {
         </select>
       </div>
 
-      {!event && <p className="muted" style={{ marginTop: '1rem' }}>Pick an event to show your QR code.</p>}
+      {!event && <p className={`${muted} mt-4`}>Pick an event to show your QR code.</p>}
 
       {event && (
-        <div className="card text-center" style={{ marginTop: '1rem', maxWidth: 420 }}>
+        <div className={`${card} mt-4 text-center`}>
           <h3>{event.event_name}</h3>
-          <p className="muted">
+          <p className={muted}>
             {event.event_date} • {event.venue || 'TBA'}
           </p>
           {qrDataUrl ? (
@@ -84,9 +86,9 @@ export default function MyQrPage() {
               <img
                 src={qrDataUrl}
                 alt="Attendance QR"
-                style={{ width: 260, height: 260, borderRadius: 8, backgroundColor: '#FFD700' }}
+                className="h-[260px] w-[260px] rounded-box bg-[#FFD700]"
               />
-              <p className="muted">
+              <p className={muted}>
                 Show this to the officer at the event entrance to record your attendance.
               </p>
             </>
@@ -96,8 +98,8 @@ export default function MyQrPage() {
         </div>
       )}
 
-      <p style={{ marginTop: '1rem' }}>
-        <Link to="/" style={{ textDecoration: 'none' }}>&larr; Dashboard</Link>
+      <p className="mt-4">
+        <Link to="/" className={link}>&larr; Dashboard</Link>
       </p>
     </div>
   )

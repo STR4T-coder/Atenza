@@ -4,6 +4,12 @@ import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { canAccessAdminPanel, canUseOfficerTools, fullName, isRepresentativeOnly } from '../lib/types'
 
+// Tailwind migration stage 1: this component is utility-only. Breakpoints are
+// arbitrary (max-[760px] / max-[420px]) to match the legacy media queries in
+// index.css exactly. `border-solid` is required while preflight stays off.
+const navLink =
+  'text-[0.85rem] text-muted no-underline hover:text-ink max-[760px]:text-[0.8rem] max-[420px]:text-[0.75rem]'
+
 export default function Layout({ children }: { children: ReactNode }) {
   const { profile, roles, signOut } = useAuth()
   const navigate = useNavigate()
@@ -39,28 +45,51 @@ export default function Layout({ children }: { children: ReactNode }) {
   const canAccessAdmin = canAccessAdminPanel(profile, roles)
 
   return (
-    <div className="layout">
-      <header className="layout-header">
-        <h1>DIGITS Attendance</h1>
-        <nav>
-          {!representativeOnly && <Link to="/">Dashboard</Link>}
-          {!representativeOnly && <Link to="/events">Events</Link>}
-          {(isOfficer || representativeOnly) && <Link to="/scan">Scan</Link>}
-          {!representativeOnly && isOfficer && <Link to="/announcements">Announcements</Link>}
-          {canAccessAdmin && <Link to="/admin">Admin</Link>}
-          {isOfficer && <Link to="/analytics">Analytics</Link>}
-          {representativeOnly ? <Link to="/my-qr">Student mode</Link> : <Link to="/my-qr">My QR</Link>}
-          <Link to="/settings">Settings</Link>
-          <Link to="/notifications" className="notif-bell" aria-label="Notifications">
-            🔔{unread > 0 && <span className="notif-badge">{unread > 99 ? '99+' : unread}</span>}
+    <div className="flex min-h-screen min-h-dvh flex-col">
+      <header className="flex items-center justify-between gap-4 border-b border-x-0 border-t-0 border-solid border-line bg-surface px-6 py-3 max-[760px]:flex-col max-[760px]:items-stretch max-[760px]:px-4">
+        <h1 className="min-w-0 text-[1.1rem] font-bold max-[760px]:text-center max-[760px]:text-base">
+          DIGITS Attendance
+        </h1>
+        <nav className="flex min-w-0 flex-wrap items-center justify-end gap-3 max-[760px]:w-full max-[760px]:justify-center max-[760px]:gap-x-[0.7rem] max-[760px]:gap-y-[0.45rem] max-[420px]:gap-x-[0.55rem] max-[420px]:gap-y-[0.4rem]">
+          {!representativeOnly && <Link className={navLink} to="/">Dashboard</Link>}
+          {!representativeOnly && <Link className={navLink} to="/events">Events</Link>}
+          {(isOfficer || representativeOnly) && <Link className={navLink} to="/scan">Scan</Link>}
+          {!representativeOnly && isOfficer && (
+            <Link className={navLink} to="/announcements">Announcements</Link>
+          )}
+          {canAccessAdmin && <Link className={navLink} to="/admin">Admin</Link>}
+          {isOfficer && <Link className={navLink} to="/analytics">Analytics</Link>}
+          <Link className={navLink} to="/my-qr">
+            {representativeOnly ? 'Student mode' : 'My QR'}
           </Link>
-          <span className="muted">{fullName(profile)}</span>
-          <button type="button" onClick={logout}>
+          <Link className={navLink} to="/settings">Settings</Link>
+          <Link
+            to="/notifications"
+            className={`${navLink} relative inline-flex items-center gap-1`}
+            aria-label="Notifications"
+          >
+            🔔
+            {unread > 0 && (
+              <span className="rounded-full bg-brand px-[0.35rem] py-[0.2rem] text-[0.7rem] leading-none text-white">
+                {unread > 99 ? '99+' : unread}
+              </span>
+            )}
+          </Link>
+          <span className="text-[0.8rem] text-muted max-[760px]:basis-full max-[760px]:text-center">
+            {fullName(profile)}
+          </span>
+          <button
+            type="button"
+            onClick={logout}
+            className="cursor-pointer border-0 bg-transparent p-0 text-[0.85rem] text-brand-soft max-[760px]:text-[0.8rem] max-[420px]:text-[0.75rem]"
+          >
             Log out
           </button>
         </nav>
       </header>
-      <main className="layout-main">{children}</main>
+      <main className="mx-auto w-full min-w-0 max-w-[960px] flex-1 p-6 max-[760px]:px-3 max-[760px]:py-4 max-[420px]:px-2 max-[420px]:py-3">
+        {children}
+      </main>
     </div>
   )
 }

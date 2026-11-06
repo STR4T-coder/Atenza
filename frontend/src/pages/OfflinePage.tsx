@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { flushPendingScans, listPendingScans, onNetworkChange, type PendingScan } from '../lib/offline'
+import { btnPrimary, card, flash, flashSuccess, link, muted, pageTitle, table, tableRow, thMuted } from '../lib/ui'
 
 export default function OfflinePage() {
   const [online, setOnline] = useState(navigator.onLine)
@@ -33,30 +34,30 @@ export default function OfflinePage() {
 
   return (
     <div>
-      <h2 className="page-title">
+      <h2 className={`${pageTitle} mb-4`}>
         {online ? 'Online' : 'Offline'}
       </h2>
-      <p className="muted">{online ? 'You are back online.' : 'You are offline. Scans can still be queued.'}</p>
+      <p className={muted}>{online ? 'You are back online.' : 'You are offline. Scans can still be queued.'}</p>
 
-      <div className="card" style={{ margin: '1rem 0' }}>
+      <div className={`${card} my-4`}>
         <h3>Queued scans ({pending.length})</h3>
-        {result && <div className="flash flash-success">{result}</div>}
+        {result && <div className={`${flash} ${flashSuccess}`}>{result}</div>}
         {pending.length === 0 ? (
-          <p className="muted">Nothing queued.</p>
+          <p className={muted}>Nothing queued.</p>
         ) : (
           <>
-            <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '1rem' }}>
+            <table className={`${table} mb-4`}>
               <thead>
                 <tr>
-                  <th className="muted" style={{ textAlign: 'left' }}>Student</th>
-                  <th className="muted" style={{ textAlign: 'left' }}>Event</th>
-                  <th className="muted" style={{ textAlign: 'left' }}>Session</th>
-                  <th className="muted" style={{ textAlign: 'left' }}>Scanned at</th>
+                  <th className={thMuted}>Student</th>
+                  <th className={thMuted}>Event</th>
+                  <th className={thMuted}>Session</th>
+                  <th className={thMuted}>Scanned at</th>
                 </tr>
               </thead>
               <tbody>
                 {pending.map((p) => (
-                  <tr key={p.id} style={{ borderBottom: '1px solid #333' }}>
+                  <tr key={p.id} className={tableRow}>
                     <td>{p.student_id}</td>
                     <td>{p.event_id}</td>
                     <td>{p.session_type}</td>
@@ -65,14 +66,14 @@ export default function OfflinePage() {
                 ))}
               </tbody>
             </table>
-            <button className="btn btn-primary" type="button" onClick={replay} disabled={flushing || !online}>
+            <button className={btnPrimary} type="button" onClick={replay} disabled={flushing || !online}>
               {flushing ? <span className="spinner" /> : 'Replay now'}
             </button>
           </>
         )}
       </div>
 
-      <Link to="/scan" style={{ textDecoration: 'none' }}>&larr; Back to scanning</Link>
+      <Link to="/scan" className={link}>&larr; Back to scanning</Link>
     </div>
   )
 }

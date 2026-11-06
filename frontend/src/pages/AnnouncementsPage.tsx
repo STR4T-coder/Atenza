@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { canPostAnnouncements } from '../lib/types'
 import type { Announcement } from '../lib/types'
+import { btnPrimary, card, fieldLabel, flash, flashError, formRow, input, muted, pageTitle, textarea } from '../lib/ui'
 
 interface AnnouncementRow extends Announcement {
   events?: { event_name: string } | null
@@ -63,23 +64,25 @@ export default function AnnouncementsPage() {
 
   return (
     <div>
-      <h2 className="page-title">Announcements</h2>
-      {error && <div className="flash flash-error">{error}</div>}
+      <h2 className={`${pageTitle} mb-4`}>Announcements</h2>
+      {error && <div className={`${flash} ${flashError}`}>{error}</div>}
 
       {canPost && (
-        <div style={{ marginBottom: '1rem' }}>
-          <button className="btn btn-primary" type="button" onClick={() => setShowForm((s) => !s)}>
+        <div className="mb-4">
+          <button className={btnPrimary} type="button" onClick={() => setShowForm((s) => !s)}>
             {showForm ? 'Close form' : '+ New announcement'}
           </button>
         </div>
       )}
 
       {canPost && showForm && (
-        <form className="card" onSubmit={post} style={{ marginBottom: '1.5rem' }}>
+        /* legacy: .card (margin: 2rem auto) with an inline 1.5rem bottom override */
+        <form className={`${card} mx-auto mt-8 mb-6`} onSubmit={post}>
           <h3>Post announcement</h3>
-          <div className="form-row">
-            <label>Event</label>
+          <div className={formRow}>
+            <label className={fieldLabel}>Event</label>
             <select
+              className={input}
               value={form.event_id}
               onChange={(e) => setForm((f) => ({ ...f, event_id: e.target.value }))}
               required
@@ -92,30 +95,32 @@ export default function AnnouncementsPage() {
               ))}
             </select>
           </div>
-          <div className="form-row">
-            <label>Title</label>
+          <div className={formRow}>
+            <label className={fieldLabel}>Title</label>
             <input
+              className={input}
               value={form.title}
               onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
               required
             />
           </div>
-          <div className="form-row">
-            <label>Message</label>
+          <div className={formRow}>
+            <label className={fieldLabel}>Message</label>
             <textarea
+              className={textarea}
               value={form.message}
               onChange={(e) => setForm((f) => ({ ...f, message: e.target.value }))}
               rows={3}
             />
           </div>
-          <div className="form-row">
-            <label>Priority</label>
-            <select value={form.priority} onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value }))}>
+          <div className={formRow}>
+            <label className={fieldLabel}>Priority</label>
+            <select className={input} value={form.priority} onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value }))}>
               <option value="normal">Normal</option>
               <option value="high">High</option>
             </select>
           </div>
-          <button className="btn btn-primary" type="submit" disabled={saving}>
+          <button className={btnPrimary} type="submit" disabled={saving}>
             {saving ? <span className="spinner" /> : 'Post announcement'}
           </button>
         </form>
@@ -124,17 +129,18 @@ export default function AnnouncementsPage() {
       {!items ? (
         <span className="spinner" />
       ) : items.length === 0 ? (
-        <p className="muted">No announcements yet.</p>
+        <p className={muted}>No announcements yet.</p>
       ) : (
-        <div className="notif-list">
+        /* `.notif-list` / `.notif-item` / `.badge` never had any CSS. */
+        <div>
           {items.map((a) => (
-            <div key={a.id} className="notif-item">
-              <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
-                <span className={`badge${a.priority === 'high' ? ' badge-high' : ''}`}>{a.priority}</span>
+            <div key={a.id}>
+              <div className="flex items-center gap-4">
+                <span>{a.priority}</span>
                 <strong>{a.title}</strong>
               </div>
-              {a.message && <p style={{ margin: '.25rem 0 0' }}>{a.message}</p>}
-              <small className="muted">
+              {a.message && <p className="mt-1">{a.message}</p>}
+              <small className={muted}>
                 {a.events?.event_name || a.event_id} · {a.created_at}
               </small>
             </div>

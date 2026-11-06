@@ -18,6 +18,7 @@ import {
   pageTitle,
   table,
   tableRow,
+  tableWrap,
   textarea,
   thMuted,
 } from '../lib/ui'
@@ -285,39 +286,41 @@ export default function EventsPage() {
               </button>
             ))}
           </div>
-        <table className={table}>
-          <thead>
-            <tr>
-              <th className={thMuted}>Event</th>
-              <th className={thMuted}>Date</th>
-              <th className={thMuted}>Venue</th>
-              <th className={thMuted}>Sessions</th>
-              <th className={thMuted}>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {events
-              .filter((e) => filter === 'all' || (e.status ?? 'upcoming') === filter)
-              .map((e) => (
-              <tr key={e.id} className={tableRow}>
-                <td>
-                  <Link to={`/events/${e.event_id}`} className={link}>
-                    {e.event_name}
-                  </Link>
-                </td>
-                <td>{e.event_date}</td>
-                <td>{e.venue || '-'}</td>
-                <td>
-                  {e.has_am_session ? 'AM' : ''}
-                  {e.has_am_session && e.has_pm_session ? ' + ' : ''}
-                  {e.has_pm_session ? 'PM' : ''}
-                  {!e.has_am_session && !e.has_pm_session ? '-' : ''}
-                </td>
-                <td>{e.status ?? 'upcoming'}</td>
+        <div className={tableWrap}>
+          <table className={table}>
+            <thead>
+              <tr>
+                <th className={thMuted}>Event</th>
+                <th className={thMuted}>Date</th>
+                <th className={thMuted}>Venue</th>
+                <th className={thMuted}>Sessions</th>
+                <th className={thMuted}>Status</th>
               </tr>
-            ))}
-          </tbody>
+            </thead>
+            <tbody>
+              {events
+                .filter((e) => filter === 'all' || (e.status ?? 'upcoming') === filter)
+                .map((e) => (
+                  <tr key={e.id} className={tableRow}>
+                    <td>
+                      <Link to={`/events/${e.event_id}`} className={link}>
+                        {e.event_name}
+                      </Link>
+                    </td>
+                    <td>{e.event_date}</td>
+                    <td>{e.venue || '-'}</td>
+                    <td>
+                      {e.has_am_session ? 'AM' : ''}
+                      {e.has_am_session && e.has_pm_session ? ' + ' : ''}
+                      {e.has_pm_session ? 'PM' : ''}
+                      {!e.has_am_session && !e.has_pm_session ? '-' : ''}
+                    </td>
+                    <td>{e.status ?? 'upcoming'}</td>
+                  </tr>
+                ))}
+            </tbody>
           </table>
+        </div>
         </>
       )}
     </div>

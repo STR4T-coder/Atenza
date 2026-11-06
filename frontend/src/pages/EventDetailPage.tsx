@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import type { AttendanceEvent, AttendanceRecord, AttendanceSummary } from '../lib/types'
 import { canCreateEvents } from '../lib/types'
-import { btn, card, flash, flashError, link, muted, pageTitle, table, tableRow, thMuted } from '../lib/ui'
+import { btn, card, flash, flashError, link, muted, pageTitle, table, tableRow, tableWrap, thMuted } from '../lib/ui'
 
 interface StudentInfo {
   student_id: string
@@ -193,24 +193,26 @@ export default function EventDetailPage() {
         {cutoffRows.length === 0 ? (
           <p className={muted}>No sessions configured for this event.</p>
         ) : (
-          <table className={table}>
-            <thead>
-              <tr>
-                <th className={thMuted}>Session</th>
-                <th className={thMuted}>Starts</th>
-                <th className={thMuted}>Cutoff</th>
-              </tr>
-            </thead>
-            <tbody>
-              {cutoffRows.map(([label, start, cutoff]) => (
-                <tr key={label} className={tableRow}>
-                  <td>{label}</td>
-                  <td>{start}</td>
-                  <td>{cutoff}</td>
+          <div className={tableWrap}>
+            <table className={table}>
+              <thead>
+                <tr>
+                  <th className={thMuted}>Session</th>
+                  <th className={thMuted}>Starts</th>
+                  <th className={thMuted}>Cutoff</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {cutoffRows.map(([label, start, cutoff]) => (
+                  <tr key={label} className={tableRow}>
+                    <td>{label}</td>
+                    <td>{start}</td>
+                    <td>{cutoff}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
 
@@ -224,34 +226,36 @@ export default function EventDetailPage() {
           <button className={`${btn} mb-2`} type="button" onClick={exportCsv}>
             Export CSV
           </button>
-          <table className={table}>
-            <thead>
-              <tr>
-                <th className={thMuted}>Student</th>
-                <th className={thMuted}>AM</th>
-                <th className={thMuted}>PM</th>
-                <th className={thMuted}>Overall</th>
-              </tr>
-            </thead>
-            <tbody>
-              {summaries.map((s) => (
-                <tr key={s.id} className={tableRow}>
-                  <td>
-                    {s.student_id} — {nameOf(s.student_id)}
-                  </td>
-                  <td>{s.am_status ?? '-'}</td>
-                  <td>{s.pm_status ?? '-'}</td>
-                  <td>
-                    {s.overall_status === 'Present' && <span className="text-[#7CFC00]">Present</span>}
-                    {s.overall_status === 'Late' && <span className="text-[#FFD700]">Late</span>}
-                    {s.overall_status === 'Incomplete' && <span className="text-[#FFA500]">Incomplete</span>}
-                    {s.overall_status === 'Absent' && <span className="text-[#FF6347]">Absent</span>}
-                    {!s.overall_status && '-'}
-                  </td>
+          <div className={tableWrap}>
+            <table className={table}>
+              <thead>
+                <tr>
+                  <th className={thMuted}>Student</th>
+                  <th className={thMuted}>AM</th>
+                  <th className={thMuted}>PM</th>
+                  <th className={thMuted}>Overall</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {summaries.map((s) => (
+                  <tr key={s.id} className={tableRow}>
+                    <td>
+                      {s.student_id} — {nameOf(s.student_id)}
+                    </td>
+                    <td>{s.am_status ?? '-'}</td>
+                    <td>{s.pm_status ?? '-'}</td>
+                    <td>
+                      {s.overall_status === 'Present' && <span className="text-[#7CFC00]">Present</span>}
+                      {s.overall_status === 'Late' && <span className="text-[#FFD700]">Late</span>}
+                      {s.overall_status === 'Incomplete' && <span className="text-[#FFA500]">Incomplete</span>}
+                      {s.overall_status === 'Absent' && <span className="text-[#FF6347]">Absent</span>}
+                      {!s.overall_status && '-'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </>
       )}
 
@@ -261,26 +265,28 @@ export default function EventDetailPage() {
       ) : records.length === 0 ? (
         <p className={muted}>No scans yet.</p>
       ) : (
-        <table className={table}>
-          <thead>
-            <tr>
-              <th className={thMuted}>Time</th>
-              <th className={thMuted}>Student</th>
-              <th className={thMuted}>Session</th>
-              <th className={thMuted}>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {records.map((r) => (
-              <tr key={r.id} className={tableRow}>
-                <td>{r.scan_time?.replace('T', ' ').slice(0, 19)}</td>
-                <td>{r.student_name}</td>
-                <td>{SESSION_LABELS[r.session_type] ?? r.session_type}</td>
-                <td>{r.status}</td>
+        <div className={tableWrap}>
+          <table className={table}>
+            <thead>
+              <tr>
+                <th className={thMuted}>Time</th>
+                <th className={thMuted}>Student</th>
+                <th className={thMuted}>Session</th>
+                <th className={thMuted}>Status</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {records.map((r) => (
+                <tr key={r.id} className={tableRow}>
+                  <td>{r.scan_time?.replace('T', ' ').slice(0, 19)}</td>
+                  <td>{r.student_name}</td>
+                  <td>{SESSION_LABELS[r.session_type] ?? r.session_type}</td>
+                  <td>{r.status}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   )

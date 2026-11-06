@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import type { AttendanceEvent } from '../lib/types'
 import { canAccessAdminPanel, canCreateEvents } from '../lib/types'
 import { supabase } from '../lib/supabase'
-import { flash, flashError, link, muted, pageTitle, table, tableRow, thMuted } from '../lib/ui'
+import { flash, flashError, link, muted, pageTitle, table, tableRow, tableWrap, thMuted } from '../lib/ui'
 
 export default function DashboardPage() {
   const { profile, roles } = useAuth()
@@ -39,36 +39,38 @@ export default function DashboardPage() {
       ) : events.length === 0 ? (
         <p className={muted}>No events yet.</p>
       ) : (
-        <table className={table}>
-          <thead>
-            <tr>
-              <th className={thMuted}>Event</th>
-              <th className={thMuted}>Date</th>
-              <th className={thMuted}>Venue</th>
-              <th className={thMuted}>Status</th>
-              <th className={thMuted}>QR</th>
-            </tr>
-          </thead>
-          <tbody>
-            {events.map((e) => (
-              <tr key={e.id} className={tableRow}>
-                <td>
-                  <Link to={`/events/${e.event_id}`} className={link}>
-                    {e.event_name}
-                  </Link>
-                </td>
-                <td>{e.event_date}</td>
-                <td>{e.venue ?? '-'}</td>
-                <td>{e.status ?? 'upcoming'}</td>
-                <td>
-                  <Link to={`/my-qr?event_id=${e.event_id}`} className={link}>
-                    My QR
-                  </Link>
-                </td>
+        <div className={tableWrap}>
+          <table className={table}>
+            <thead>
+              <tr>
+                <th className={thMuted}>Event</th>
+                <th className={thMuted}>Date</th>
+                <th className={thMuted}>Venue</th>
+                <th className={thMuted}>Status</th>
+                <th className={thMuted}>QR</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {events.map((e) => (
+                <tr key={e.id} className={tableRow}>
+                  <td>
+                    <Link to={`/events/${e.event_id}`} className={link}>
+                      {e.event_name}
+                    </Link>
+                  </td>
+                  <td>{e.event_date}</td>
+                  <td>{e.venue ?? '-'}</td>
+                  <td>{e.status ?? 'upcoming'}</td>
+                  <td>
+                    <Link to={`/my-qr?event_id=${e.event_id}`} className={link}>
+                      My QR
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   )

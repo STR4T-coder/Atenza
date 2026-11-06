@@ -16,6 +16,7 @@ import {
   pageTitle,
   table,
   tableRow,
+  tableWrap,
   thMuted,
 } from '../lib/ui'
 
@@ -365,57 +366,59 @@ function UsersTab({
       {rows.length === 0 ? (
         <p className={muted}>No matching users.</p>
       ) : (
-        <table className={table}>
-          <thead>
-            <tr>
-              <th className={thMuted}>ID</th>
-              <th className={thMuted}>Name</th>
-              <th className={thMuted}>Section</th>
-              <th className={thMuted}>Status</th>
-              <th className={thMuted}>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((u) => (
-              <tr key={u.id} className={tableRow}>
-                <td>{u.student_id}</td>
-                <td>
-                  {u.last_name}, {u.first_name}
-                  {u.is_admin === 1 ? ' (admin)' : ''}
-                  {u.auth_user_id ? '' : ' *'}
-                </td>
-                <td>{u.section}</td>
-                <td>
-                  {/* `.pill` never had any CSS — only the inline colour applied. */}
-                  {u.is_active !== 1 ? (
-                    <span className="text-[#FF6347]">disabled</span>
-                  ) : u.is_verified !== 1 ? (
-                    <span className="text-[#FFA500]">unverified</span>
-                  ) : (
-                    <span className="text-[#7CFC00]">active</span>
-                  )}
-                </td>
-                <td className="whitespace-nowrap">
-                  {u.is_verified !== 1 && (
-                    <>
-                      <button className={btnBox} type="button" onClick={() => void onVerify(u)}>
-                        Verify
-                      </button>{' '}
-                    </>
-                  )}
-                  <button className={btnBox} type="button" onClick={() => void onToggle(u)}>
-                    {u.is_active === 1 ? 'Disable' : 'Enable'}
-                  </button>{' '}
-                  {u.is_admin !== 1 && (
-                    <button className={btnBox} type="button" onClick={() => void onDelete(u)}>
-                      Delete
-                    </button>
-                  )}
-                </td>
+        <div className={tableWrap}>
+          <table className={table}>
+            <thead>
+              <tr>
+                <th className={thMuted}>ID</th>
+                <th className={thMuted}>Name</th>
+                <th className={thMuted}>Section</th>
+                <th className={thMuted}>Status</th>
+                <th className={thMuted}>Actions</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.map((u) => (
+                <tr key={u.id} className={tableRow}>
+                  <td>{u.student_id}</td>
+                  <td>
+                    {u.last_name}, {u.first_name}
+                    {u.is_admin === 1 ? ' (admin)' : ''}
+                    {u.auth_user_id ? '' : ' *'}
+                  </td>
+                  <td>{u.section}</td>
+                  <td>
+                    {/* `.pill` never had any CSS — only the inline colour applied. */}
+                    {u.is_active !== 1 ? (
+                      <span className="text-[#FF6347]">disabled</span>
+                    ) : u.is_verified !== 1 ? (
+                      <span className="text-[#FFA500]">unverified</span>
+                    ) : (
+                      <span className="text-[#7CFC00]">active</span>
+                    )}
+                  </td>
+                  <td className="whitespace-nowrap">
+                    {u.is_verified !== 1 && (
+                      <>
+                        <button className={btnBox} type="button" onClick={() => void onVerify(u)}>
+                          Verify
+                        </button>{' '}
+                      </>
+                    )}
+                    <button className={btnBox} type="button" onClick={() => void onToggle(u)}>
+                      {u.is_active === 1 ? 'Disable' : 'Enable'}
+                    </button>{' '}
+                    {u.is_admin !== 1 && (
+                      <button className={btnBox} type="button" onClick={() => void onDelete(u)}>
+                        Delete
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       <p className={muted}>
         <span className={muted}>*</span> no Supabase login linked (pre-imported profile).
@@ -449,71 +452,73 @@ function OfficersTab({
       {nonAdmins.length === 0 ? (
         <p className={muted}>No active non-admin users.</p>
       ) : (
-        <table className={table}>
-          <thead>
-            <tr>
-              <th className={thMuted}>Student</th>
-              <th className={thMuted}>Section</th>
-              <th className={thMuted}>Officer roles</th>
-              <th className={thMuted}>Assign</th>
-            </tr>
-          </thead>
-          <tbody>
-            {nonAdmins.map((u) => {
-              const myRoles = rolesByUser.get(u.id) ?? []
-              const currentRole = myRoles[0] ?? ''
-              return (
-                <tr key={u.id} className={tableRow}>
-                  <td>
-                    {u.last_name}, {u.first_name} {`(${u.student_id})`}
-                  </td>
-                  <td>
-                    {u.section} {u.year_level}
-                  </td>
-                  <td>
-                    {!currentRole ? (
-                      <span className={muted}>—</span>
-                    ) : (
-                      <span>{ROLE_LABELS[currentRole] ?? currentRole}</span>
-                    )}
-                  </td>
-                  <td>
-                    <div className="flex items-center gap-[.35rem]">
-                      <select
-                        value={assignRole[u.id] ?? ''}
-                        onChange={(e) => setAssignRole((s) => ({ ...s, [u.id]: e.target.value }))}
-                      >
-                        <option value="">Choose role…</option>
-                        {ALL_OFFICER_ROLES.map((r) => (
-                          <option key={r} value={r}>
-                            {r}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        className={btnBox}
-                        type="button"
-                        disabled={!assignRole[u.id]}
-                        onClick={() => void onAssign(u, assignRole[u.id])}
-                      >
-                        {currentRole ? 'Change role' : 'Assign role'}
-                      </button>
-                      {currentRole && (
+        <div className={tableWrap}>
+          <table className={table}>
+            <thead>
+              <tr>
+                <th className={thMuted}>Student</th>
+                <th className={thMuted}>Section</th>
+                <th className={thMuted}>Officer roles</th>
+                <th className={thMuted}>Assign</th>
+              </tr>
+            </thead>
+            <tbody>
+              {nonAdmins.map((u) => {
+                const myRoles = rolesByUser.get(u.id) ?? []
+                const currentRole = myRoles[0] ?? ''
+                return (
+                  <tr key={u.id} className={tableRow}>
+                    <td>
+                      {u.last_name}, {u.first_name} {`(${u.student_id})`}
+                    </td>
+                    <td>
+                      {u.section} {u.year_level}
+                    </td>
+                    <td>
+                      {!currentRole ? (
+                        <span className={muted}>—</span>
+                      ) : (
+                        <span>{ROLE_LABELS[currentRole] ?? currentRole}</span>
+                      )}
+                    </td>
+                    <td>
+                      <div className="flex items-center gap-[.35rem]">
+                        <select
+                          value={assignRole[u.id] ?? ''}
+                          onChange={(e) => setAssignRole((s) => ({ ...s, [u.id]: e.target.value }))}
+                        >
+                          <option value="">Choose role…</option>
+                          {ALL_OFFICER_ROLES.map((r) => (
+                            <option key={r} value={r}>
+                              {r}
+                            </option>
+                          ))}
+                        </select>
                         <button
                           className={btnBox}
                           type="button"
-                          onClick={() => void onRemove(u, currentRole)}
+                          disabled={!assignRole[u.id]}
+                          onClick={() => void onAssign(u, assignRole[u.id])}
                         >
-                          Remove role
+                          {currentRole ? 'Change role' : 'Assign role'}
                         </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
+                        {currentRole && (
+                          <button
+                            className={btnBox}
+                            type="button"
+                            onClick={() => void onRemove(u, currentRole)}
+                          >
+                            Remove role
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   )

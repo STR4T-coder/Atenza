@@ -73,12 +73,14 @@ td { overflow-wrap: anywhere; }
    `[animation:queue-in_.25s_ease-out_both]` */
 @keyframes queue-in { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
 
+/* ≤760px the table keeps its legacy 34rem (544px) minimum, which is wider than
+   a phone. The scrolling happens on the wrapper (`tableWrap` in lib/ui.ts) —
+   without it the extra columns are clipped by `html, body { overflow-x: hidden }`
+   and there is no way to reach them. */
 @media (max-width: 760px) {
   table {
     display: block;
     max-width: 100%;
     min-width: 34rem;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
   }
 }

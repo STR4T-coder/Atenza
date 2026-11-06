@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { canUseOfficerTools } from '../lib/types'
-import { card, cardCentered, flash, flashError, muted, pageTitle, table, tableRow, thMuted } from '../lib/ui'
+import { card, cardCentered, flash, flashError, muted, pageTitle, table, tableRow, tableWrap, thMuted } from '../lib/ui'
 
 interface AnalyticsData {
   events: { event_id: string; event_name: string; event_date: string; scans: number; present: number; late: number }[]
@@ -143,35 +143,37 @@ export default function AnalyticsPage() {
                 {data.events.length === 0 ? (
                   <p className={muted}>No events yet.</p>
                 ) : (
-                  <table className={table}>
-                    <thead>
-                      <tr>
-                        <th className={thMuted}>Event</th>
-                        <th className={thMuted}>Date</th>
-                        <th className={thMuted}>Scans</th>
-                        <th className={thMuted}>Present</th>
-                        <th className={thMuted}>Late</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {data.events.map((e) => (
-                        <tr key={e.event_id} className={tableRow}>
-                          <td>{e.event_name}</td>
-                          <td>{e.event_date}</td>
-                          <td>{e.scans}</td>
-                          <td>{e.present}</td>
-                          <td>{e.late}</td>
+                  <div className={tableWrap}>
+                    <table className={table}>
+                      <thead>
+                        <tr>
+                          <th className={thMuted}>Event</th>
+                          <th className={thMuted}>Date</th>
+                          <th className={thMuted}>Scans</th>
+                          <th className={thMuted}>Present</th>
+                          <th className={thMuted}>Late</th>
                         </tr>
-                      ))}
-                      <tr>
-                        <td><strong>Total</strong></td>
-                        <td />
-                        <td><strong>{totalScans}</strong></td>
-                        <td><strong>{totalPresent}</strong></td>
-                        <td />
-                      </tr>
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {data.events.map((e) => (
+                          <tr key={e.event_id} className={tableRow}>
+                            <td>{e.event_name}</td>
+                            <td>{e.event_date}</td>
+                            <td>{e.scans}</td>
+                            <td>{e.present}</td>
+                            <td>{e.late}</td>
+                          </tr>
+                        ))}
+                        <tr>
+                          <td><strong>Total</strong></td>
+                          <td />
+                          <td><strong>{totalScans}</strong></td>
+                          <td><strong>{totalPresent}</strong></td>
+                          <td />
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
                 )}
               </div>
 

@@ -75,6 +75,12 @@ export const link = 'text-brand-soft no-underline'
 /** `table { width:100%; border-collapse: collapse }` */
 export const table = 'w-full border-collapse'
 
+/** Wraps every `<table>` so the ≤760px rule (`min-width: 34rem`, wider than a
+ *  phone) can be reached: without a scrolling ancestor the excess columns are
+ *  clipped by `html, body { overflow-x: hidden }`. Desktop is untouched (at
+ *  100% width the table never overflows its container). */
+export const tableWrap = 'max-[760px]:overflow-x-auto'
+
 /** `<tr style={{ borderBottom: '1px solid #333' }}>` */
 export const tableRow = 'border-b border-x-0 border-t-0 border-solid border-line'
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { flushPendingScans, listPendingScans, onNetworkChange, type PendingScan } from '../lib/offline'
-import { btnPrimary, card, flash, flashSuccess, link, muted, pageTitle, table, tableRow, thMuted } from '../lib/ui'
+import { btnPrimary, card, flash, flashSuccess, link, muted, pageTitle, table, tableRow, tableWrap, thMuted } from '../lib/ui'
 
 export default function OfflinePage() {
   const [online, setOnline] = useState(navigator.onLine)
@@ -46,26 +46,28 @@ export default function OfflinePage() {
           <p className={muted}>Nothing queued.</p>
         ) : (
           <>
-            <table className={`${table} mb-4`}>
-              <thead>
-                <tr>
-                  <th className={thMuted}>Student</th>
-                  <th className={thMuted}>Event</th>
-                  <th className={thMuted}>Session</th>
-                  <th className={thMuted}>Scanned at</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pending.map((p) => (
-                  <tr key={p.id} className={tableRow}>
-                    <td>{p.student_id}</td>
-                    <td>{p.event_id}</td>
-                    <td>{p.session_type}</td>
-                    <td>{p.scan_time.replace('T', ' ').slice(0, 19)}</td>
+            <div className={`${tableWrap} mb-4`}>
+              <table className={table}>
+                <thead>
+                  <tr>
+                    <th className={thMuted}>Student</th>
+                    <th className={thMuted}>Event</th>
+                    <th className={thMuted}>Session</th>
+                    <th className={thMuted}>Scanned at</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {pending.map((p) => (
+                    <tr key={p.id} className={tableRow}>
+                      <td>{p.student_id}</td>
+                      <td>{p.event_id}</td>
+                      <td>{p.session_type}</td>
+                      <td>{p.scan_time.replace('T', ' ').slice(0, 19)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
             <button className={btnPrimary} type="button" onClick={replay} disabled={flushing || !online}>
               {flushing ? <span className="spinner" /> : 'Replay now'}
             </button>

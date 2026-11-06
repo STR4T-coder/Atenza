@@ -22,6 +22,7 @@ import {
   pageTitle,
   table,
   tableRow,
+  tableWrap,
   thMuted,
 } from '../lib/ui'
 
@@ -391,28 +392,30 @@ export default function ScanPage() {
       {recent.length === 0 ? (
         <p className={muted}>No scans recorded for this event yet.</p>
       ) : (
-        <table className={table}>
-          <thead>
-            <tr>
-              <th className={thMuted}>Time</th>
-              <th className={thMuted}>Student</th>
-              <th className={thMuted}>Section</th>
-              <th className={thMuted}>Session</th>
-              <th className={thMuted}>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {recent.map((r) => (
-              <tr key={r.id} className={tableRow}>
-                <td>{r.scan_time?.replace('T', ' ').slice(0, 19)}</td>
-                <td>{r.student_name}</td>
-                <td>{r.section}</td>
-                <td>{SESSION_LABELS[r.session_type] ?? r.session_type}</td>
-                <td>{r.status}</td>
+        <div className={tableWrap}>
+          <table className={table}>
+            <thead>
+              <tr>
+                <th className={thMuted}>Time</th>
+                <th className={thMuted}>Student</th>
+                <th className={thMuted}>Section</th>
+                <th className={thMuted}>Session</th>
+                <th className={thMuted}>Status</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {recent.map((r) => (
+                <tr key={r.id} className={tableRow}>
+                  <td>{r.scan_time?.replace('T', ' ').slice(0, 19)}</td>
+                  <td>{r.student_name}</td>
+                  <td>{r.section}</td>
+                  <td>{SESSION_LABELS[r.session_type] ?? r.session_type}</td>
+                  <td>{r.status}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   )

@@ -351,12 +351,17 @@ function UsersTab({
       )}
       <div className="mb-2 flex items-center gap-2">
         <input
+          aria-label="Search students"
           placeholder="Search ID / name / section…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           className="max-w-[320px] flex-1"
         />
-        <select value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
+        <select
+          aria-label="Filter by verification status"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value as typeof filter)}
+        >
           <option value="all">All</option>
           <option value="pending">Unverified</option>
           <option value="active">Students</option>
@@ -484,6 +489,7 @@ function OfficersTab({
                     <td>
                       <div className="flex items-center gap-[.35rem]">
                         <select
+                          aria-label={`Assign role to ${u.student_id}`}
                           value={assignRole[u.id] ?? ''}
                           onChange={(e) => setAssignRole((s) => ({ ...s, [u.id]: e.target.value }))}
                         >
@@ -570,6 +576,7 @@ function ImportTab({ onDone }: { onDone: () => Promise<void> }) {
           <em>email, contact, date_of_birth</em>. Student IDs must be 7 digits.
         </p>
         <textarea
+          aria-label="Student profiles CSV"
           value={csv}
           onChange={(e) => setCsv(e.target.value)}
           rows={8}

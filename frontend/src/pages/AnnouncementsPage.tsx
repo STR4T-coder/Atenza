@@ -80,8 +80,9 @@ export default function AnnouncementsPage() {
         <form className={`${card} mx-auto mt-8 mb-6`} onSubmit={post}>
           <h3>Post announcement</h3>
           <div className={formRow}>
-            <label className={fieldLabel}>Event</label>
+            <label className={fieldLabel} htmlFor="announcement-event">Event</label>
             <select
+              id="announcement-event"
               className={input}
               value={form.event_id}
               onChange={(e) => setForm((f) => ({ ...f, event_id: e.target.value }))}
@@ -96,8 +97,9 @@ export default function AnnouncementsPage() {
             </select>
           </div>
           <div className={formRow}>
-            <label className={fieldLabel}>Title</label>
+            <label className={fieldLabel} htmlFor="announcement-title">Title</label>
             <input
+              id="announcement-title"
               className={input}
               value={form.title}
               onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
@@ -105,8 +107,9 @@ export default function AnnouncementsPage() {
             />
           </div>
           <div className={formRow}>
-            <label className={fieldLabel}>Message</label>
+            <label className={fieldLabel} htmlFor="announcement-message">Message</label>
             <textarea
+              id="announcement-message"
               className={textarea}
               value={form.message}
               onChange={(e) => setForm((f) => ({ ...f, message: e.target.value }))}
@@ -114,8 +117,8 @@ export default function AnnouncementsPage() {
             />
           </div>
           <div className={formRow}>
-            <label className={fieldLabel}>Priority</label>
-            <select className={input} value={form.priority} onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value }))}>
+            <label className={fieldLabel} htmlFor="announcement-priority">Priority</label>
+            <select id="announcement-priority" className={input} value={form.priority} onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value }))}>
               <option value="normal">Normal</option>
               <option value="high">High</option>
             </select>

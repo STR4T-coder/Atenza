@@ -58,8 +58,9 @@ export default function MyQrPage() {
     <div>
       <h2 className={`${pageTitle} mb-4`}>My attendance QR</h2>
       <div className={formRow}>
-        <label className={fieldLabel}>Choose event</label>
+        <label className={fieldLabel} htmlFor="myqr-event">Choose event</label>
         <select
+          id="myqr-event"
           className={input}
           value={eventId}
           onChange={(e) => setSearchParams(e.target.value ? { event_id: e.target.value } : {})}

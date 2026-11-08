@@ -92,8 +92,9 @@ export default function LoginPage() {
       {mode === 'signin' ? (
         <form onSubmit={signin}>
           <div className={formRow}>
-            <label className={fieldLabel}>Email</label>
+            <label className={fieldLabel} htmlFor="login-email">Email</label>
             <input
+              id="login-email"
               className={input}
               type="email"
               value={email}
@@ -103,8 +104,9 @@ export default function LoginPage() {
             />
           </div>
           <div className={formRow}>
-            <label className={fieldLabel}>Password</label>
+            <label className={fieldLabel} htmlFor="login-password">Password</label>
             <input
+              id="login-password"
               className={input}
               type="password"
               value={password}
@@ -134,8 +136,9 @@ export default function LoginPage() {
       ) : (
         <form onSubmit={forgot}>
           <div className={formRow}>
-            <label className={fieldLabel}>Email</label>
+            <label className={fieldLabel} htmlFor="login-reset-email">Email</label>
             <input
+              id="login-reset-email"
               className={input}
               type="email"
               value={email}

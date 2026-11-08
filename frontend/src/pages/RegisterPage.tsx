@@ -148,16 +148,16 @@ export default function RegisterPage() {
       {step === 'credentials' && (
         <div>
           <div className={formRow}>
-            <label className={fieldLabel}>Email</label>
-            <input className={input} type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            <label className={fieldLabel} htmlFor="register-email">Email</label>
+            <input id="register-email" className={input} type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
           </div>
           <div className={formRow}>
-            <label className={fieldLabel}>Password</label>
-            <input className={input} type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+            <label className={fieldLabel} htmlFor="register-password">Password</label>
+            <input id="register-password" className={input} type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
           </div>
           <div className={formRow}>
-            <label className={fieldLabel}>Confirm password</label>
-            <input className={input} type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
+            <label className={fieldLabel} htmlFor="register-confirm-password">Confirm password</label>
+            <input id="register-confirm-password" className={input} type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
           </div>
           <button className={btnPrimary} onClick={submitCredentials} disabled={loading}>
             {loading ? <span className="spinner" /> : 'Continue'}
@@ -168,31 +168,31 @@ export default function RegisterPage() {
       {step === 'profile' && (
         <form onSubmit={submitProfile}>
           <div className={formRow}>
-            <label className={fieldLabel}>Email (from step 1)</label>
-            <input className={input} type="email" value={email} disabled />
+            <label className={fieldLabel} htmlFor="register-profile-email">Email (from step 1)</label>
+            <input id="register-profile-email" className={input} type="email" value={email} disabled />
           </div>
           <div className={formRow}>
-            <label className={fieldLabel}>Student ID (7 digits)</label>
-            <input className={input} value={studentId} onChange={(e) => setStudentId(e.target.value)} placeholder="2402417" required />
+            <label className={fieldLabel} htmlFor="register-student-id">Student ID (7 digits)</label>
+            <input id="register-student-id" className={input} value={studentId} onChange={(e) => setStudentId(e.target.value)} placeholder="2402417" required />
           </div>
           <div className={grid2}>
             <div className={formRow}>
-              <label className={fieldLabel}>First name</label>
-              <input className={input} value={firstName} onChange={(e) => setFirstName(e.target.value)} required />
+              <label className={fieldLabel} htmlFor="register-first-name">First name</label>
+              <input id="register-first-name" className={input} value={firstName} onChange={(e) => setFirstName(e.target.value)} required />
             </div>
             <div className={formRow}>
-              <label className={fieldLabel}>Middle initial</label>
-              <input className={input} maxLength={1} value={middleInitial} onChange={(e) => setMiddleInitial(e.target.value)} />
+              <label className={fieldLabel} htmlFor="register-middle-initial">Middle initial</label>
+              <input id="register-middle-initial" className={input} maxLength={1} value={middleInitial} onChange={(e) => setMiddleInitial(e.target.value)} />
             </div>
           </div>
           <div className={formRow}>
-            <label className={fieldLabel}>Last name</label>
-            <input className={input} value={lastName} onChange={(e) => setLastName(e.target.value)} required />
+            <label className={fieldLabel} htmlFor="register-last-name">Last name</label>
+            <input id="register-last-name" className={input} value={lastName} onChange={(e) => setLastName(e.target.value)} required />
           </div>
           <div className={grid2}>
             <div className={formRow}>
-              <label className={fieldLabel}>Year level</label>
-              <select className={input} value={year} onChange={(e) => { setYear(e.target.value); setSection('') }} required>
+              <label className={fieldLabel} htmlFor="register-year">Year level</label>
+              <select id="register-year" className={input} value={year} onChange={(e) => { setYear(e.target.value); setSection('') }} required>
                 <option value="">Select year</option>
                 {Object.keys(YEAR_SECTIONS).map((y) => (
                   <option key={y} value={y}>{y}</option>
@@ -200,8 +200,8 @@ export default function RegisterPage() {
               </select>
             </div>
             <div className={formRow}>
-              <label className={fieldLabel}>Section</label>
-              <select className={input} value={section} onChange={(e) => setSection(e.target.value)} required disabled={!year}>
+              <label className={fieldLabel} htmlFor="register-section">Section</label>
+              <select id="register-section" className={input} value={section} onChange={(e) => setSection(e.target.value)} required disabled={!year}>
                 <option value="">Select section</option>
                 {sections.map((s) => (
                   <option key={s} value={s}>{s}</option>
@@ -211,16 +211,16 @@ export default function RegisterPage() {
           </div>
           <div className={grid2}>
             <div className={formRow}>
-              <label className={fieldLabel}>Gender</label>
-              <select className={input} value={gender} onChange={(e) => setGender(e.target.value)} required>
+              <label className={fieldLabel} htmlFor="register-gender">Gender</label>
+              <select id="register-gender" className={input} value={gender} onChange={(e) => setGender(e.target.value)} required>
                 <option value="">Select</option>
                 <option>Male</option>
                 <option>Female</option>
               </select>
             </div>
             <div className={formRow}>
-              <label className={fieldLabel}>Contact (optional)</label>
-              <input className={input} value={contact} onChange={(e) => setContact(e.target.value)} />
+              <label className={fieldLabel} htmlFor="register-contact">Contact (optional)</label>
+              <input id="register-contact" className={input} value={contact} onChange={(e) => setContact(e.target.value)} />
             </div>
           </div>
           <button className={btnPrimary} type="submit" disabled={loading}>

@@ -149,8 +149,9 @@ export default function EventsPage() {
         <form className={`${card} mx-auto mt-8 mb-6`} onSubmit={createEvent}>
           <h3>Create event</h3>
           <div className={formRow}>
-            <label className={fieldLabel}>Event name</label>
+            <label className={fieldLabel} htmlFor="event-name">Event name</label>
             <input
+              id="event-name"
               className={input}
               value={form.event_name}
               onChange={(e) => setField('event_name', e.target.value)}
@@ -159,8 +160,9 @@ export default function EventsPage() {
             />
           </div>
           <div className={formRow}>
-            <label className={fieldLabel}>Description</label>
+            <label className={fieldLabel} htmlFor="event-description">Description</label>
             <textarea
+              id="event-description"
               className={textarea}
               value={form.description}
               onChange={(e) => setField('description', e.target.value)}
@@ -169,8 +171,9 @@ export default function EventsPage() {
           </div>
           <div className={grid2}>
             <div className={formRow}>
-              <label className={fieldLabel}>Date</label>
+              <label className={fieldLabel} htmlFor="event-date">Date</label>
               <input
+                id="event-date"
                 className={input}
                 type="date"
                 value={form.event_date}
@@ -179,8 +182,9 @@ export default function EventsPage() {
               />
             </div>
             <div className={formRow}>
-              <label className={fieldLabel}>Venue</label>
+              <label className={fieldLabel} htmlFor="event-venue">Venue</label>
               <input
+                id="event-venue"
                 className={input}
                 value={form.venue}
                 onChange={(e) => setField('venue', e.target.value)}
@@ -222,8 +226,9 @@ export default function EventsPage() {
                     ] as const
                   ).map(([key, label]) => (
                     <div className={formRow} key={key}>
-                      <label className={fieldLabel}>{label}</label>
+                      <label className={fieldLabel} htmlFor={`event-${key}`}>{label}</label>
                       <input
+                        id={`event-${key}`}
                         className={input}
                         type="time"
                         value={form[key]}
@@ -245,8 +250,9 @@ export default function EventsPage() {
                     ] as const
                   ).map(([key, label]) => (
                     <div className={formRow} key={key}>
-                      <label className={fieldLabel}>{label}</label>
+                      <label className={fieldLabel} htmlFor={`event-${key}`}>{label}</label>
                       <input
+                        id={`event-${key}`}
                         className={input}
                         type="time"
                         value={form[key]}

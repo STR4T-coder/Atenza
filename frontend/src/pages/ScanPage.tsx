@@ -263,8 +263,8 @@ export default function ScanPage() {
 
       <div className={grid2}>
         <div className={formRow}>
-          <label className={fieldLabel}>Event</label>
-          <select className={input} value={selectedEvent} onChange={(e) => void pickEvent(e.target.value)}>
+          <label className={fieldLabel} htmlFor="scan-event">Event</label>
+          <select id="scan-event" className={input} value={selectedEvent} onChange={(e) => void pickEvent(e.target.value)}>
             {events.map((ev) => (
               <option key={ev.event_id} value={ev.event_id}>
                 {ev.event_name} — {ev.event_date}
@@ -273,8 +273,8 @@ export default function ScanPage() {
           </select>
         </div>
         <div className={formRow}>
-          <label className={fieldLabel}>Session type</label>
-          <select className={input} value={sessionType} onChange={(e) => setSessionType(e.target.value)}>
+          <label className={fieldLabel} htmlFor="scan-session-type">Session type</label>
+          <select id="scan-session-type" className={input} value={sessionType} onChange={(e) => setSessionType(e.target.value)}>
             {SESSION_TYPES.map((s) => (
               <option key={s} value={s}>
                 {SESSION_LABELS[s]}
@@ -323,8 +323,9 @@ export default function ScanPage() {
               unusable on the app's main fallback path (type the ID instead of
               scanning), so the button opts out with `w-auto!`. */}
           <div className="flex-1">
-            <label className={fieldLabel}>Student ID (7 digits)</label>
+            <label className={fieldLabel} htmlFor="scan-manual-id">Student ID (7 digits)</label>
             <input
+              id="scan-manual-id"
               className={input}
               value={manualId}
               onChange={(e) => setManualId(e.target.value.replace(/\D/g, '').slice(0, 7))}

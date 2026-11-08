@@ -70,8 +70,9 @@ export default function LinkProfilePage() {
 
       <form onSubmit={handleLink} className="mt-4">
         <div className={formRow}>
-          <label className={fieldLabel}>Student ID</label>
+          <label className={fieldLabel} htmlFor="link-student-id">Student ID</label>
           <input
+            id="link-student-id"
             className={input}
             type="text"
             value={studentId}

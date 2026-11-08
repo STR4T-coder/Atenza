@@ -123,7 +123,7 @@ export default function AnnouncementsPage() {
               <option value="high">High</option>
             </select>
           </div>
-          <button className={btnPrimary} type="submit" disabled={saving}>
+          <button className={btnPrimary} type="submit" disabled={saving} aria-busy={saving} aria-label={saving ? 'Posting announcement' : undefined}>
             {saving ? <span className="spinner" /> : 'Post announcement'}
           </button>
         </form>

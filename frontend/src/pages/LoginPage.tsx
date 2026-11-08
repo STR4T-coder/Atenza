@@ -115,7 +115,7 @@ export default function LoginPage() {
               autoComplete="current-password"
             />
           </div>
-          <button className={btnPrimary} type="submit" disabled={loading}>
+          <button className={btnPrimary} type="submit" disabled={loading} aria-busy={loading} aria-label={loading ? 'Signing in' : undefined}>
             {loading ? <span className="spinner" /> : 'Sign in'}
           </button>
           {unconfirmedEmail && (
@@ -147,7 +147,7 @@ export default function LoginPage() {
               required
             />
           </div>
-          <button className={btnPrimary} type="submit" disabled={loading}>
+          <button className={btnPrimary} type="submit" disabled={loading} aria-busy={loading} aria-label={loading ? 'Sending reset link' : undefined}>
             {loading ? <span className="spinner" /> : 'Send reset link'}
           </button>
         </form>

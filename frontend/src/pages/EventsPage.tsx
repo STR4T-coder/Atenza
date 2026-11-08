@@ -265,7 +265,7 @@ export default function EventsPage() {
             </div>
           )}
 
-          <button className={btnPrimary} type="submit" disabled={saving}>
+          <button className={btnPrimary} type="submit" disabled={saving} aria-busy={saving} aria-label={saving ? 'Creating event' : undefined}>
             {saving ? <span className="spinner" /> : 'Create event'}
           </button>
         </form>

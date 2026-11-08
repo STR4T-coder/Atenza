@@ -159,7 +159,7 @@ export default function RegisterPage() {
             <label className={fieldLabel} htmlFor="register-confirm-password">Confirm password</label>
             <input id="register-confirm-password" className={input} type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" required />
           </div>
-          <button className={btnPrimary} onClick={submitCredentials} disabled={loading}>
+          <button className={btnPrimary} onClick={submitCredentials} disabled={loading} aria-busy={loading} aria-label={loading ? 'Checking account details' : undefined}>
             {loading ? <span className="spinner" /> : 'Continue'}
           </button>
         </div>
@@ -223,7 +223,7 @@ export default function RegisterPage() {
               <input id="register-contact" className={input} type="tel" value={contact} onChange={(e) => setContact(e.target.value)} autoComplete="tel" />
             </div>
           </div>
-          <button className={btnPrimary} type="submit" disabled={loading}>
+          <button className={btnPrimary} type="submit" disabled={loading} aria-busy={loading} aria-label={loading ? 'Creating account' : undefined}>
             {loading ? <span className="spinner" /> : 'Finish'}
           </button>
         </form>

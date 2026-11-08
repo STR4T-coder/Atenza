@@ -587,7 +587,7 @@ function ImportTab({ onDone }: { onDone: () => Promise<void> }) {
           spellCheck={false}
         />
         <div className="mt-2">
-          <button className={btnPrimary} type="button" onClick={() => void doImport()} disabled={busy}>
+          <button className={btnPrimary} type="button" onClick={() => void doImport()} disabled={busy} aria-busy={busy} aria-label={busy ? 'Importing profiles' : undefined}>
             {busy ? <span className="spinner" /> : 'Import'}
           </button>
           <button className={`${btnBox} ml-2`} type="button" onClick={() => setCsv(TEMPLATE)}>

@@ -332,7 +332,7 @@ export default function ScanPage() {
               placeholder="2402417"
             />
           </div>
-          <button className={`${btnPrimary} w-auto!`} type="submit" disabled={busy}>
+          <button className={`${btnPrimary} w-auto!`} type="submit" disabled={busy} aria-busy={busy} aria-label={busy ? 'Recording scan' : undefined}>
             {busy ? <span className="spinner" /> : 'Record'}
           </button>
         </div>

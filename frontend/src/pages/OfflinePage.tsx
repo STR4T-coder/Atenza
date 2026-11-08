@@ -68,7 +68,7 @@ export default function OfflinePage() {
                 </tbody>
               </table>
             </div>
-            <button className={btnPrimary} type="button" onClick={replay} disabled={flushing || !online}>
+            <button className={btnPrimary} type="button" onClick={replay} disabled={flushing || !online} aria-busy={flushing} aria-label={flushing ? 'Replaying scans' : undefined}>
               {flushing ? <span className="spinner" /> : 'Replay now'}
             </button>
           </>

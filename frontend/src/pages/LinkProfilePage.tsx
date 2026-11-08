@@ -84,7 +84,7 @@ export default function LinkProfilePage() {
             autoComplete="off"
           />
         </div>
-        <button className={btnPrimary} type="submit" disabled={loading}>
+        <button className={btnPrimary} type="submit" disabled={loading} aria-busy={loading} aria-label={loading ? 'Linking profile' : undefined}>
           {loading ? <span className="spinner" /> : 'Link profile'}
         </button>
       </form>

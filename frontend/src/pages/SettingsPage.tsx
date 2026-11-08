@@ -90,7 +90,7 @@ export default function SettingsPage() {
             <label className={fieldLabel} htmlFor="settings-confirm-password">Confirm new password</label>
             <input id="settings-confirm-password" className={input} type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
           </div>
-          <button className={btnPrimary} type="submit" disabled={loading}>
+          <button className={btnPrimary} type="submit" disabled={loading} aria-busy={loading} aria-label={loading ? (recovery ? 'Setting new password' : 'Changing password') : undefined}>
             {loading ? <span className="spinner" /> : recovery ? 'Set new password' : 'Change password'}
           </button>
         </form>

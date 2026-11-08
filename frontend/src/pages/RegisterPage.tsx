@@ -149,15 +149,15 @@ export default function RegisterPage() {
         <div>
           <div className={formRow}>
             <label className={fieldLabel} htmlFor="register-email">Email</label>
-            <input id="register-email" className={input} type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            <input id="register-email" className={input} type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
           </div>
           <div className={formRow}>
             <label className={fieldLabel} htmlFor="register-password">Password</label>
-            <input id="register-password" className={input} type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+            <input id="register-password" className={input} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required />
           </div>
           <div className={formRow}>
             <label className={fieldLabel} htmlFor="register-confirm-password">Confirm password</label>
-            <input id="register-confirm-password" className={input} type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
+            <input id="register-confirm-password" className={input} type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" required />
           </div>
           <button className={btnPrimary} onClick={submitCredentials} disabled={loading}>
             {loading ? <span className="spinner" /> : 'Continue'}
@@ -169,7 +169,7 @@ export default function RegisterPage() {
         <form onSubmit={submitProfile}>
           <div className={formRow}>
             <label className={fieldLabel} htmlFor="register-profile-email">Email (from step 1)</label>
-            <input id="register-profile-email" className={input} type="email" value={email} disabled />
+            <input id="register-profile-email" className={input} type="email" value={email} autoComplete="email" disabled />
           </div>
           <div className={formRow}>
             <label className={fieldLabel} htmlFor="register-student-id">Student ID (7 digits)</label>
@@ -178,16 +178,16 @@ export default function RegisterPage() {
           <div className={grid2}>
             <div className={formRow}>
               <label className={fieldLabel} htmlFor="register-first-name">First name</label>
-              <input id="register-first-name" className={input} value={firstName} onChange={(e) => setFirstName(e.target.value)} required />
+              <input id="register-first-name" className={input} value={firstName} onChange={(e) => setFirstName(e.target.value)} autoComplete="given-name" required />
             </div>
             <div className={formRow}>
               <label className={fieldLabel} htmlFor="register-middle-initial">Middle initial</label>
-              <input id="register-middle-initial" className={input} maxLength={1} value={middleInitial} onChange={(e) => setMiddleInitial(e.target.value)} />
+              <input id="register-middle-initial" className={input} maxLength={1} value={middleInitial} onChange={(e) => setMiddleInitial(e.target.value)} autoComplete="additional-name" />
             </div>
           </div>
           <div className={formRow}>
             <label className={fieldLabel} htmlFor="register-last-name">Last name</label>
-            <input id="register-last-name" className={input} value={lastName} onChange={(e) => setLastName(e.target.value)} required />
+            <input id="register-last-name" className={input} value={lastName} onChange={(e) => setLastName(e.target.value)} autoComplete="family-name" required />
           </div>
           <div className={grid2}>
             <div className={formRow}>
@@ -220,7 +220,7 @@ export default function RegisterPage() {
             </div>
             <div className={formRow}>
               <label className={fieldLabel} htmlFor="register-contact">Contact (optional)</label>
-              <input id="register-contact" className={input} value={contact} onChange={(e) => setContact(e.target.value)} />
+              <input id="register-contact" className={input} type="tel" value={contact} onChange={(e) => setContact(e.target.value)} autoComplete="tel" />
             </div>
           </div>
           <button className={btnPrimary} type="submit" disabled={loading}>

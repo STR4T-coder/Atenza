@@ -79,16 +79,16 @@ export default function SettingsPage() {
           {!recovery && (
             <div className={formRow}>
               <label className={fieldLabel} htmlFor="settings-current-password">Current password</label>
-              <input id="settings-current-password" className={input} type="password" value={current} onChange={(e) => setCurrent(e.target.value)} />
+              <input id="settings-current-password" className={input} type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" />
             </div>
           )}
           <div className={formRow}>
             <label className={fieldLabel} htmlFor="settings-new-password">New password</label>
-            <input id="settings-new-password" className={input} type="password" value={next} onChange={(e) => setNext(e.target.value)} />
+            <input id="settings-new-password" className={input} type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" />
           </div>
           <div className={formRow}>
             <label className={fieldLabel} htmlFor="settings-confirm-password">Confirm new password</label>
-            <input id="settings-confirm-password" className={input} type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+            <input id="settings-confirm-password" className={input} type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
           </div>
           <button className={btnPrimary} type="submit" disabled={loading}>
             {loading ? <span className="spinner" /> : recovery ? 'Set new password' : 'Change password'}

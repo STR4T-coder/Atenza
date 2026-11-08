@@ -38,7 +38,7 @@ export const formRow = 'mb-3'
 export const fieldLabel = 'mb-1 block text-[.8rem] text-muted'
 
 export const input =
-  'w-full min-w-0 max-w-full rounded-box border border-solid border-line bg-page px-3 py-[.6rem] text-[.9rem] text-ink focus:border-brand focus:outline-none'
+  'w-full min-w-0 max-w-full rounded-box border border-solid border-line bg-page px-3 py-[.6rem] text-[.9rem] text-ink focus:border-brand focus:outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-1 focus-visible:outline-brand-soft'
 
 /** `.form-row textarea` only ever got the min/max-width rule — no padding,
  *  border or background — so textareas stay native-looking. */

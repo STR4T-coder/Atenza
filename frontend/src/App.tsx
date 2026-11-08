@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
 import RouteGuard, { AdminGuard, OfficerGuard } from './components/RouteGuard'
 import Layout from './components/Layout'
+import RouteTitle from './components/RouteTitle'
 import LoginPage from './pages/LoginPage'
 import SignInPage from './pages/SignInPage'
 import RegisterPage from './pages/RegisterPage'
@@ -23,6 +24,7 @@ function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
+        <RouteTitle />
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signin" element={<SignInPage />} />

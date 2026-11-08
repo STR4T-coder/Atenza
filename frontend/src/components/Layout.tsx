@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { canAccessAdminPanel, canUseOfficerTools, fullName, isRepresentativeOnly } from '../lib/types'
@@ -51,19 +51,19 @@ export default function Layout({ children }: { children: ReactNode }) {
           DIGITS Attendance
         </h1>
         <nav className="flex min-w-0 flex-wrap items-center justify-end gap-3 max-[760px]:w-full max-[760px]:justify-center max-[760px]:gap-x-[0.7rem] max-[760px]:gap-y-[0.45rem] max-[420px]:gap-x-[0.55rem] max-[420px]:gap-y-[0.4rem]">
-          {!representativeOnly && <Link className={navLink} to="/">Dashboard</Link>}
-          {!representativeOnly && <Link className={navLink} to="/events">Events</Link>}
-          {(isOfficer || representativeOnly) && <Link className={navLink} to="/scan">Scan</Link>}
+          {!representativeOnly && <NavLink className={navLink} to="/" end>Dashboard</NavLink>}
+          {!representativeOnly && <NavLink className={navLink} to="/events">Events</NavLink>}
+          {(isOfficer || representativeOnly) && <NavLink className={navLink} to="/scan">Scan</NavLink>}
           {!representativeOnly && isOfficer && (
-            <Link className={navLink} to="/announcements">Announcements</Link>
+            <NavLink className={navLink} to="/announcements">Announcements</NavLink>
           )}
-          {canAccessAdmin && <Link className={navLink} to="/admin">Admin</Link>}
-          {isOfficer && <Link className={navLink} to="/analytics">Analytics</Link>}
-          <Link className={navLink} to="/my-qr">
+          {canAccessAdmin && <NavLink className={navLink} to="/admin">Admin</NavLink>}
+          {isOfficer && <NavLink className={navLink} to="/analytics">Analytics</NavLink>}
+          <NavLink className={navLink} to="/my-qr">
             {representativeOnly ? 'Student mode' : 'My QR'}
-          </Link>
-          <Link className={navLink} to="/settings">Settings</Link>
-          <Link
+          </NavLink>
+          <NavLink className={navLink} to="/settings">Settings</NavLink>
+          <NavLink
             to="/notifications"
             className={`${navLink} relative inline-flex items-center gap-1`}
             aria-label="Notifications"
@@ -74,7 +74,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                 {unread > 99 ? '99+' : unread}
               </span>
             )}
-          </Link>
+          </NavLink>
           <span className="text-[0.8rem] text-muted max-[760px]:basis-full max-[760px]:text-center">
             {fullName(profile)}
           </span>

@@ -197,9 +197,9 @@ export default function EventDetailPage() {
             <table className={table}>
               <thead>
                 <tr>
-                  <th className={thMuted}>Session</th>
-                  <th className={thMuted}>Starts</th>
-                  <th className={thMuted}>Cutoff</th>
+                  <th scope="col" className={thMuted}>Session</th>
+                  <th scope="col" className={thMuted}>Starts</th>
+                  <th scope="col" className={thMuted}>Cutoff</th>
                 </tr>
               </thead>
               <tbody>
@@ -230,10 +230,10 @@ export default function EventDetailPage() {
             <table className={table}>
               <thead>
                 <tr>
-                  <th className={thMuted}>Student</th>
-                  <th className={thMuted}>AM</th>
-                  <th className={thMuted}>PM</th>
-                  <th className={thMuted}>Overall</th>
+                  <th scope="col" className={thMuted}>Student</th>
+                  <th scope="col" className={thMuted}>AM</th>
+                  <th scope="col" className={thMuted}>PM</th>
+                  <th scope="col" className={thMuted}>Overall</th>
                 </tr>
               </thead>
               <tbody>
@@ -269,10 +269,10 @@ export default function EventDetailPage() {
           <table className={table}>
             <thead>
               <tr>
-                <th className={thMuted}>Time</th>
-                <th className={thMuted}>Student</th>
-                <th className={thMuted}>Session</th>
-                <th className={thMuted}>Status</th>
+                <th scope="col" className={thMuted}>Time</th>
+                <th scope="col" className={thMuted}>Student</th>
+                <th scope="col" className={thMuted}>Session</th>
+                <th scope="col" className={thMuted}>Status</th>
               </tr>
             </thead>
             <tbody>

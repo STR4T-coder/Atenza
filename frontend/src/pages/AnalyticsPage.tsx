@@ -147,11 +147,11 @@ export default function AnalyticsPage() {
                     <table className={table}>
                       <thead>
                         <tr>
-                          <th className={thMuted}>Event</th>
-                          <th className={thMuted}>Date</th>
-                          <th className={thMuted}>Scans</th>
-                          <th className={thMuted}>Present</th>
-                          <th className={thMuted}>Late</th>
+                          <th scope="col" className={thMuted}>Event</th>
+                          <th scope="col" className={thMuted}>Date</th>
+                          <th scope="col" className={thMuted}>Scans</th>
+                          <th scope="col" className={thMuted}>Present</th>
+                          <th scope="col" className={thMuted}>Late</th>
                         </tr>
                       </thead>
                       <tbody>

@@ -296,11 +296,11 @@ export default function EventsPage() {
           <table className={table}>
             <thead>
               <tr>
-                <th className={thMuted}>Event</th>
-                <th className={thMuted}>Date</th>
-                <th className={thMuted}>Venue</th>
-                <th className={thMuted}>Sessions</th>
-                <th className={thMuted}>Status</th>
+                <th scope="col" className={thMuted}>Event</th>
+                <th scope="col" className={thMuted}>Date</th>
+                <th scope="col" className={thMuted}>Venue</th>
+                <th scope="col" className={thMuted}>Sessions</th>
+                <th scope="col" className={thMuted}>Status</th>
               </tr>
             </thead>
             <tbody>

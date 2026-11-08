@@ -399,11 +399,11 @@ export default function ScanPage() {
           <table className={table}>
             <thead>
               <tr>
-                <th className={thMuted}>Time</th>
-                <th className={thMuted}>Student</th>
-                <th className={thMuted}>Section</th>
-                <th className={thMuted}>Session</th>
-                <th className={thMuted}>Status</th>
+                <th scope="col" className={thMuted}>Time</th>
+                <th scope="col" className={thMuted}>Student</th>
+                <th scope="col" className={thMuted}>Section</th>
+                <th scope="col" className={thMuted}>Session</th>
+                <th scope="col" className={thMuted}>Status</th>
               </tr>
             </thead>
             <tbody>

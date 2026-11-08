@@ -375,11 +375,11 @@ function UsersTab({
           <table className={table}>
             <thead>
               <tr>
-                <th className={thMuted}>ID</th>
-                <th className={thMuted}>Name</th>
-                <th className={thMuted}>Section</th>
-                <th className={thMuted}>Status</th>
-                <th className={thMuted}>Actions</th>
+                <th scope="col" className={thMuted}>ID</th>
+                <th scope="col" className={thMuted}>Name</th>
+                <th scope="col" className={thMuted}>Section</th>
+                <th scope="col" className={thMuted}>Status</th>
+                <th scope="col" className={thMuted}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -461,10 +461,10 @@ function OfficersTab({
           <table className={table}>
             <thead>
               <tr>
-                <th className={thMuted}>Student</th>
-                <th className={thMuted}>Section</th>
-                <th className={thMuted}>Officer roles</th>
-                <th className={thMuted}>Assign</th>
+                <th scope="col" className={thMuted}>Student</th>
+                <th scope="col" className={thMuted}>Section</th>
+                <th scope="col" className={thMuted}>Officer roles</th>
+                <th scope="col" className={thMuted}>Assign</th>
               </tr>
             </thead>
             <tbody>

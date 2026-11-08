@@ -50,10 +50,10 @@ export default function OfflinePage() {
               <table className={table}>
                 <thead>
                   <tr>
-                    <th className={thMuted}>Student</th>
-                    <th className={thMuted}>Event</th>
-                    <th className={thMuted}>Session</th>
-                    <th className={thMuted}>Scanned at</th>
+                    <th scope="col" className={thMuted}>Student</th>
+                    <th scope="col" className={thMuted}>Event</th>
+                    <th scope="col" className={thMuted}>Session</th>
+                    <th scope="col" className={thMuted}>Scanned at</th>
                   </tr>
                 </thead>
                 <tbody>

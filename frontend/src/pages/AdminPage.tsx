@@ -311,11 +311,14 @@ function UsersTab({
     <div>
       {/* `.tab-row` / `.tab` / `.tab-active` never had any CSS — these render as
           native buttons, unchanged by the migration. */}
-      <div role="tablist" aria-label="Filter by year level" className="mb-2">
+      {/* These are exclusive filters over one list, not tabs over multiple
+          panels, so they are plain toggle buttons with `aria-pressed` inside a
+          named group. `role="tab"` falsely promised arrow-key navigation and a
+          tabpanel that never existed (WCAG 4.1.2). */}
+      <div role="group" aria-label="Filter by year level" className="mb-2">
         <button
           type="button"
-          role="tab"
-          aria-selected={!year}
+          aria-pressed={!year}
           onClick={() => setDrill('', '')}
         >
           All years ({records.users.length})
@@ -324,8 +327,7 @@ function UsersTab({
           <button
             key={y}
             type="button"
-            role="tab"
-            aria-selected={year === y}
+            aria-pressed={year === y}
             onClick={() => setDrill(y, '')}
           >
             {y} ({yearCounts.get(y) ?? 0})

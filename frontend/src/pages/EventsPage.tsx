@@ -278,14 +278,15 @@ export default function EventsPage() {
       ) : (
         <>
           {/* `.tabs` / `.tab` / `.tab-active` never had any CSS — these render
-              as native buttons, unchanged by the migration. */}
-          <div role="tablist" className="mb-4">
+              as native buttons, unchanged by the migration. They filter one
+              list rather than switching panels, so they expose `aria-pressed`
+              instead of a tablist (WCAG 4.1.2). */}
+          <div role="group" aria-label="Filter by status" className="mb-4">
             {STATUS_TABS.map((t) => (
               <button
                 key={t}
                 type="button"
-                role="tab"
-                aria-selected={filter === t}
+                aria-pressed={filter === t}
                 onClick={() => setFilter(t)}
               >
                 {t === 'all' ? 'All' : t} ({events.filter((e) => t === 'all' || (e.status ?? 'upcoming') === t).length})

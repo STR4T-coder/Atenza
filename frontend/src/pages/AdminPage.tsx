@@ -199,6 +199,10 @@ export default function AdminPage() {
         </div>
       )}
       <div className="mb-4 flex gap-2">
+        {/* Section switch: the active section used to be conveyed by the button
+            fill alone, so assistive tech could not tell which section was
+            showing (WCAG 4.1.2). `aria-pressed` exposes it; the buttons stay
+            direct children of the row so the flex layout is unchanged. */}
         {(
           [
             ['users', 'Users'],
@@ -210,6 +214,7 @@ export default function AdminPage() {
             key={t}
             className={tab === t ? btnPrimary : btnBox}
             type="button"
+            aria-pressed={tab === t}
             onClick={() => setTab(t)}
           >
             {label}

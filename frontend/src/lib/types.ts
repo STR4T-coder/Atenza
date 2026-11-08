@@ -157,8 +157,12 @@ export function canCreateEvents(p: UserProfile | null, roles: string[]): boolean
   return canAccessAdminPanel(p, roles)
 }
 
-export function canPostAnnouncements(roles: string[]): boolean {
-  return roles.some((role) => ADMIN_PANEL_ROLES.includes(role) || DIGITS_OFFICER_ROLES.includes(role))
+export function canPostAnnouncements(p: UserProfile | null, roles: string[]): boolean {
+  // Mirrors migration 004/016b `can_post_announcements()`: super-admin via
+  // `users.is_admin`, or any officer role except Class Representative. The SPA
+  // additionally hides it from Year Reps (UI-only restriction; the DB allows
+  // them — see the gate-drift note in AGENTS.md).
+  return isAdmin(p) || roles.some((role) => ADMIN_PANEL_ROLES.includes(role) || DIGITS_OFFICER_ROLES.includes(role))
 }
 
 export function isRepresentativeOnly(p: UserProfile | null, roles: string[]): boolean {

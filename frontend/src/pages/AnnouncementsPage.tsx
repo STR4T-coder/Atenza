@@ -10,8 +10,8 @@ interface AnnouncementRow extends Announcement {
 }
 
 export default function AnnouncementsPage() {
-  const { roles } = useAuth()
-  const canPost = canPostAnnouncements(roles)
+  const { profile, roles } = useAuth()
+  const canPost = canPostAnnouncements(profile, roles)
 
   const [items, setItems] = useState<AnnouncementRow[] | null>(null)
   const [error, setError] = useState<string | null>(null)

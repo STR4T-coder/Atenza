@@ -10,6 +10,11 @@ import { canAccessAdminPanel, canUseOfficerTools, fullName, isRepresentativeOnly
 const navLink =
   'text-[0.85rem] text-muted no-underline hover:text-ink max-[760px]:text-[0.8rem] max-[420px]:text-[0.75rem]'
 
+/** First tab stop on every route. Sits above the viewport (`-top-20`) until it
+ *  has focus, so it never affects the layout or the visual parity of a page. */
+const skipLink =
+  'fixed -top-20 left-2 z-50 rounded-box border border-solid border-line bg-surface px-3 py-2 text-[0.85rem] text-brand-soft no-underline focus:top-2'
+
 export default function Layout({ children }: { children: ReactNode }) {
   const { profile, roles, signOut } = useAuth()
   const navigate = useNavigate()
@@ -46,6 +51,11 @@ export default function Layout({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen min-h-dvh flex-col">
+      {/* WCAG 2.4.1 (Bypass Blocks, level A): the nav is repeated on every
+          route, so keyboard users must be able to jump past it. Kept off-screen
+          (`fixed -top-20`) instead of display:none so it stays the first
+          tab stop; `focus:top-2` brings it into view. */}
+      <a href="#main" className={skipLink}>Skip to main content</a>
       <header className="flex items-center justify-between gap-4 border-b border-x-0 border-t-0 border-solid border-line bg-surface px-6 py-3 max-[760px]:flex-col max-[760px]:items-stretch max-[760px]:px-4">
         <h1 className="min-w-0 text-[1.1rem] font-bold max-[760px]:text-center max-[760px]:text-base">
           DIGITS Attendance
@@ -87,7 +97,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           </button>
         </nav>
       </header>
-      <main className="mx-auto w-full min-w-0 max-w-[960px] flex-1 p-6 max-[760px]:px-3 max-[760px]:py-4 max-[420px]:px-2 max-[420px]:py-3">
+      <main id="main" tabIndex={-1} className="mx-auto w-full min-w-0 max-w-[960px] flex-1 p-6 outline-none max-[760px]:px-3 max-[760px]:py-4 max-[420px]:px-2 max-[420px]:py-3">
         {children}
       </main>
     </div>

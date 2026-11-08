@@ -66,7 +66,7 @@ export default function LinkProfilePage() {
         imported profile).
       </p>
 
-      {error && <div className={`${flash} ${flashError} mt-4`}>{error}</div>}
+      {error && <div role="alert" className={`${flash} ${flashError} mt-4`}>{error}</div>}
 
       <form onSubmit={handleLink} className="mt-4">
         <div className={formRow}>

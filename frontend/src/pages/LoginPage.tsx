@@ -86,8 +86,8 @@ export default function LoginPage() {
   return (
     <div className={cardCentered}>
       <h2 className={cardTitle}>DIGITS Attendance</h2>
-      {error && <div className={`${flash} ${flashError}`}>{error}</div>}
-      {info && <div className={`${flash} ${flashSuccess}`}>{info}</div>}
+      {error && <div role="alert" className={`${flash} ${flashError}`}>{error}</div>}
+      {info && <div role="status" className={`${flash} ${flashSuccess}`}>{info}</div>}
 
       {mode === 'signin' ? (
         <form onSubmit={signin}>
@@ -119,7 +119,7 @@ export default function LoginPage() {
             {loading ? <span className="spinner" /> : 'Sign in'}
           </button>
           {unconfirmedEmail && (
-            <div className={`${flash} ${flashWarning} mt-3`}>
+            <div role="status" className={`${flash} ${flashWarning} mt-3`}>
               <p className="m-0">Your email isn&apos;t confirmed yet. Check your inbox for a
               confirmation link, or resend it:</p>
               <button
@@ -179,7 +179,7 @@ export default function LoginPage() {
             </svg>
             Continue with Google
           </button>
-          {googleError && <div className={`${flash} ${flashError} mt-2`}>{googleError}</div>}
+          {googleError && <div role="alert" className={`${flash} ${flashError} mt-2`}>{googleError}</div>}
         </>
       )}
 

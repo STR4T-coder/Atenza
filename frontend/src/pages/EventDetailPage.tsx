@@ -138,7 +138,7 @@ export default function EventDetailPage() {
     else navigate('/events')
   }
 
-  if (error) return <div className={`${flash} ${flashError}`}>{error}</div>
+  if (error) return <div role="alert" className={`${flash} ${flashError}`}>{error}</div>
   if (!event) return <span className="spinner" />
 
   const cutoffRows = [

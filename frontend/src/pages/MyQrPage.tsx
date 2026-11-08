@@ -52,7 +52,7 @@ export default function MyQrPage() {
       })
   }, [eventId, profile])
 
-  if (error) return <div className={`${flash} ${flashError}`}>{error}</div>
+  if (error) return <div role="alert" className={`${flash} ${flashError}`}>{error}</div>
 
   return (
     <div>

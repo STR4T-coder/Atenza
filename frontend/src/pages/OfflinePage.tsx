@@ -41,7 +41,7 @@ export default function OfflinePage() {
 
       <div className={`${card} my-4`}>
         <h3>Queued scans ({pending.length})</h3>
-        {result && <div className={`${flash} ${flashSuccess}`}>{result}</div>}
+        {result && <div role="status" className={`${flash} ${flashSuccess}`}>{result}</div>}
         {pending.length === 0 ? (
           <p className={muted}>Nothing queued.</p>
         ) : (

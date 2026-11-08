@@ -65,7 +65,7 @@ export default function AnnouncementsPage() {
   return (
     <div>
       <h2 className={`${pageTitle} mb-4`}>Announcements</h2>
-      {error && <div className={`${flash} ${flashError}`}>{error}</div>}
+      {error && <div role="alert" className={`${flash} ${flashError}`}>{error}</div>}
 
       {canPost && (
         <div className="mb-4">

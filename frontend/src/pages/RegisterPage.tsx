@@ -142,8 +142,8 @@ export default function RegisterPage() {
   return (
     <div className={cardCentered}>
       <h2 className={cardTitle}>Create account</h2>
-      {error && <div className={`${flash} ${flashError}`}>{error}</div>}
-      {info && <div className={`${flash} ${flashSuccess}`}>{info}</div>}
+      {error && <div role="alert" className={`${flash} ${flashError}`}>{error}</div>}
+      {info && <div role="status" className={`${flash} ${flashSuccess}`}>{info}</div>}
 
       {step === 'credentials' && (
         <div>
@@ -231,7 +231,7 @@ export default function RegisterPage() {
 
       {step === 'done' && (
         <div className="text-center">
-          <div className={`${flash} ${flashSuccess}`}>
+          <div role="status" className={`${flash} ${flashSuccess}`}>
             Account created! Supabase sent a confirmation link to <strong>{email}</strong>.
             Click it, then sign in.
           </div>

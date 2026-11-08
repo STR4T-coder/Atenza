@@ -247,7 +247,7 @@ export default function ScanPage() {
     <div>
       <h2 className={`${pageTitle} mb-4`}>Scan QR</h2>
       {flash && (
-        <div className={flash.kind === 'ok' ? `${flashBox} ${flashSuccess}` : `${flashBox} ${flashError}`}>
+        <div role={flash.kind === 'ok' ? 'status' : 'alert'} className={flash.kind === 'ok' ? `${flashBox} ${flashSuccess}` : `${flashBox} ${flashError}`}>
           {flash.text}
         </div>
       )}
@@ -255,7 +255,7 @@ export default function ScanPage() {
       {/* legacy: `flash flash-info` — `.flash-info` was never defined, so this
           banner only ever got the bare `.flash` box. */}
       {pendingCount > 0 && (
-        <div className={flashBox}>
+        <div role="status" className={flashBox}>
           {pendingCount} scan(s) queued offline —{' '}
           <Link to="/offline" className={link}>review & replay</Link>
         </div>

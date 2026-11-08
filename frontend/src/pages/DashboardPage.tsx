@@ -29,7 +29,7 @@ export default function DashboardPage() {
   return (
     <div>
       <h2 className={`${pageTitle} mb-4`}>Dashboard</h2>
-      {error && <div className={`${flash} ${flashError}`}>{error}</div>}
+      {error && <div role="alert" className={`${flash} ${flashError}`}>{error}</div>}
       {canCreate && <p className={muted}>You can create events.</p>}
       {canAccessAdmin && <p className={muted}>You have admin access.</p>}
 

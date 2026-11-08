@@ -194,7 +194,7 @@ export default function AdminPage() {
       <h2 className={`${pageTitle} mb-4`}>Admin</h2>
       <p className={muted}>Signed in as {profile?.student_id}</p>
       {flash && flash.text && (
-        <div className={flash.kind === 'ok' ? `${flashBox} ${flashSuccess}` : `${flashBox} ${flashError}`}>
+        <div role={flash.kind === 'ok' ? 'status' : 'alert'} className={flash.kind === 'ok' ? `${flashBox} ${flashSuccess}` : `${flashBox} ${flashError}`}>
           {flash.text}
         </div>
       )}
@@ -592,9 +592,9 @@ function ImportTab({ onDone }: { onDone: () => Promise<void> }) {
             Fill example
           </button>
         </div>
-        {error && <div className={`${flashBox} ${flashError} mt-3`}>{error}</div>}
+        {error && <div role="alert" className={`${flashBox} ${flashError} mt-3`}>{error}</div>}
         {result && (
-          <div className={`${flashBox} ${flashSuccess} mt-3`}>
+          <div role="status" className={`${flashBox} ${flashSuccess} mt-3`}>
             Imported {result.inserted}, skipped {result.skipped}.
             {result.errors.length > 0 && (
               <ul className="mt-[.4rem] pl-[1.2rem]">

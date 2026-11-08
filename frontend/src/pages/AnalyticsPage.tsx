@@ -78,7 +78,7 @@ export default function AnalyticsPage() {
   return (
     <div>
       <h2 className={`${pageTitle} mb-4`}>Analytics</h2>
-      {error && <div className={`${flash} ${flashError}`}>{error}</div>}
+      {error && <div role="alert" className={`${flash} ${flashError}`}>{error}</div>}
       {!data ? (
         <span className="spinner" />
       ) : (

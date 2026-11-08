@@ -40,7 +40,7 @@ export default function NotificationsPage() {
           Mark all read
         </button>
       </div>
-      {error && <div className={`${flash} ${flashError}`}>{error}</div>}
+      {error && <div role="alert" className={`${flash} ${flashError}`}>{error}</div>}
       {!items ? (
         <span className="spinner" />
       ) : items.length === 0 ? (

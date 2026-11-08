@@ -73,8 +73,8 @@ export default function SettingsPage() {
 
       <div className={card}>
         <h2 className={cardTitle}>Change password</h2>
-        {error && <div className={`${flash} ${flashError}`}>{error}</div>}
-        {message && <div className={`${flash} ${flashSuccess}`}>{message}</div>}
+        {error && <div role="alert" className={`${flash} ${flashError}`}>{error}</div>}
+        {message && <div role="status" className={`${flash} ${flashSuccess}`}>{message}</div>}
         <form onSubmit={changePassword}>
           {!recovery && (
             <div className={formRow}>

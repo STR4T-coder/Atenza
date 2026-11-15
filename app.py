@@ -2052,6 +2052,27 @@ def _purge_user_row(cursor, user_id, student_id, reassign_to):
     cursor.execute("DELETE FROM audit_logs WHERE user_id=?", (user_id,))
     cursor.execute("DELETE FROM users WHERE id=?", (user_id,))
 
+def _delete_supabase_auth_user(auth_user_id):
+    """Best-effort deletion of a Supabase Auth identity via the admin API."""
+    supabase_url = os.environ.get('SUPABASE_URL', '').rstrip('/')
+    service_key = os.environ.get('SUPABASE_SERVICE_ROLE_KEY', '')
+    if not supabase_url or not service_key or not auth_user_id:
+        return False
+    try:
+        import urllib.request
+        req = urllib.request.Request(
+            f"{supabase_url}/auth/v1/admin/users/{auth_user_id}",
+            method='DELETE',
+            headers={'Authorization': f'Bearer {service_key}',
+                     'apikey': service_key},
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return resp.status in (200, 204)
+    except Exception as e:
+        print(f"[delete_user] failed to remove Supabase auth user {auth_user_id}: {e}")
+        return False
+
+
 @app.route('/api/admin/delete-user', methods=['POST'])
 @login_required
 @admin_required
@@ -2067,7 +2088,7 @@ def api_delete_user():
             return jsonify({'error': 'Cannot delete your own account'}), 400
         conn = get_db()
         cursor = conn.cursor()
-        cursor.execute("SELECT id, student_id, is_admin FROM users WHERE id=? AND org_id=?", (user_id, active_org_id()))
+        cursor.execute("SELECT id, student_id, is_admin, auth_user_id FROM users WHERE id=? AND org_id=?", (user_id, active_org_id()))
         target = cursor.fetchone()
         if not target:
             conn.close()
@@ -2080,10 +2101,15 @@ def api_delete_user():
                 conn.close()
                 return jsonify({'error': 'Cannot delete the last admin (ADMIN001)'}), 400
         student_id = target['student_id']
+        auth_user_id = target['auth_user_id']
         # Cleanup related rows + re-point content owned by this member to the acting admin
         _purge_user_row(cursor, user_id, student_id, session['user_id'])
         conn.commit()
         conn.close()
+        # Best-effort removal of the linked Supabase Auth identity so it cannot
+        # sign in as an orphan (no local profile).
+        if auth_user_id:
+            _delete_supabase_auth_user(auth_user_id)
         log_action(session['user_id'], 'delete_user', f"Deleted user {student_id} (id {user_id})")
         return jsonify({'success': True, 'message': f"User {student_id} deleted"})
     except Exception as e:
@@ -2104,11 +2130,12 @@ def api_delete_users():
         cursor = conn.cursor()
         deleted = 0
         errors = []
+        auth_ids = []
         for user_id in user_ids:
             if str(user_id) == str(session.get('user_id')):
                 errors.append('user %s: cannot delete own account' % user_id)
                 continue
-            cursor.execute("SELECT id, student_id, is_admin FROM users WHERE id=? AND org_id=?", (user_id, active_org_id()))
+            cursor.execute("SELECT id, student_id, is_admin, auth_user_id FROM users WHERE id=? AND org_id=?", (user_id, active_org_id()))
             target = cursor.fetchone()
             if not target:
                 errors.append('user %s: not found' % user_id)
@@ -2122,10 +2149,14 @@ def api_delete_users():
                     errors.append('%s: last remaining admin' % target['student_id'])
                     continue
             student_id = target['student_id']
+            if target['auth_user_id']:
+                auth_ids.append(target['auth_user_id'])
             _purge_user_row(cursor, user_id, student_id, session['user_id'])
             deleted += 1
         conn.commit()
         conn.close()
+        for aid in auth_ids:
+            _delete_supabase_auth_user(aid)
         if deleted:
             log_action(session['user_id'], 'bulk_delete_users', f"Bulk deleted {deleted} users")
         return jsonify({'success': True, 'deleted': deleted, 'errors': errors[:10]})
@@ -2145,12 +2176,13 @@ def api_delete_all_members():
         conn = get_db()
         cursor = conn.cursor()
         cursor.execute(
-            "SELECT id, student_id FROM users WHERE COALESCE(is_admin, 0) = 0 "
+            "SELECT id, student_id, auth_user_id FROM users WHERE COALESCE(is_admin, 0) = 0 "
             "AND id <> ? AND student_id <> 'ADMIN001' AND org_id = ? ORDER BY id",
             (admin_id, active_org_id()))
         rows = cursor.fetchall()
         ids = [r['id'] for r in rows]
         sids = [r['student_id'] for r in rows]
+        auth_ids = [r['auth_user_id'] for r in rows if r['auth_user_id']]
         skipped = []
         if ids:
             # re-point content other members depend on to the acting admin
@@ -2170,6 +2202,8 @@ def api_delete_all_members():
             skipped.append('no deletable members')
         conn.commit()
         conn.close()
+        for aid in auth_ids:
+            _delete_supabase_auth_user(aid)
         deleted = len(ids)
         log_action(admin_id, 'delete_all_members', f"Deleted {deleted} member account(s)")
         return jsonify({'success': True, 'deleted': deleted, 'preserved': skipped})

@@ -1,30 +1,33 @@
+import { Suspense, lazy } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
 import RouteGuard, { AdminGuard, OfficerGuard } from './components/RouteGuard'
 import Layout from './components/Layout'
 import RouteTitle from './components/RouteTitle'
-import LoginPage from './pages/LoginPage'
-import SignInPage from './pages/SignInPage'
-import RegisterPage from './pages/RegisterPage'
-import LinkProfilePage from './pages/LinkProfilePage'
-import DashboardPage from './pages/DashboardPage'
-import SettingsPage from './pages/SettingsPage'
-import AdminPage from './pages/AdminPage'
-import OfficerPage from './pages/OfficerPage'
-import EventsPage from './pages/EventsPage'
-import EventDetailPage from './pages/EventDetailPage'
-import ScanPage from './pages/ScanPage'
-import MyQrPage from './pages/MyQrPage'
-import NotificationsPage from './pages/NotificationsPage'
-import AnnouncementsPage from './pages/AnnouncementsPage'
-import AnalyticsPage from './pages/AnalyticsPage'
-import OfflinePage from './pages/OfflinePage'
+
+const LoginPage = lazy(() => import('./pages/LoginPage'))
+const SignInPage = lazy(() => import('./pages/SignInPage'))
+const RegisterPage = lazy(() => import('./pages/RegisterPage'))
+const LinkProfilePage = lazy(() => import('./pages/LinkProfilePage'))
+const DashboardPage = lazy(() => import('./pages/DashboardPage'))
+const SettingsPage = lazy(() => import('./pages/SettingsPage'))
+const AdminPage = lazy(() => import('./pages/AdminPage'))
+const OfficerPage = lazy(() => import('./pages/OfficerPage'))
+const EventsPage = lazy(() => import('./pages/EventsPage'))
+const EventDetailPage = lazy(() => import('./pages/EventDetailPage'))
+const ScanPage = lazy(() => import('./pages/ScanPage'))
+const MyQrPage = lazy(() => import('./pages/MyQrPage'))
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage'))
+const AnnouncementsPage = lazy(() => import('./pages/AnnouncementsPage'))
+const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'))
+const OfflinePage = lazy(() => import('./pages/OfflinePage'))
 
 function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
         <RouteTitle />
+        <Suspense fallback={<div className="spinner" />}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signin" element={<SignInPage />} />
@@ -152,6 +155,7 @@ function App() {
           />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
       </BrowserRouter>
     </AuthProvider>
   )

@@ -79,7 +79,7 @@ npm.cmd run lint       # oxlint
 - Sync tooling: `@supabase/supabase-js` v2+. `vite-plugin-pwa` generates the SW - do not hand-edit `dist/sw.js`.
 
 ## Verification
-- After code changes: `npm.cmd run build` (in `frontend/`), then `npm.cmd run lint`.
+- After code changes: `npm.cmd run build` (in `frontend/`), then `npm.cmd run lint`, then `npm.cmd run test`.
 - Smoke tests (Node, run from repo root with `SUPABASE_URL`/`SUPABASE_ANON_KEY`/`SUPABASE_SERVICE_ROLE_KEY` exported from `.env`): `frontend/scripts/smoke-phase3.mjs` (scan flow), `smoke-phase4.mjs` (admin/bulk), `smoke-phase5.mjs` (announcements/analytics/status), `smoke-phase6.mjs` (Google profile linking), `smoke-offline10.mjs` (sync idempotency + duplicate-review queue), `verify-rls.mjs` (RLS/RPC behavior), `verify-tenant-isolation.mjs` (cross-org isolation, migration `016`). `seed-admin.mjs` recreates the admin login. Exit 0 = green. Smoke runs create real rows - use `SMOKE-TEST-` prefixed names when cleaning up.
 - DB sanity: `psql ... -c "SELECT event_id,event_name,status FROM public.events ORDER BY created_at DESC LIMIT 5;"`.
 - Manual auth flow: register 7-digit ID -> login -> dashboard -> assign an officer role as ADMIN001 via `/admin` -> officer sees Events/Scan/Analytics.

@@ -86,20 +86,25 @@ def _no_cache_dashboard(response):
         pass
     return response
 
-@app.route('/.well-known/assetlinks.json')
-def android_asset_links():
-    """Publish Android app-link verification after the release fingerprint is configured."""
+def _asset_links_payload():
+    """Android app-link verification records (empty until the fingerprint is set)."""
     fingerprint = os.environ.get('ANDROID_SHA256_CERT_FINGERPRINT')
     if not fingerprint:
-        return jsonify([])
-    return jsonify([{
+        return []
+    return [{
         'relation': ['delegate_permission/common.handle_all_urls'],
         'target': {
             'namespace': 'android_app',
             'package_name': os.environ.get('ANDROID_PACKAGE_NAME', 'ph.edu.digits.attendance'),
             'sha256_cert_fingerprints': [fingerprint],
         },
-    }])
+    }]
+
+
+@app.route('/.well-known/assetlinks.json')
+def android_asset_links():
+    """Publish Android app-link verification after the release fingerprint is configured."""
+    return jsonify(_asset_links_payload())
 
 # ===== CONFIGURATION =====
 UPLOAD_FOLDER = 'static/uploads'
@@ -4263,9 +4268,51 @@ def api_super_admin_set_org_active():
     return redirect(url_for('super_admin_console'))
 
 
+# ===== FRONTEND (React SPA served from frontend/dist) =====
+# The React SPA is the primary UI: it is served at the site root and talks to
+# Supabase directly. The legacy Flask/Jinja UI (incl. the super-admin console)
+# stays reachable under /legacy. Set SERVE_SPA=0 to force the legacy UI.
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+SPA_DIST = os.path.join(BASE_DIR, 'frontend', 'dist')
+
+
+def _make_spa_app(dist_dir):
+    from flask import send_from_directory
+
+    spa = Flask('digits_spa', static_folder=None)
+
+    @spa.route('/', defaults={'asset_path': ''})
+    @spa.route('/<path:asset_path>')
+    def _serve_spa(asset_path):
+        if asset_path:
+            candidate = os.path.join(dist_dir, asset_path)
+            if os.path.isfile(candidate):
+                return send_from_directory(dist_dir, asset_path)
+        return send_from_directory(dist_dir, 'index.html')
+
+    @spa.route('/.well-known/assetlinks.json')
+    def _spa_asset_links():
+        return jsonify(_asset_links_payload())
+
+    return spa
+
+
+def _build_application():
+    """Serve the built SPA at / and mount the legacy Flask app at /legacy."""
+    index_file = os.path.join(SPA_DIST, 'index.html')
+    if os.environ.get('SERVE_SPA', '1') != '0' and os.path.isfile(index_file):
+        from werkzeug.middleware.dispatcher import DispatcherMiddleware
+        return DispatcherMiddleware(_make_spa_app(SPA_DIST), {'/legacy': app})
+    return app
+
+
+application = _build_application()
+
+
 # ===== RUN =====
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
+    debug = os.environ.get('FLASK_DEBUG') == '1'
     try:
         print("=" * 60)
         print("DIGITS Attendance System - PHASE 1")
@@ -4275,6 +4322,10 @@ if __name__ == '__main__':
         print("   Student ID: ADMIN001")
         print("   Password: admin123")
         print("=" * 60)
+        print("Frontend:", "React SPA at / (legacy UI at /legacy)"
+              if application is not app else "legacy Flask UI (SPA dist not built)")
     except Exception:
         pass
-    app.run(host='0.0.0.0', port=port, debug=os.environ.get('FLASK_DEBUG') == '1')
+    from werkzeug.serving import run_simple
+    run_simple('0.0.0.0', port, application, use_reloader=False,
+               use_debugger=os.environ.get('FLASK_DEBUG') == '1')

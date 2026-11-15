@@ -138,7 +138,7 @@ export default function EventsPage() {
 
       {canCreate && (
         <div className="mb-4">
-          <button className={btnPrimary} type="button" onClick={() => setShowForm((s) => !s)}>
+          <button className={btnPrimary} type="button" aria-expanded={showForm} aria-controls="event-form" onClick={() => setShowForm((s) => !s)}>
             {showForm ? 'Close form' : '+ New event'}
           </button>
         </div>
@@ -146,7 +146,7 @@ export default function EventsPage() {
 
       {canCreate && showForm && (
         /* legacy: .card (margin: 2rem auto) with an inline 1.5rem bottom override */
-        <form className={`${card} mx-auto mt-8 mb-6`} onSubmit={createEvent}>
+        <form id="event-form" className={`${card} mx-auto mt-8 mb-6`} onSubmit={createEvent}>
           <h3>Create event</h3>
           <div className={formRow}>
             <label className={fieldLabel} htmlFor="event-name">Event name</label>

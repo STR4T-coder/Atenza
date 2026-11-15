@@ -136,7 +136,8 @@ export const REPRESENTATIVE_ROLES = ['Year Representative', 'Class Representativ
 export const FULL_ACCESS_ROLES = ADMIN_PANEL_ROLES
 
 export const ALL_OFFICER_ROLES = [
-  ...FULL_ACCESS_ROLES,
+  ...ADMIN_PANEL_ROLES,
+  ...DIGITS_OFFICER_ROLES,
   'Year Representative',
   'Class Representative',
 ]

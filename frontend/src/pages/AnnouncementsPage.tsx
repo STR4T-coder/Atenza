@@ -69,7 +69,7 @@ export default function AnnouncementsPage() {
 
       {canPost && (
         <div className="mb-4">
-          <button className={btnPrimary} type="button" onClick={() => setShowForm((s) => !s)}>
+          <button className={btnPrimary} type="button" aria-expanded={showForm} aria-controls="announcement-form" onClick={() => setShowForm((s) => !s)}>
             {showForm ? 'Close form' : '+ New announcement'}
           </button>
         </div>
@@ -77,7 +77,7 @@ export default function AnnouncementsPage() {
 
       {canPost && showForm && (
         /* legacy: .card (margin: 2rem auto) with an inline 1.5rem bottom override */
-        <form className={`${card} mx-auto mt-8 mb-6`} onSubmit={post}>
+        <form id="announcement-form" className={`${card} mx-auto mt-8 mb-6`} onSubmit={post}>
           <h3>Post announcement</h3>
           <div className={formRow}>
             <label className={fieldLabel} htmlFor="announcement-event">Event</label>

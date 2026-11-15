@@ -1,6 +1,7 @@
-# Render Blueprint — DIGITS Attendance SPA (static site)
-# Deploys the Vite/React app from frontend/. The legacy Flask service played
-# by app.py is retired; this static site is the production runtime.
+# Render Blueprint — DIGITS Attendance SPA (REFERENCE ONLY, not used).
+# Production serves the built SPA from app.py at the site root (legacy Flask UI
+# under /legacy); see build.sh + AGENTS.md. This static-site variant is kept
+# only as an alternative deploy shape.
 services:
   - type: web
     name: digits-attendance-spa

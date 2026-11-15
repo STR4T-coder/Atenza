@@ -115,8 +115,8 @@ export default function SuperAdminPage() {
   return (
     <>
       <h1 className={pageTitle}>Super Admin — Organizations</h1>
-      {error && <div className={`${flash} ${flashError}`}>{error}</div>}
-      {notice && <div className={`${flash} ${flashSuccess}`}>{notice}</div>}
+      {error && <div className={`${flash} ${flashError}`} role="alert">{error}</div>}
+      {notice && <div className={`${flash} ${flashSuccess}`} role="status" aria-live="polite">{notice}</div>}
 
       <div className={`${card} mb-4`}>
         <h2 className={cardTitle}>Create organization</h2>
@@ -140,13 +140,13 @@ export default function SuperAdminPage() {
           <table className={table}>
             <thead>
               <tr className={tableRow}>
-                <th className={thMuted}>ID</th>
-                <th className={thMuted}>Name</th>
-                <th className={thMuted}>Slug</th>
-                <th className={thMuted}>Members</th>
-                <th className={thMuted}>Events</th>
-                <th className={thMuted}>Status</th>
-                <th className={thMuted}>Actions</th>
+                <th scope="col" className={thMuted}>ID</th>
+                <th scope="col" className={thMuted}>Name</th>
+                <th scope="col" className={thMuted}>Slug</th>
+                <th scope="col" className={thMuted}>Members</th>
+                <th scope="col" className={thMuted}>Events</th>
+                <th scope="col" className={thMuted}>Status</th>
+                <th scope="col" className={thMuted}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -191,10 +191,10 @@ export default function SuperAdminPage() {
             <table className={table}>
               <thead>
                 <tr className={tableRow}>
-                  <th className={thMuted}>Student ID</th>
-                  <th className={thMuted}>Name</th>
-                  <th className={thMuted}>Admin</th>
-                  <th className={thMuted}>Actions</th>
+                  <th scope="col" className={thMuted}>Student ID</th>
+                  <th scope="col" className={thMuted}>Name</th>
+                  <th scope="col" className={thMuted}>Admin</th>
+                  <th scope="col" className={thMuted}>Actions</th>
                 </tr>
               </thead>
               <tbody>

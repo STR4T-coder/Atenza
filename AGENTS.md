@@ -73,9 +73,9 @@ npm.cmd run lint       # oxlint
 - Free-tier email rate limit: real confirmation/reset emails cap out; app falls back to `email_confirm=True`. Raise quota via custom SMTP in Supabase Dashboard -> Authentication -> SMTP.
 - `delete_user_local` removes local `users` rows but not the Supabase Auth identity, so orphan Auth users can still try to sign in (no profile). Known, unresolved drift.
 - GoTrue JWT claims: `email_confirmed_at` is not in JWTs for identities created via `admin.createUser({ email_confirm: true })` (only `user_metadata.email_verified`). `claim_profile`/`bulk_import` still gate on JWT claims; `link_google_identity` queries `auth.users` instead.
-- No unit-test framework: verification = `npm.cmd run build` + Node smoke scripts + manual flows. `npm run lint` = oxlint (only-export-components/set-state-in-effect warnings are normal repo-wide). No CI config.
+- Verification: `npm.cmd run build`, `npm.cmd run lint`, `npm.cmd run test`. Node smoke scripts + manual flows. `npm run lint` = oxlint (only-export-components/set-state-in-effect warnings are normal repo-wide). CI now runs in `.github/workflows/ci.yml`.
 - Do not commit: `venv/`, `.env`, `frontend/.env.local`, `dist/`, APK/keystore files (`*.apk`, `*.keystore`, `*.jks`, `local.properties` - all gitignored). Secrets stay in root `.env`.
-- Bundle size: pdf/qrcode/html5-qrcode push the single chunk past 500 KiB (Vite warns). Code-splitting via dynamic import is a future option.
+- Bundle size: main chunk ~487KB after route-level code-splitting; `html5-qrcode` is isolated in the lazy ScanPage chunk. Further splitting is optional.
 - Sync tooling: `@supabase/supabase-js` v2+. `vite-plugin-pwa` generates the SW - do not hand-edit `dist/sw.js`.
 
 ## Verification

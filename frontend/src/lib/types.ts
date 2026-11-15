@@ -17,6 +17,7 @@ export interface UserProfile {
   is_verified: number
   is_active: number
   is_admin: number
+  is_super_admin: number
   email_verification_token: string | null
   email_verified_at: string | null
   auth_user_id: string | null
@@ -144,6 +145,10 @@ export const ALL_OFFICER_ROLES = [
 
 export function isAdmin(p: UserProfile | null): boolean {
   return !!p && p.is_admin === 1
+}
+
+export function isSuperAdmin(p: UserProfile | null): boolean {
+  return !!p && p.is_super_admin === 1
 }
 
 export function canAccessAdminPanel(p: UserProfile | null, roles: string[]): boolean {

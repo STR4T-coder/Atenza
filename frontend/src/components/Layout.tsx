@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
-import { canAccessAdminPanel, canUseOfficerTools, fullName, isRepresentativeOnly } from '../lib/types'
+import { canAccessAdminPanel, canUseOfficerTools, fullName, isRepresentativeOnly, isSuperAdmin } from '../lib/types'
 
 // Tailwind migration stage 1: this component is utility-only. Breakpoints are
 // arbitrary (max-[760px] / max-[420px]) to match the legacy media queries in
@@ -48,6 +48,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   const representativeOnly = isRepresentativeOnly(profile, roles)
   const isOfficer = canUseOfficerTools(profile, roles)
   const canAccessAdmin = canAccessAdminPanel(profile, roles)
+  const superAdmin = isSuperAdmin(profile)
 
   return (
     <div className="flex min-h-screen min-h-dvh flex-col">
@@ -68,6 +69,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             <NavLink className={navLink} to="/announcements">Announcements</NavLink>
           )}
           {canAccessAdmin && <NavLink className={navLink} to="/admin">Admin</NavLink>}
+          {superAdmin && <NavLink className={navLink} to="/super-admin">Super Admin</NavLink>}
           {isOfficer && <NavLink className={navLink} to="/analytics">Analytics</NavLink>}
           <NavLink className={navLink} to="/my-qr">
             {representativeOnly ? 'Student mode' : 'My QR'}

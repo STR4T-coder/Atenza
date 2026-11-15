@@ -21,6 +21,7 @@ const NotificationsPage = lazy(() => import('./pages/NotificationsPage'))
 const AnnouncementsPage = lazy(() => import('./pages/AnnouncementsPage'))
 const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'))
 const OfflinePage = lazy(() => import('./pages/OfflinePage'))
+const SuperAdminPage = lazy(() => import('./pages/SuperAdminPage'))
 
 function App() {
   return (
@@ -149,6 +150,16 @@ function App() {
               <RouteGuard>
                 <Layout>
                   <OfflinePage />
+                </Layout>
+              </RouteGuard>
+            }
+          />
+          <Route
+            path="/super-admin"
+            element={
+              <RouteGuard>
+                <Layout>
+                  <SuperAdminPage />
                 </Layout>
               </RouteGuard>
             }

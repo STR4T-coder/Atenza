@@ -26,6 +26,8 @@ export default function SanctionsPage() {
   const [sanctions, setSanctions] = useState<Sanction[]>([])
   const [events, setEvents] = useState<Ev[]>([])
   const [selectedEvent, setSelectedEvent] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -35,11 +37,20 @@ export default function SanctionsPage() {
     setError(null)
     let q = supabase.from('sanctions').select('*, users:users(first_name, last_name)').order('created_at', { ascending: false })
     if (!manager && profile) q = q.eq('user_id', profile.id)
+    if (statusFilter !== 'all') q = q.eq('status', statusFilter)
+    if (selectedEvent) q = q.eq('event_id', selectedEvent)
     const { data, error: e } = await q
     if (e) setError(e.message)
-    else setSanctions((data ?? []) as unknown as Sanction[])
+    else {
+      let rows = (data ?? []) as unknown as Sanction[]
+      if (search.trim()) {
+        const t = search.trim().toLowerCase()
+        rows = rows.filter((s) => s.student_id.toLowerCase().includes(t) || (s.users && `${s.users.first_name} ${s.users.last_name}`.toLowerCase().includes(t)))
+      }
+      setSanctions(rows)
+    }
     setLoading(false)
-  }, [manager, profile])
+  }, [manager, profile, statusFilter, selectedEvent, search])
 
   const loadEvents = useCallback(async () => {
     const { data } = await supabase.from('events').select('event_id, event_name, event_date').order('event_date', { ascending: false })
@@ -56,6 +67,13 @@ export default function SanctionsPage() {
     const { data, error: err } = await supabase.rpc('generate_sanctions', { p_event_id: selectedEvent })
     if (err) setError(err.message)
     else { setNotice(`Generated ${data} sanction(s).`); await loadSanctions() }
+  }
+
+  async function toggleStatus(s: Sanction) {
+    const next = s.status === 'paid' ? 'unpaid' : 'paid'
+    const { error: err } = await supabase.from('sanctions').update({ status: next }).eq('id', s.id)
+    if (err) setError(err.message)
+    else await loadSanctions()
   }
 
   const total = sanctions.reduce((s, x) => s + Number(x.amount || 0), 0)
@@ -85,6 +103,35 @@ export default function SanctionsPage() {
         </div>
       )}
 
+      <div className={`${card} mb-4`}>
+        <h2 className={cardTitle}>Filters</h2>
+        <div className="flex flex-wrap gap-3 items-end">
+          <div className={formRow}>
+            <label className={fieldLabel} htmlFor="f-status">Status</label>
+            <select id="f-status" className={input} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+              <option value="all">All</option>
+              <option value="unpaid">Unpaid</option>
+              <option value="paid">Paid</option>
+            </select>
+          </div>
+          {manager && (
+            <div className={formRow}>
+              <label className={fieldLabel} htmlFor="f-event">Event</label>
+              <select id="f-event" className={input} value={selectedEvent} onChange={(e) => setSelectedEvent(e.target.value)}>
+                <option value="">All events</option>
+                {events.map((ev) => (
+                  <option key={ev.event_id} value={ev.event_id}>{ev.event_name}</option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div className={formRow}>
+            <label className={fieldLabel} htmlFor="f-search">Search student</label>
+            <input id="f-search" className={input} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="name or student ID" />
+          </div>
+        </div>
+      </div>
+
       <div className={card}>
         <h2 className={cardTitle}>{manager ? 'All sanctions' : 'My sanctions'}</h2>
         {loading && <p className={muted}>Loading…</p>}
@@ -98,6 +145,7 @@ export default function SanctionsPage() {
                 <th scope="col" className={thMuted}>Amount</th>
                 <th scope="col" className={thMuted}>Status</th>
                 <th scope="col" className={thMuted}>Created</th>
+                {manager && <th scope="col" className={thMuted}>Actions</th>}
               </tr>
             </thead>
             <tbody>
@@ -109,6 +157,13 @@ export default function SanctionsPage() {
                   <td>₱{Number(s.amount).toFixed(2)}</td>
                   <td>{s.status}</td>
                   <td>{new Date(s.created_at).toLocaleDateString()}</td>
+                  {manager && (
+                    <td>
+                      <button className={btn} type="button" onClick={() => void toggleStatus(s)}>
+                        {s.status === 'paid' ? 'Mark unpaid' : 'Mark paid'}
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

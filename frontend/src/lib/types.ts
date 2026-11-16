@@ -151,6 +151,12 @@ export function isSuperAdmin(p: UserProfile | null): boolean {
   return !!p && p.is_super_admin === 1
 }
 
+export const SANCTION_MANAGER_ROLES = ['President', 'Treasurer', 'Deputy Treasurer', 'Auditor', 'Deputy Auditor']
+
+export function canManageSanctions(p: UserProfile | null, roles: string[]): boolean {
+  return isAdmin(p) || isSuperAdmin(p) || roles.some((r) => SANCTION_MANAGER_ROLES.includes(r))
+}
+
 export function canAccessAdminPanel(p: UserProfile | null, roles: string[]): boolean {
   return isAdmin(p) || roles.some((role) => ADMIN_PANEL_ROLES.includes(role))
 }

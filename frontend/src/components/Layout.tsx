@@ -75,6 +75,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             {representativeOnly ? 'Student mode' : 'My QR'}
           </NavLink>
           <NavLink className={navLink} to="/settings">Settings</NavLink>
+          <NavLink className={navLink} to="/sanctions">Sanctions</NavLink>
           <NavLink
             to="/notifications"
             className={`${navLink} relative inline-flex items-center gap-1`}

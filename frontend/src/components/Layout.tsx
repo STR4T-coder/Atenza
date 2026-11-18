@@ -19,6 +19,10 @@ export default function Layout({ children }: { children: ReactNode }) {
   const { profile, roles, signOut } = useAuth()
   const navigate = useNavigate()
   const [unread, setUnread] = useState(0)
+  const [repMode, setRepMode] = useState<'officer' | 'student'>(() => {
+    if (typeof window === 'undefined') return 'officer'
+    return (window.localStorage.getItem('repMode') as 'officer' | 'student') || 'officer'
+  })
 
   useEffect(() => {
     if (!profile) return
@@ -48,6 +52,13 @@ export default function Layout({ children }: { children: ReactNode }) {
   const representativeOnly = isRepresentativeOnly(profile, roles)
   const isOfficer = canUseOfficerTools(profile, roles)
   const canAccessAdmin = canAccessAdminPanel(profile, roles)
+
+  function toggleRepMode() {
+    const next = repMode === 'officer' ? 'student' : 'officer'
+    setRepMode(next)
+    window.localStorage.setItem('repMode', next)
+    navigate(next === 'officer' ? '/scan' : '/')
+  }
   const superAdmin = isSuperAdmin(profile)
 
   return (
@@ -64,7 +75,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         <nav className="flex min-w-0 flex-wrap items-center justify-end gap-3 max-[760px]:w-full max-[760px]:justify-center max-[760px]:gap-x-[0.7rem] max-[760px]:gap-y-[0.45rem] max-[420px]:gap-x-[0.55rem] max-[420px]:gap-y-[0.4rem]">
           {!representativeOnly && <NavLink className={navLink} to="/" end>Dashboard</NavLink>}
           {!representativeOnly && <NavLink className={navLink} to="/events">Events</NavLink>}
-          {(isOfficer || representativeOnly) && <NavLink className={navLink} to="/scan">Scan</NavLink>}
+          {(isOfficer || (representativeOnly && repMode === 'officer')) && <NavLink className={navLink} to="/scan">Scan</NavLink>}
           {!representativeOnly && isOfficer && (
             <NavLink className={navLink} to="/announcements">Announcements</NavLink>
           )}
@@ -92,6 +103,15 @@ export default function Layout({ children }: { children: ReactNode }) {
           <span className="text-[0.8rem] text-muted max-[760px]:basis-full max-[760px]:text-center">
             {fullName(profile)}
           </span>
+          {representativeOnly && (
+            <button
+              type="button"
+              onClick={toggleRepMode}
+              className="cursor-pointer border-0 bg-transparent p-0 text-[0.85rem] text-brand-soft max-[760px]:text-[0.8rem] max-[420px]:text-[0.75rem]"
+            >
+              {repMode === 'officer' ? 'Student mode' : 'Officer mode'}
+            </button>
+          )}
           <button
             type="button"
             onClick={logout}

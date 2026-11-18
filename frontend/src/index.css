@@ -14,47 +14,55 @@
    are gone — every page/component now uses the presets in `src/lib/ui.ts` or
    inline utilities. What remains is only what utilities rely on: the reset,
    the body/element defaults and the table rules. */
+@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap');
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css";
 
 /* Design tokens: mirror the legacy :root palette 1:1 so `bg-surface`,
    `text-muted`, `border-line`, … render identically to the old classes. */
 @theme {
-  --color-page: #1a1a2e;
-  --color-surface: #16213e;
-  /* Brand is split in two because no single hue can serve both roles at AA:
-     fills carry white text (needs to be dark), links are text on dark
-     surfaces (needs to be light).
-       brand      #cc3652 → white on it 4.98:1
-       brand-hover#b82640 → white on it 6.20:1
-       brand-soft #f2607a → 5.09:1 on surface, 5.47:1 on page */
-  --color-brand: #cc3652;
-  --color-brand-hover: #b82640;
-  --color-brand-soft: #f2607a;
-  --color-ink: #f3f4f6;
-  /* WCAG AA fix: legacy #4b5563 was 2.1:1 on the surface colour. #94a3b8
-     measures 6.20:1 on --color-surface (#16213e), 6.65:1 on --color-page and
-     5.69:1 on the lightest ScanPage queue gradient stop (#20264b). */
-  --color-muted: #94a3b8;
-  --color-line: #333;
-  --radius-box: 8px;
+  /* 2D pixel-art palette (legacy Flask UI) */
+  --color-page: #f5f0eb;
+  --color-surface: #ffffff;
+  --color-brand: #800020;
+  --color-brand-hover: #6b1d2f;
+  --color-brand-soft: #6b1d2f;
+  --color-ink: #1a1520;
+  --color-muted: #36455d;
+  --color-line: #e7dfda;
+  --radius-box: 0px;
 }
 
 :root {
-  --bg: #1a1a2e;
-  --surface: #16213e;
-  --primary: #cc3652; /* keep in sync with --color-brand */
-  --primary-hover: #b82640;
-  --text: #f3f4f6;
-  --text-muted: #94a3b8; /* keep in sync with --color-muted */
-  --border: #333;
-  --radius: 8px;
-  --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --bg: #f5f0eb;
+  --surface: #ffffff;
+  --primary: #800020;
+  --primary-hover: #6b1d2f;
+  --text: #1a1520;
+  --text-muted: #36455d;
+  --border: #e7dfda;
+  --radius: 0px;
+  --font: 'VT323', 'Courier New', monospace;
+  --font-display: 'Press Start 2P', 'VT323', Consolas, monospace;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body, #root { min-height: 100%; }
 html { overflow-x: hidden; }
-body { font-family: var(--font); background: var(--bg); color: var(--text); overflow-x: hidden; }
+body {
+  font-family: var(--font);
+  font-size: 17px;
+  letter-spacing: .01em;
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(rgba(45, 27, 43, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(45, 27, 43, 0.05) 1px, transparent 1px);
+  background-size: 22px 22px;
+  color: var(--text);
+  overflow-x: hidden;
+  -webkit-font-smoothing: none;
+  line-height: 1.5;
+}
+h1, h2, h3, h4 { font-family: var(--font-display); text-transform: uppercase; letter-spacing: .02em; }
 button, input, select, textarea { font: inherit; }
 img, canvas, svg { max-width: 100%; }
 h1, h2, h3, h4, p, li, td, th, label, a, button, span { overflow-wrap: anywhere; }

@@ -71,6 +71,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           {canAccessAdmin && <NavLink className={navLink} to="/admin">Admin</NavLink>}
           {superAdmin && <NavLink className={navLink} to="/super-admin">Super Admin</NavLink>}
           {isOfficer && <NavLink className={navLink} to="/analytics">Analytics</NavLink>}
+          {isOfficer && <NavLink className={navLink} to="/archive">Archive</NavLink>}
           <NavLink className={navLink} to="/my-qr">
             {representativeOnly ? 'Student mode' : 'My QR'}
           </NavLink>

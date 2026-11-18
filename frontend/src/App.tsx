@@ -24,6 +24,8 @@ const OfflinePage = lazy(() => import('./views/OfflinePage'))
 const SuperAdminPage = lazy(() => import('./views/SuperAdminPage'))
 const SanctionsPage = lazy(() => import('./views/SanctionsPage'))
 const ArchivePage = lazy(() => import('./views/ArchivePage'))
+const BulkImportPage = lazy(() => import('./views/BulkImportPage'))
+const DashboardPickerPage = lazy(() => import('./views/DashboardPickerPage'))
 
 function App() {
   return (
@@ -182,6 +184,26 @@ function App() {
               <RouteGuard>
                 <Layout>
                   <ArchivePage />
+                </Layout>
+              </RouteGuard>
+            }
+          />
+          <Route
+            path="/bulk-import"
+            element={
+              <RouteGuard>
+                <Layout>
+                  <BulkImportPage />
+                </Layout>
+              </RouteGuard>
+            }
+          />
+          <Route
+            path="/dashboard-picker"
+            element={
+              <RouteGuard>
+                <Layout>
+                  <DashboardPickerPage />
                 </Layout>
               </RouteGuard>
             }

@@ -61,6 +61,10 @@ secret used by the deploy workflow).
 CI: `.github/workflows/ci.yml` runs typecheck + tests; `deploy-cloudflare-worker.yml`
 deploys on pushes to `main` that touch `backend/`.
 
+The `CLOUDFLARE_API_TOKEN` used by GitHub Actions needs both
+**Account → Cloudflare Pages → Edit** (for the frontend workflow) and
+**Account → Workers Scripts → Edit** (for this Worker).
+
 ## Tests
 
 ```powershell

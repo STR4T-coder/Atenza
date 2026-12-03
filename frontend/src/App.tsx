@@ -1,10 +1,12 @@
 import { Suspense, lazy } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
-import { AuthProvider } from './context/AuthContext'
+import { AuthProvider, useAuth } from './context/AuthContext'
 import RouteGuard, { AdminGuard, OfficerGuard } from './components/RouteGuard'
 import Layout from './components/Layout'
 import RouteTitle from './components/RouteTitle'
 
+const LandingPage = lazy(() => import('./views/LandingPage'))
+const ResetPasswordPage = lazy(() => import('./views/ResetPasswordPage'))
 const LoginPage = lazy(() => import('./views/LoginPage'))
 const SignInPage = lazy(() => import('./views/SignInPage'))
 const RegisterPage = lazy(() => import('./views/RegisterPage'))
@@ -27,6 +29,23 @@ const ArchivePage = lazy(() => import('./views/ArchivePage'))
 const BulkImportPage = lazy(() => import('./views/BulkImportPage'))
 const DashboardPickerPage = lazy(() => import('./views/DashboardPickerPage'))
 
+/**
+ * `/` serves the public landing page to guests and the student dashboard to
+ * signed-in users — same behaviour as the Flask `index()` view.
+ */
+function HomeRoute() {
+  const { profile, loading } = useAuth()
+  if (loading) return <div className="spinner" />
+  if (!profile) return <LandingPage />
+  return (
+    <RouteGuard>
+      <Layout>
+        <DashboardPage />
+      </Layout>
+    </RouteGuard>
+  )
+}
+
 function App() {
   return (
     <AuthProvider>
@@ -34,20 +53,13 @@ function App() {
         <RouteTitle />
         <Suspense fallback={<div className="spinner" />}>
         <Routes>
+          <Route path="/" element={<HomeRoute />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route path="/register-email" element={<RegisterPage />} />
           <Route path="/signin" element={<SignInPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/link-profile" element={<LinkProfilePage />} />
-          <Route
-            path="/"
-            element={
-              <RouteGuard>
-                <Layout>
-                  <DashboardPage />
-                </Layout>
-              </RouteGuard>
-            }
-          />
           <Route
             path="/settings"
             element={
@@ -109,11 +121,31 @@ function App() {
             }
           />
           <Route
+            path="/generate-qr"
+            element={
+              <RouteGuard>
+                <Layout>
+                  <MyQrPage />
+                </Layout>
+              </RouteGuard>
+            }
+          />
+          <Route
             path="/admin"
             element={
               <AdminGuard>
                 <Layout>
                   <AdminPage />
+                </Layout>
+              </AdminGuard>
+            }
+          />
+          <Route
+            path="/admin/officers"
+            element={
+              <AdminGuard>
+                <Layout>
+                  <AdminPage initialTab="officers" />
                 </Layout>
               </AdminGuard>
             }

@@ -1,29 +1,55 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { NavLink, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
-import { canAccessAdminPanel, canUseOfficerTools, fullName, isRepresentativeOnly, isSuperAdmin } from '../lib/types'
+import {
+  canAccessAdminPanel,
+  canPostAnnouncements,
+  canUseOfficerTools,
+  fullName,
+  isRepresentativeOnly,
+  isSuperAdmin,
+} from '../lib/types'
 
-// Tailwind migration stage 1: this component is utility-only. Breakpoints are
-// arbitrary (max-[760px] / max-[420px]) to match the legacy media queries in
-// index.css exactly. `border-solid` is required while preflight stays off.
-const navLink =
-  'text-[0.85rem] text-muted no-underline hover:text-ink max-[760px]:text-[0.8rem] max-[420px]:text-[0.75rem]'
+/**
+ * Port of `templates/base.html`.
+ *
+ * The legacy stylesheet (`src/styles/legacy.css`) is imported globally, so this
+ * component deliberately uses the original class names — `.navbar`, `.sidebar`,
+ * `.app-shell`, `.nav-link`, `.audio-dock`, `.footer`, … — instead of Tailwind
+ * utilities. That keeps the Flask UI/UX intact while the React app owns the
+ * markup.
+ */
 
-/** First tab stop on every route. Sits above the viewport (`-top-20`) until it
- *  has focus, so it never affects the layout or the visual parity of a page. */
-const skipLink =
-  'fixed -top-20 left-2 z-50 rounded-box border border-solid border-line bg-surface px-3 py-2 text-[0.85rem] text-brand-soft no-underline focus:top-2'
+const BGM_SRC = '/sound/UI%20sfx/8BIT%20BGM.mp3'
+const BGM_KEY = 'digits-background-music-muted'
+
+interface InstallPromptEvent extends Event {
+  prompt: () => Promise<void>
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
+}
 
 export default function Layout({ children }: { children: ReactNode }) {
   const { profile, roles, signOut } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
   const [unread, setUnread] = useState(0)
-  const [repMode, setRepMode] = useState<'officer' | 'student'>(() => {
-    if (typeof window === 'undefined') return 'officer'
-    return (window.localStorage.getItem('repMode') as 'officer' | 'student') || 'officer'
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [collapsed, setCollapsed] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false
+    return window.localStorage.getItem('digits-sidebar-collapsed') === 'true'
   })
+  const [muted, setMuted] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false
+    return window.localStorage.getItem(BGM_KEY) === 'true'
+  })
+  const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null)
+  const [isIos, setIsIos] = useState(false)
+  const [offline, setOffline] = useState(false)
+  const audioRef = useRef<HTMLAudioElement | null>(null)
+  const startedRef = useRef(false)
 
+  // -- unread notification badge (poll every 5s, same as legacy fragment-nav)
   useEffect(() => {
     if (!profile) return
     const pid = profile.id
@@ -44,6 +70,111 @@ export default function Layout({ children }: { children: ReactNode }) {
     }
   }, [profile?.id])
 
+  // -- body classes drive the legacy layout (sidebar offset / mobile drawer)
+  useEffect(() => {
+    document.body.classList.add('app-authenticated')
+    return () => document.body.classList.remove('app-authenticated')
+  }, [])
+
+  useEffect(() => {
+    document.body.classList.toggle('sidebar-collapsed', collapsed)
+  }, [collapsed])
+
+  useEffect(() => {
+    setSidebarOpen(false)
+  }, [location.pathname])
+
+  // -- offline banner
+  useEffect(() => {
+    function update() {
+      const isOffline = !navigator.onLine
+      setOffline(isOffline)
+      document.documentElement.setAttribute('data-offline', isOffline ? '1' : '0')
+    }
+    window.addEventListener('online', update)
+    window.addEventListener('offline', update)
+    update()
+    return () => {
+      window.removeEventListener('online', update)
+      window.removeEventListener('offline', update)
+    }
+  }, [])
+
+  // -- PWA install prompt (beforeinstallprompt + iOS fallback)
+  useEffect(() => {
+    const ios = /iphone|ipad|ipod/i.test(window.navigator.userAgent)
+    const standalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (window.navigator as Navigator & { standalone?: boolean }).standalone === true
+    if (standalone) return
+    setIsIos(ios)
+    function onPrompt(event: Event) {
+      event.preventDefault()
+      setInstallEvent(event as InstallPromptEvent)
+    }
+    window.addEventListener('beforeinstallprompt', onPrompt)
+    window.addEventListener('appinstalled', () => setInstallEvent(null))
+    return () => window.removeEventListener('beforeinstallprompt', onPrompt)
+  }, [])
+
+  // -- background music: start on first gesture unless the user muted it
+  useEffect(() => {
+    const audio = audioRef.current
+    if (!audio) return
+    audio.volume = 0.15
+    audio.loop = true
+    audio.muted = muted
+    function start() {
+      const el = audioRef.current
+      if (!el || startedRef.current) return
+      startedRef.current = true
+      if (localStorage.getItem(BGM_KEY) !== 'true') el.play().catch(() => undefined)
+    }
+    function pauseWhenHidden() {
+      const el = audioRef.current
+      if (!el) return
+      if (document.hidden) el.pause()
+      else if (!el.muted) el.play().catch(() => undefined)
+    }
+    document.addEventListener('pointerdown', start, { once: true })
+    document.addEventListener('keydown', start, { once: true })
+    document.addEventListener('visibilitychange', pauseWhenHidden)
+    return () => {
+      document.removeEventListener('pointerdown', start)
+      document.removeEventListener('keydown', start)
+      document.removeEventListener('visibilitychange', pauseWhenHidden)
+    }
+  }, [])
+
+  function toggleMusic() {
+    const next = !muted
+    setMuted(next)
+    localStorage.setItem(BGM_KEY, String(next))
+    const audio = audioRef.current
+    if (!audio) return
+    audio.muted = next
+    if (!next) {
+      startedRef.current = true
+      audio.play().catch(() => undefined)
+    }
+  }
+
+  function toggleCollapsed() {
+    const next = !collapsed
+    setCollapsed(next)
+    localStorage.setItem('digits-sidebar-collapsed', String(next))
+  }
+
+  async function install() {
+    if (installEvent) {
+      await installEvent.prompt()
+      await installEvent.userChoice
+      setInstallEvent(null)
+      return
+    }
+    if (isIos) window.alert('In Safari, tap Share, then Add to Home Screen.')
+  }
+
   async function logout() {
     await signOut()
     navigate('/login')
@@ -52,78 +183,194 @@ export default function Layout({ children }: { children: ReactNode }) {
   const representativeOnly = isRepresentativeOnly(profile, roles)
   const isOfficer = canUseOfficerTools(profile, roles)
   const canAccessAdmin = canAccessAdminPanel(profile, roles)
-
-  function toggleRepMode() {
-    const next = repMode === 'officer' ? 'student' : 'officer'
-    setRepMode(next)
-    window.localStorage.setItem('repMode', next)
-    navigate(next === 'officer' ? '/scan' : '/')
-  }
+  const canAnnounce = canPostAnnouncements(profile, roles)
   const superAdmin = isSuperAdmin(profile)
+  const repMode = (typeof window !== 'undefined' && localStorage.getItem('repMode')) || 'officer'
+  const accessLabel = canAccessAdmin ? 'ADMIN' : isOfficer ? 'OFFICER' : representativeOnly ? 'REPRESENTATIVE' : 'STUDENT'
+  const initials = profile ? `${profile.first_name?.[0] ?? ''}${profile.last_name?.[0] ?? ''}` : ''
 
   return (
-    <div className="flex min-h-screen min-h-dvh flex-col">
-      {/* WCAG 2.4.1 (Bypass Blocks, level A): the nav is repeated on every
-          route, so keyboard users must be able to jump past it. Kept off-screen
-          (`fixed -top-20`) instead of display:none so it stays the first
-          tab stop; `focus:top-2` brings it into view. */}
-      <a href="#main" className={skipLink}>Skip to main content</a>
-      <header className="flex items-center justify-between gap-4 border-b border-x-0 border-t-0 border-solid border-line bg-surface px-6 py-3 max-[760px]:flex-col max-[760px]:items-stretch max-[760px]:px-4">
-        <h1 className="min-w-0 text-[1.1rem] font-bold max-[760px]:text-center max-[760px]:text-base">
-          DIGITS Attendance
-        </h1>
-        <nav className="flex min-w-0 flex-wrap items-center justify-end gap-3 max-[760px]:w-full max-[760px]:justify-center max-[760px]:gap-x-[0.7rem] max-[760px]:gap-y-[0.45rem] max-[420px]:gap-x-[0.55rem] max-[420px]:gap-y-[0.4rem]">
-          {!representativeOnly && <NavLink className={navLink} to="/" end>Dashboard</NavLink>}
-          {!representativeOnly && <NavLink className={navLink} to="/events">Events</NavLink>}
-          {(isOfficer || (representativeOnly && repMode === 'officer')) && <NavLink className={navLink} to="/scan">Scan</NavLink>}
-          {!representativeOnly && isOfficer && (
-            <NavLink className={navLink} to="/announcements">Announcements</NavLink>
-          )}
-          {canAccessAdmin && <NavLink className={navLink} to="/admin">Admin</NavLink>}
-          {superAdmin && <NavLink className={navLink} to="/super-admin">Super Admin</NavLink>}
-          {isOfficer && <NavLink className={navLink} to="/analytics">Analytics</NavLink>}
-          {isOfficer && <NavLink className={navLink} to="/archive">Archive</NavLink>}
-          <NavLink className={navLink} to="/my-qr">
-            {representativeOnly ? 'Student mode' : 'My QR'}
-          </NavLink>
-          <NavLink className={navLink} to="/settings">Settings</NavLink>
-          <NavLink className={navLink} to="/sanctions">Sanctions</NavLink>
-          <NavLink
-            to="/notifications"
-            className={`${navLink} relative inline-flex items-center gap-1`}
-            aria-label="Notifications"
+    <>
+      <a href="#main" className="skip-link" style={{ position: 'absolute', left: -9999 }}>
+        Skip to main content
+      </a>
+      <audio ref={audioRef} src={BGM_SRC} preload="none" loop />
+
+      <nav className="navbar" aria-label="Primary">
+        <div className="nav-container">
+          <button
+            id="navToggle"
+            className="nav-tool nav-toggle"
+            type="button"
+            aria-label="Open navigation"
+            aria-expanded={sidebarOpen}
+            aria-controls="primaryMenu"
+            onClick={() => setSidebarOpen(true)}
           >
-            🔔
-            {unread > 0 && (
-              <span className="rounded-full bg-brand px-[0.35rem] py-[0.2rem] text-[0.7rem] leading-none text-white">
-                {unread > 99 ? '99+' : unread}
-              </span>
-            )}
-          </NavLink>
-          <span className="text-[0.8rem] text-muted max-[760px]:basis-full max-[760px]:text-center">
-            {fullName(profile)}
-          </span>
-          {representativeOnly && (
+            <span aria-hidden="true">☰</span>
+            <span className="nav-tool-label">Menu</span>
+          </button>
+          <button
+            id="sidebarDesktopToggle"
+            className="nav-tool sidebar-desktop-toggle"
+            type="button"
+            aria-label={collapsed ? 'Show sidebar' : 'Hide sidebar'}
+            title={collapsed ? 'Show sidebar' : 'Hide sidebar'}
+            aria-pressed={collapsed}
+            aria-controls="primaryMenu"
+            onClick={toggleCollapsed}
+          >
+            <span aria-hidden="true">◀</span>
+          </button>
+          <div className="nav-context">DIGITS ATTENDANCE</div>
+          <div className="nav-tools">
+            <NavLink to="/notifications" className="nav-tool" aria-label="Notifications">
+              <span aria-hidden="true">🔔</span>
+              {unread > 0 && <span className="nav-badge officer">{unread > 99 ? '99+' : unread}</span>}
+            </NavLink>
+          </div>
+        </div>
+      </nav>
+
+      <aside
+        id="primaryMenu"
+        className={`sidebar${sidebarOpen ? ' is-open' : ''}`}
+        aria-label="Application navigation"
+      >
+        <div className="sidebar-brand">
+          <Link to="/" aria-label="DIGITS home" id="brandLogoLink">
+            <span className="brand-logo" aria-hidden="true">
+              <img src="/img/digits-nav-logo.svg" alt="" />
+            </span>
+            <span className="brand-text">DIGITS</span>
+          </Link>
+          <button
+            id="sidebarClose"
+            className="sidebar-close"
+            type="button"
+            aria-label="Close navigation"
+            onClick={() => setSidebarOpen(false)}
+          >
+            ×
+          </button>
+        </div>
+
+        <div className="sidebar-profile">
+          <span className="sidebar-profile-label">CURRENT USER</span>
+          <strong>{fullName(profile) || 'GUEST PLAYER'}</strong>
+          <span>{accessLabel}</span>
+          {profile?.student_id && <span className="sidebar-org-name">🆔 {profile.student_id}</span>}
+        </div>
+
+        <div className="nav-menu">
+          {representativeOnly ? (
+            <>
+              <button
+                id="studentModeToggle"
+                type="button"
+                className="nav-link"
+                aria-pressed={repMode === 'student'}
+                aria-label="Switch mode"
+                onClick={() => {
+                  const next = repMode === 'officer' ? 'student' : 'officer'
+                  localStorage.setItem('repMode', next)
+                  navigate(next === 'officer' ? '/scan' : '/')
+                }}
+              >
+                {repMode === 'student' ? 'OFFICER MODE' : 'STUDENT MODE'}
+              </button>
+              <NavLink to="/scan" className="nav-link">Scan</NavLink>
+              {repMode === 'student' && (
+                <>
+                  <NavLink to="/" end className="nav-link">Dashboard</NavLink>
+                  <NavLink to="/announcements" className="nav-link">Announce</NavLink>
+                  <NavLink to="/my-qr" className="nav-link">QR Code</NavLink>
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              <NavLink to="/my-qr" className="nav-link">QR Code</NavLink>
+              {isOfficer && <NavLink to="/scan" className="nav-link">Scan</NavLink>}
+              {isOfficer && <NavLink to="/officer" className="nav-link">Officer</NavLink>}
+              <NavLink to="/" end className="nav-link">Dashboard</NavLink>
+              <NavLink to="/announcements" className="nav-link">Announce</NavLink>
+            </>
+          )}
+
+          {isOfficer && (
+            <>
+              <NavLink to="/analytics" className="nav-link">Analytics</NavLink>
+              <NavLink to="/archive" className="nav-link">Archive</NavLink>
+            </>
+          )}
+          <NavLink to="/sanctions" className="nav-link">Sanctions</NavLink>
+          <NavLink to="/settings" className="nav-link">Settings</NavLink>
+          {canAccessAdmin && (
+            <NavLink to="/admin" className="nav-link" style={{ color: 'var(--gold)' }}>Admin</NavLink>
+          )}
+          {superAdmin && (
+            <NavLink to="/super-admin" className="nav-link" style={{ color: 'var(--gold)' }}>🛡️ Super Admin</NavLink>
+          )}
+          {(installEvent || isIos) && (
             <button
+              id="installAppButton"
               type="button"
-              onClick={toggleRepMode}
-              className="cursor-pointer border-0 bg-transparent p-0 text-[0.85rem] text-brand-soft max-[760px]:text-[0.8rem] max-[420px]:text-[0.75rem]"
+              className="nav-link"
+              style={{ border: 0, background: 'none', cursor: 'pointer', color: 'var(--gold)', textAlign: 'left' }}
+              aria-label="Install DIGITS app"
+              onClick={() => void install()}
             >
-              {repMode === 'officer' ? 'Student mode' : 'Officer mode'}
+              ⬇ Install App
             </button>
           )}
-          <button
-            type="button"
-            onClick={logout}
-            className="cursor-pointer border-0 bg-transparent p-0 text-[0.85rem] text-brand-soft max-[760px]:text-[0.8rem] max-[420px]:text-[0.75rem]"
-          >
-            Log out
+          {canAnnounce && (
+            <NavLink to="/announcements" className="nav-link" style={{ display: 'none' }} aria-hidden="true" />
+          )}
+          <button type="button" className="nav-link nav-logout" onClick={() => void logout()}>
+            Logout
           </button>
-        </nav>
-      </header>
-      <main id="main" tabIndex={-1} className="mx-auto w-full min-w-0 max-w-[960px] flex-1 p-6 outline-none max-[760px]:px-3 max-[760px]:py-4 max-[420px]:px-2 max-[420px]:py-3">
-        {children}
-      </main>
-    </div>
+        </div>
+
+        <button
+          id="audioToggle"
+          className="audio-dock"
+          type="button"
+          aria-label={muted ? 'Unmute background music' : 'Mute background music'}
+          aria-pressed={!muted}
+          title="Toggle background music"
+          onClick={toggleMusic}
+        >
+          <span className="pixel-note" aria-hidden="true">♪</span>
+          <span className="audio-toggle-label">Music</span>
+        </button>
+      </aside>
+
+      {sidebarOpen && (
+        <div
+          id="sidebarBackdrop"
+          className="sidebar-backdrop"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      <div className="app-shell">
+        <main id="main" className="main-content" aria-busy="false">
+          {children}
+        </main>
+        <footer className="footer">
+          <div className="footer-content">
+            <p>© 2026 DIGITS Organization — QR Attendance System</p>
+          </div>
+        </footer>
+      </div>
+
+      {offline && (
+        <div id="offlineBanner" className="offline-banner" role="status">
+          📴 Offline — scans will be queued locally
+        </div>
+      )}
+      <div id="toastRegion" className="toast-region" aria-live="polite" aria-atomic="true" />
+    </>
   )
 }

@@ -1,19 +1,10 @@
 import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
+import PublicLayout from '../components/PublicLayout'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
-import {
-  btnLink,
-  btnPrimary,
-  card,
-  cardTitle,
-  fieldLabel,
-  flash,
-  flashError,
-  formRow,
-  input,
-} from '../lib/ui'
 
+/** Bridge screen for the Google-OAuth flow (parity with Flask `link_profile`). */
 export default function LinkProfilePage() {
   const { session, profile, refreshProfile } = useAuth()
   const navigate = useNavigate()
@@ -55,50 +46,52 @@ export default function LinkProfilePage() {
   }
 
   return (
-    <div className={`${card} mx-auto my-12`}>
-      <h2 className={cardTitle}>Link your account</h2>
-      <p className="mt-1">
-        Signed in as <strong>{authEmail}</strong>
-      </p>
-      <p className="mt-2">
-        Enter the student ID for the DIGITS profile you want to attach. Your
-        school email must match the one on file (or you can claim an unclaimed
-        imported profile).
-      </p>
+    <PublicLayout>
+      <div className="auth-container">
+        <div className="auth-card" style={{ maxWidth: 520 }}>
+          <div className="auth-header">
+            <h1>🔗 Link your account</h1>
+            <p>Signed in as <strong>{authEmail}</strong></p>
+          </div>
 
-      {error && <div role="alert" className={`${flash} ${flashError} mt-4`}>{error}</div>}
+          <div className="form-section">
+            <p className="small muted">
+              Enter the student ID for the DIGITS profile you want to attach. Your school email must
+              match the one on file (or you can claim an unclaimed imported profile).
+            </p>
+          </div>
 
-      <form onSubmit={handleLink} className="mt-4">
-        <div className={formRow}>
-          <label className={fieldLabel} htmlFor="link-student-id">Student ID</label>
-          <input
-            id="link-student-id"
-            className={input}
-            type="text"
-            value={studentId}
-            onChange={(e) => setStudentId(e.target.value)}
-            placeholder="e.g. 2402417"
-            required
-            inputMode="numeric"
-            maxLength={7}
-            autoComplete="off"
-          />
+          {error && <div className="flash-message flash-danger" role="alert">{error}</div>}
+
+          <form className="auth-form" onSubmit={handleLink}>
+            <div className="form-group">
+              <label htmlFor="link-student-id">Student ID *</label>
+              <input
+                id="link-student-id"
+                type="text"
+                value={studentId}
+                onChange={(e) => setStudentId(e.target.value)}
+                placeholder="e.g. 2402417"
+                required
+                inputMode="numeric"
+                maxLength={7}
+                autoComplete="off"
+              />
+              <small>7-digit number</small>
+            </div>
+            <div className="form-actions">
+              <button className="btn btn-primary btn-block" type="submit" disabled={loading}>
+                {loading ? 'Linking profile…' : 'Link profile'}
+              </button>
+            </div>
+          </form>
+
+          <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 6, textAlign: 'center' }}>
+            <Link className="btn btn-link" to="/login">Use email/password instead</Link>
+            <Link className="btn btn-link" to="/register-email">Register as a new student</Link>
+          </div>
         </div>
-        <button className={btnPrimary} type="submit" disabled={loading} aria-busy={loading} aria-label={loading ? 'Linking profile' : undefined}>
-          {loading ? <span className="spinner" /> : 'Link profile'}
-        </button>
-      </form>
-
-      <div className="mt-5 text-center">
-        <Link className={btnLink} to="/login">
-          Use email/password instead
-        </Link>
-        <span className="mt-2 block">
-          <Link className={btnLink} to="/register">
-            Register as a new student
-          </Link>
-        </span>
       </div>
-    </div>
+    </PublicLayout>
   )
 }

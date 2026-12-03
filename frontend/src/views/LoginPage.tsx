@@ -1,29 +1,26 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import PublicLayout from '../components/PublicLayout'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
-import {
-  btnLink,
-  btnPrimary,
-  cardCentered,
-  cardTitle,
-  fieldLabel,
-  flash,
-  flashError,
-  flashSuccess,
-  flashWarning,
-  formRow,
-  input,
-} from '../lib/ui'
 
 type Mode = 'signin' | 'forgot'
 
+/**
+ * Port of `templates/login.html` onto the pixel auth shell.
+ *
+ * The legacy form posted a Student ID + password; this app authenticates with
+ * the Supabase email identity, so the first field is the account email. The
+ * chrome (`auth-container-pixel`, `auth-card-pixel`, stars, strip, aux links)
+ * is the original one — `styles/legacy.css` supplies every rule.
+ */
 export default function LoginPage() {
   const { signIn, googleSignIn, recovery } = useAuth()
   const navigate = useNavigate()
   const [mode, setMode] = useState<Mode>('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [info, setInfo] = useState<string | null>(null)
@@ -32,7 +29,7 @@ export default function LoginPage() {
   const [googleError, setGoogleError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (recovery) navigate('/settings', { replace: true })
+    if (recovery) navigate('/reset-password', { replace: true })
   }, [recovery, navigate])
 
   async function signin(e: React.FormEvent) {
@@ -43,7 +40,10 @@ export default function LoginPage() {
     const err = await signIn(email, password)
     setLoading(false)
     if (err) {
-      if (/not confirmed/i.test(err)) setUnconfirmedEmail(email)
+      if (/not confirmed/i.test(err)) {
+        setUnconfirmedEmail(email)
+        setInfo('Supabase has not confirmed this email yet.')
+      }
       setError(err)
     } else {
       setUnconfirmedEmail(null)
@@ -56,13 +56,13 @@ export default function LoginPage() {
     setError(null)
     setResendSent(false)
     setLoading(true)
-    const { error } = await supabase.auth.resend({
+    const { error: resendError } = await supabase.auth.resend({
       type: 'signup',
       email: unconfirmedEmail,
       options: { emailRedirectTo: `${window.location.origin}/login` },
     })
     setLoading(false)
-    if (error) setError(error.message)
+    if (resendError) setError(resendError.message)
     else setResendSent(true)
   }
 
@@ -72,132 +72,161 @@ export default function LoginPage() {
     setInfo(null)
     setUnconfirmedEmail(null)
     setLoading(true)
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/login`,
+    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/reset-password`,
     })
     setLoading(false)
-    if (error) {
-      setError(error.message)
-    } else {
-      setInfo('If that email exists, a password reset link has been sent.')
-    }
+    if (resetError) setError(resetError.message)
+    else setInfo('If that email exists, a password reset link has been sent.')
   }
 
   return (
-    <div className={cardCentered}>
-      <h2 className={cardTitle}>DIGITS Attendance</h2>
-      {error && <div role="alert" className={`${flash} ${flashError}`}>{error}</div>}
-      {info && <div role="status" className={`${flash} ${flashSuccess}`}>{info}</div>}
+    <PublicLayout>
+      <section className="auth-container auth-container-pixel" aria-labelledby="login-title">
+        <div className="auth-pixel-strip" aria-hidden="true" />
+        <span className="auth-pixel-star auth-pixel-star-1" aria-hidden="true" />
+        <span className="auth-pixel-star auth-pixel-star-2" aria-hidden="true" />
+        <span className="auth-pixel-star auth-pixel-star-3" aria-hidden="true" />
+        <span className="auth-pixel-star auth-pixel-star-4" aria-hidden="true" />
+        <span className="auth-pixel-star auth-pixel-star-5" aria-hidden="true" />
 
-      {mode === 'signin' ? (
-        <form onSubmit={signin}>
-          <div className={formRow}>
-            <label className={fieldLabel} htmlFor="login-email">Email</label>
-            <input
-              id="login-email"
-              className={input}
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              autoComplete="email"
-            />
+        <div className="auth-card auth-card-pixel">
+          <div className="auth-header auth-pixel-header">
+            <div className="auth-pixel-lock" aria-hidden="true">🔒</div>
+            <h1 id="login-title" className="auth-pixel-font auth-pixel-title">Login</h1>
+            <p>
+              Welcome back to <span className="auth-pixel-accent">DIGITS Attendance</span>
+            </p>
           </div>
-          <div className={formRow}>
-            <label className={fieldLabel} htmlFor="login-password">Password</label>
-            <input
-              id="login-password"
-              className={input}
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              autoComplete="current-password"
-            />
-          </div>
-          <button className={btnPrimary} type="submit" disabled={loading} aria-busy={loading} aria-label={loading ? 'Signing in' : undefined}>
-            {loading ? <span className="spinner" /> : 'Sign in'}
-          </button>
-          {unconfirmedEmail && (
-            <div role="status" className={`${flash} ${flashWarning} mt-3`}>
-              <p className="m-0">Your email isn&apos;t confirmed yet. Check your inbox for a
-              confirmation link, or resend it:</p>
-              <button
-                className={btnLink}
-                type="button"
-                onClick={resendConfirmation}
-                disabled={loading}
-              >
-                {resendSent ? '✓ Resent — check your inbox' : 'Resend confirmation email'}
-              </button>
-            </div>
+
+          {error && <div className="flash-message flash-danger" role="alert">{error}</div>}
+          {info && <div className="flash-message flash-success" role="status">{info}</div>}
+
+          {mode === 'signin' ? (
+            <form className="auth-form auth-pixel-form" onSubmit={signin}>
+              <div className="form-group auth-pixel-field">
+                <label className="auth-pixel-font auth-pixel-label" htmlFor="login-email">
+                  Email
+                </label>
+                <input
+                  className="auth-pixel-input"
+                  id="login-email"
+                  type="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="you@example.com"
+                  autoComplete="email"
+                  required
+                />
+              </div>
+
+              <div className="form-group auth-pixel-field">
+                <label className="auth-pixel-font auth-pixel-label" htmlFor="login-password">
+                  Password
+                </label>
+                <div className="auth-pixel-password">
+                  <input
+                    className="auth-pixel-input"
+                    id="login-password"
+                    type={showPassword ? 'text' : 'password'}
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    placeholder="Enter your password"
+                    autoComplete="current-password"
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="auth-pixel-toggle"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowPassword((value) => !value)}
+                  >
+                    {showPassword ? '🙈' : '👁'}
+                  </button>
+                </div>
+              </div>
+
+              {unconfirmedEmail && (
+                <div className="flash-message flash-warning">
+                  <p style={{ margin: 0 }}>Your email isn&apos;t confirmed yet. Check your inbox, or resend the link:</p>
+                  <button type="button" className="btn btn-link" onClick={resendConfirmation} disabled={loading}>
+                    {resendSent ? '✓ Resent — check your inbox' : 'Resend confirmation email'}
+                  </button>
+                </div>
+              )}
+
+              <div className="form-actions auth-pixel-actions">
+                <button type="submit" className="btn auth-pixel-submit" disabled={loading}>
+                  <span className="auth-pixel-font">{loading ? 'Signing in…' : 'Login'}</span>
+                </button>
+                <Link to="/register-email" className="auth-pixel-register">
+                  Don't have an account? <span>Register</span>
+                </Link>
+              </div>
+            </form>
+          ) : (
+            <form className="auth-form auth-pixel-form" onSubmit={forgot}>
+              <div className="form-group auth-pixel-field">
+                <label className="auth-pixel-font auth-pixel-label" htmlFor="login-reset-email">
+                  Account email
+                </label>
+                <input
+                  className="auth-pixel-input"
+                  id="login-reset-email"
+                  type="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="you@example.com"
+                  autoComplete="email"
+                  required
+                />
+                <small className="auth-pixel-hint">
+                  &raquo; We&apos;ll email a secure reset link from Supabase Auth
+                </small>
+              </div>
+              <div className="form-actions auth-pixel-actions">
+                <button type="submit" className="btn auth-pixel-submit" disabled={loading}>
+                  <span className="auth-pixel-font">{loading ? 'Sending…' : 'Send reset link'}</span>
+                </button>
+                <button type="button" className="auth-pixel-register" onClick={() => setMode('signin')}>
+                  Back to <span>Login</span>
+                </button>
+              </div>
+            </form>
           )}
-        </form>
-      ) : (
-        <form onSubmit={forgot}>
-          <div className={formRow}>
-            <label className={fieldLabel} htmlFor="login-reset-email">Email</label>
-            <input
-              id="login-reset-email"
-              className={input}
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="email"
-              required
-            />
-          </div>
-          <button className={btnPrimary} type="submit" disabled={loading} aria-busy={loading} aria-label={loading ? 'Sending reset link' : undefined}>
-            {loading ? <span className="spinner" /> : 'Send reset link'}
-          </button>
-        </form>
-      )}
 
-      {mode === 'signin' && (
-        <>
-          {/* legacy used `var(--muted, #888)`, which rendered #888 (4.48:1 on
-              the card). Uses the muted token now so it clears AA. */}
-          <div className="mt-4 mb-2 flex items-center gap-2 text-muted">
-            <hr className="flex-1 border-x-0 border-t border-b-0 border-solid border-line" />
-            <span className="text-[0.85em]">or</span>
-            <hr className="flex-1 border-x-0 border-t border-b-0 border-solid border-line" />
-          </div>
-          <button
-            type="button"
-            className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-box border border-solid border-line bg-white px-[.8rem] py-[.45rem] text-[.82rem] text-[#1a1a1a] transition-colors duration-150 max-[760px]:min-w-0 max-[760px]:px-[.7rem] max-[760px]:py-[.45rem] max-[760px]:text-center max-[760px]:text-[.8rem] max-[760px]:whitespace-normal"
-            disabled={loading}
-            onClick={async () => {
-              setGoogleError(null)
-              const err = await googleSignIn()
-              if (err) setGoogleError(err)
-            }}
-          >
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
-              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
-              <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/>
-              <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
-            </svg>
-            Continue with Google
-          </button>
-          {googleError && <div role="alert" className={`${flash} ${flashError} mt-2`}>{googleError}</div>}
-        </>
-      )}
+          {mode === 'signin' && (
+            <>
+              <div className="auth-pixel-divider" aria-hidden="true" />
+              <div className="auth-aux auth-pixel-aux">
+                <button
+                  type="button"
+                  className="auth-pixel-reset"
+                  onClick={async () => {
+                    setGoogleError(null)
+                    const err = await googleSignIn()
+                    if (err) setGoogleError(err)
+                  }}
+                  disabled={loading}
+                >
+                  <span className="auth-pixel-font">Continue with Google</span>
+                </button>
+                <button type="button" className="auth-pixel-reset" onClick={() => setMode('forgot')}>
+                  <span className="auth-pixel-font">🔑 Forgot password? Reset it</span>
+                </button>
+                <p className="small muted auth-pixel-note">
+                  Reset is verified by Supabase Auth via email.
+                </p>
+                {googleError && <div className="flash-message flash-danger">{googleError}</div>}
+              </div>
+            </>
+          )}
 
-      <div className="mt-4 flex justify-between">
-        {mode === 'signin' ? (
-          <button className={btnLink} type="button" onClick={() => setMode('forgot')}>
-            Forgot password?
-          </button>
-        ) : (
-          <button className={btnLink} type="button" onClick={() => setMode('signin')}>
-            Back to sign in
-          </button>
-        )}
-        <Link className={btnLink} to="/register">
-          Create account
-        </Link>
-      </div>
-    </div>
+          <p className="small muted auth-pixel-note auth-pixel-help">
+            Need help? Contact your DIGITS officer.
+          </p>
+        </div>
+      </section>
+    </PublicLayout>
   )
 }

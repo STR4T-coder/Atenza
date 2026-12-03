@@ -17,6 +17,12 @@
 @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap');
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css";
+/* Full legacy Flask design system (static/css/style.css + pixel-theme.css).
+   Imported after the utilities so the ported pages can be written against the
+   original `.card`, `.btn`, `.stat-card`, `.sidebar`, `.navbar`, … classes and
+   render exactly like the Jinja templates. Utilities still win on equal
+   specificity because they come later in the cascade for `@layer`-free rules. */
+@import "./styles/legacy.css";
 
 /* Design tokens: mirror the legacy :root palette 1:1 so `bg-surface`,
    `text-muted`, `border-line`, … render identically to the old classes. */
@@ -74,7 +80,57 @@ th, td { padding: .55rem .5rem; text-align: left; vertical-align: top; }
 th { white-space: normal; }
 td { overflow-wrap: anywhere; }
 
-.spinner { width: 1rem; height: 1rem; border: 2px solid #fff; border-top-color: transparent; border-radius: 50%; animation: spin .5s linear infinite; display: inline-block; }
+/* Shell helpers ported from base.html's inline styles. */
+.skip-link { position: absolute; left: -9999px; top: 0; z-index: 500; background: var(--surface); color: var(--maroon); padding: 10px 14px; border: 2px solid var(--ink); font-family: var(--font-pixel); }
+.skip-link:focus { left: 12px; top: 12px; }
+.offline-banner {
+  display: block;
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #2d1b2b;
+  color: #ffd700;
+  padding: 10px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+  z-index: 999;
+  border: 1px solid rgba(255, 215, 0, 0.22);
+}
+.nav-tools .nav-tool { position: relative; }
+.nav-tools .nav-badge { position: absolute; top: -6px; right: -8px; margin: 0; }
+
+/* --- Landing page (templates/index.html inline stylesheet) ----------------- */
+.landing-container { max-width: 1200px; margin: 0 auto; }
+.hero-section { background: linear-gradient(135deg, var(--maroon) 0%, var(--maroon-700) 100%); border: var(--pixel-border-thick) solid var(--ink); box-shadow: var(--shadow-lg); padding: 60px 40px; text-align: center; color: #fff; margin-bottom: 40px; }
+.hero-logo { margin-bottom: 20px; }
+.hero-logo img { max-height: 120px; margin: 0 auto; }
+.hero-section h1 { color: var(--gold); font-size: 26px; line-height: 1.9; margin-bottom: 5px; }
+.hero-subtitle { color: var(--gold); font-size: 20px; font-weight: 300; margin-bottom: 15px; letter-spacing: 2px; }
+.hero-description { color: rgba(255,255,255,.8); font-size: 16px; margin-bottom: 30px; }
+.hero-actions { display: flex; gap: 15px; justify-content: center; flex-wrap: wrap; }
+.hero-actions .btn { width: auto; padding: 12px 32px; font-size: 12px; }
+.features-section { padding: 40px 20px; text-align: center; }
+.features-section h2 { color: var(--maroon-900); font-size: 20px; margin-bottom: 30px; }
+.features-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; }
+.feature-card { background: var(--surface); padding: 30px 20px; border: var(--pixel-border) solid var(--ink); box-shadow: var(--shadow-sm); text-align: center; }
+.feature-card:hover { transform: translate(-1px,-1px); box-shadow: var(--shadow-md); }
+.feature-icon { font-size: 48px; display: block; margin-bottom: 15px; }
+.feature-card h3 { color: var(--maroon); font-size: 12px; line-height: 1.8; margin-bottom: 10px; }
+.feature-card p { color: var(--muted); font-size: 16px; line-height: 1.6; }
+
+/* --- Dashboard event notification banner (templates/dashboard.html) -------- */
+.event-notif-banner { background: linear-gradient(135deg, var(--gold-soft), rgba(255,215,0,.05)); border: 2px solid var(--gold-border); padding: 14px 16px; margin-bottom: 16px; box-shadow: var(--shadow-sm); }
+.event-notif-banner__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.event-notif-banner__title { font-weight: 800; color: var(--maroon); font-size: 16px; }
+.event-notif-banner__close { background: none; border: none; cursor: pointer; font-size: 16px; font-weight: 800; color: var(--maroon); opacity: .7; line-height: 1; padding: 4px; }
+.event-notif-banner__items { display: grid; gap: 6px; }
+.event-notif-banner__item { display: flex; flex-direction: column; gap: 2px; }
+.event-notif-banner__link { display: inline-block; margin-top: 8px; color: var(--maroon); font-size: 16px; font-weight: 700; }
+
+.spinner { width: 1rem; height: 1rem; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: spin .5s linear infinite; display: inline-block; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* used by the ScanPage queue item via the arbitrary property

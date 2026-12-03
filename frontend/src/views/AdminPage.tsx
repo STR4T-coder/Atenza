@@ -53,9 +53,9 @@ function loadRecords(): Promise<RecordSet> {
   }))
 }
 
-export default function AdminPage() {
+export default function AdminPage({ initialTab = 'users' }: { initialTab?: Tab } = {}) {
   const { profile } = useAuth()
-  const [tab, setTab] = useState<Tab>('users')
+  const [tab, setTab] = useState<Tab>(initialTab)
   const [records, setRecords] = useState<RecordSet | null>(null)
   const [flash, setFlash] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
 

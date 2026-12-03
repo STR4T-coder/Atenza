@@ -21,6 +21,11 @@ qr_codes/
 frontend/node_modules/
 frontend/dist/
 
+# Hono API (Cloudflare Worker)
+backend/node_modules/
+backend/.wrangler/
+backend/.dev.vars
+
 # Android and Gradle generated files
 /.gradle/
 /build/

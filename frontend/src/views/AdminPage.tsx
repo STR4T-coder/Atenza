@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { apiConfigured, apiRequest } from '../lib/api'
 import { supabase } from '../lib/supabase'
 import type { OfficerRole, UserProfile } from '../lib/types'
 import { ALL_OFFICER_ROLES, YEAR_LEVELS } from '../lib/types'
@@ -98,10 +99,23 @@ export default function AdminPage() {
 
   async function deleteUser(u: UserProfile) {
     const ok = window.confirm(
-      `Delete ${u.last_name}, ${u.first_name} (${u.student_id})?\nThis also removes their attendance, summary, notifications and officer roles.`
+      `Delete ${u.last_name}, ${u.first_name} (${u.student_id})?\nThis also removes their attendance, summary, notifications and officer roles.` +
+        (apiConfigured ? '\nTheir Supabase Auth login is deleted too.' : '')
     )
     if (!ok) return
     await run(async () => {
+      if (apiConfigured) {
+        try {
+          const result = await apiRequest<{ ok: boolean; authDeleted: boolean; warning?: string }>(
+            `/api/admin/users/${u.id}/delete`,
+            { method: 'POST' }
+          )
+          if (result.warning) await flashMsg('err', result.warning)
+          return null
+        } catch (error) {
+          return `Delete failed: ${error instanceof Error ? error.message : 'Unknown error'}`
+        }
+      }
       const { error } = await supabase.rpc('delete_user_local', { p_user_id: u.id })
       return error ? `Delete failed: ${error.message}` : null
     })

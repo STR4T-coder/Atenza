@@ -1,11 +1,13 @@
 # AGENTS.md - DIGITS Attendance System
 
 ## Stack & Layout
-- **Primary UI is the Astro app** (`frontend/`, Astro 5 + React 19 islands + TS). `app.py` serves the built app from `frontend/dist` at `/` and mounts the legacy Flask/Jinja UI at `/legacy` via `DispatcherMiddleware` (`_build_application()`; disable with `SERVE_SPA=0` or by deleting `frontend/dist`). The React app is rendered client-side via a single `client:only` island root. Talks to Supabase directly (Auth + PostgREST + RLS + SECURITY DEFINER RPCs); Flask keeps its own session auth + direct `DATABASE_URL`. Live: `https://digifox.onrender.com`. Super-admin console is available at `/super-admin` (gated by `isSuperAdmin`).
-- `app/` is the Android Gradle module, NOT the Flask app. Flask is root `app.py`.
-- **Deploy model**: one Render web service. Build command `bash build.sh` (pip install + `npm ci && npm run build` in `frontend/`), inlining `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY`. The anon key is public; the service-role key must never reach the browser. Set `NODE_VERSION=22` (root `.node-version` also pins 22). Start command stays `python app.py`. `render.yaml` is a reference-only static-site variant.
-- Render env vars: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `MAIL_SERVER`/`MAIL_PORT`/`MAIL_USERNAME`/`MAIL_PASSWORD`/`MAIL_USE_TLS=true` (Flask SMTP), optional `SUPABASE_RESET_REDIRECT_URL`. Auto-deploys on push to `main`.
-- Frontend key files: `frontend/src/lib/{supabase,types,qr,csv,offline,ui}.ts`, `context/AuthContext.tsx`, `pages/*` (16), `components/{Layout,RouteGuard,RouteTitle,SignInCard}.tsx`.
+- **Primary UI is the Astro app** (`frontend/`, Astro 5 + React 19 islands + TS), deployed to Cloudflare Pages. The React app is rendered client-side via a single `client:only` island root. It talks to Supabase directly (Auth + PostgREST + RLS + SECURITY DEFINER RPCs) and to the Hono API (`backend/`) for privileged account operations + Android App Links. Super-admin console is at `/super-admin` (gated by `isSuperAdmin`).
+- **Backend is Hono on Cloudflare Workers** (`backend/`). It replaces Flask as the API: `/health`, `/.well-known/assetlinks.json`, scan proxy (`POST /api/scan-qr`, `/api/scan-qr/batch` through the audited `record_scan` RPC), and admin profile+Auth-identity deletion (`POST /api/admin/users/:id/delete`). It verifies the caller's Supabase JWT and re-checks `current_is_admin()` in the DB; the service-role key stays server-side.
+- **Legacy Flask (`app.py`) is reference-only**: it still serves the old Jinja UI at `/legacy` and keeps direct `DATABASE_URL` access, but it is no longer the frontend or the target deploy. Do not add new features there.
+- `app/` is the Android Gradle module, NOT the Flask app.
+- **Deploy model**: Cloudflare Pages builds `frontend/` (`npm run build`, output `dist`) with `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY`/optional `VITE_API_BASE`; `.github/workflows/deploy-cloudflare-pages.yml` handles it. Cloudflare Workers deploys `backend/` (`wrangler deploy`); `.github/workflows/deploy-cloudflare-worker.yml` handles it. The anon key is public; the service-role key must never reach the browser. `render.yaml` and `build.sh` are legacy references only.
+- Worker runtime secrets: `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, optional `ANDROID_SHA256_CERT_FINGERPRINT` (set with `wrangler secret put`); `SUPABASE_URL`/`ANDROID_PACKAGE_NAME` live in `backend/wrangler.toml`.
+- Frontend key files: `frontend/src/lib/{supabase,api,types,qr,csv,offline,ui}.ts`, `context/AuthContext.tsx`, `views/*` (React pages), `components/{Layout,RouteGuard,RouteTitle,SignInCard}.tsx`.
 - **Styling (Tailwind v4)**: `@tailwindcss/vite`, imported from `frontend/src/index.css`. Preflight is deliberately OFF; `utilities.css` is imported UNLAYERED (unlayered author CSS beats `@layer`, which previously killed `p-*`/`m-*`/`font-*`). Reuse presets in `frontend/src/lib/ui.ts`; never compose utilities setting the same property. Colour roles: `brand` fill only, `brand-hover` hover fill, `brand-soft` text/links only. `muted` = `#94a3b8`. Every `<table>` must be wrapped in the `tableWrap` preset (<=760px rule pins `min-width: 34rem`; without a scrolling ancestor columns are clipped by `overflow-x: hidden`).
 - DB source of truth: `frontend/supabase/migrations/`. Supabase project: `https://fhlnfuypgylfabfjjjmz.supabase.co` (`fhlnfuypgylfabfjjjmz`). `frontend/.env.local` and root `.env` (gitignored) hold `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ACCESS_TOKEN`, `DATABASE_URL`.
 
@@ -15,13 +17,23 @@ cd frontend
 npm.cmd install
 $env:VITE_SUPABASE_URL="https://fhlnfuypgylfabfjjjmz.supabase.co"
 $env:VITE_SUPABASE_ANON_KEY="<anon key from root .env>"
-npm.cmd run dev        # http://localhost:5173
-npm.cmd run build      # tsc -b && vite build (emits sw.js + manifest)
+npm.cmd run dev        # http://localhost:4321
+npm.cmd run build      # astro build (emits sw.js + manifest)
 npm.cmd run preview    # serve dist/ locally
-npm.cmd run lint       # oxlint
+npm.cmd run test       # vitest
+```
+- Backend (Hono Worker):
+```powershell
+cd backend
+npm.cmd install
+Copy-Item .dev.vars.example .dev.vars   # fill SUPABASE_ANON_KEY + SUPABASE_SERVICE_ROLE_KEY
+npm.cmd run dev        # wrangler dev (http://localhost:8787)
+npm.cmd run typecheck
+npm.cmd run test
+npm.cmd run deploy     # wrangler deploy
 ```
 - `npm.ps1` is blocked by AppControl on this machine - always use `npm.cmd`; `npx.cmd` for CLIs.
-- Node pinned to 22 (`frontend/.node-version`).
+- Node pinned to 22 (`frontend/.node-version`, root `.node-version`).
 - Auth is Supabase Auth + `public.users` (linked via `users.auth_user_id`). No local password storage (`password_hash` nullable). Unique index `idx_users_auth_user_id`: one auth identity owns at most one profile.
 - **Email verification is ON** in the Supabase Dashboard. The redirect base comes from Dashboard URL Configuration (`Site URL` + `Redirect URLs`), which must include every origin (deployed site and `http://localhost:5173`); otherwise GoTrue falls back to a broken `localhost` link. Code pins `emailRedirectTo = window.location.origin + /login` on signUp/resend, but GoTrue ignores it when the origin is not whitelisted. GoTrue also omits `email_confirmed_at` from JWTs of admin/service-role-created users - never read it from `auth.jwt()`; SECURITY DEFINER RPCs query `auth.users`.
 
@@ -71,7 +83,7 @@ npm.cmd run lint       # oxlint
 ## Gotchas
 - Encoding: `app.py` and legacy `check_db.py` contain emoji - read/write UTF-8. Running `check_db.py` needs `$env:PYTHONIOENCODING="utf-8"`.
 - Free-tier email rate limit: real confirmation/reset emails cap out; app falls back to `email_confirm=True`. Raise quota via custom SMTP in Supabase Dashboard -> Authentication -> SMTP.
-- `delete_user_local` removes local `users` rows but not the Supabase Auth identity, so orphan Auth users can still try to sign in (no profile). Known, unresolved drift.
+- `delete_user_local` alone removes local `users` rows but not the Supabase Auth identity. The Hono `POST /api/admin/users/:id/delete` wraps it and deletes the Auth identity; the SPA uses that route when `VITE_API_BASE` is set, otherwise it falls back to the RPC and can still leave orphans.
 - GoTrue JWT claims: `email_confirmed_at` is not in JWTs for identities created via `admin.createUser({ email_confirm: true })` (only `user_metadata.email_verified`). `claim_profile`/`bulk_import` still gate on JWT claims; `link_google_identity` queries `auth.users` instead.
 - Verification: `npm.cmd run build`, `npm.cmd run lint`, `npm.cmd run test`. Node smoke scripts + manual flows. `npm run lint` = oxlint (only-export-components/set-state-in-effect warnings are normal repo-wide). CI now runs in `.github/workflows/ci.yml`.
 - Do not commit: `venv/`, `.env`, `frontend/.env.local`, `dist/`, APK/keystore files (`*.apk`, `*.keystore`, `*.jks`, `local.properties` - all gitignored). Secrets stay in root `.env`.
@@ -79,7 +91,8 @@ npm.cmd run lint       # oxlint
 - Sync tooling: `@supabase/supabase-js` v2+. `vite-plugin-pwa` generates the SW - do not hand-edit `dist/sw.js`.
 
 ## Verification
-- After code changes: `npm.cmd run build` (in `frontend/`), then `npm.cmd run lint`, then `npm.cmd run test`.
+- After frontend changes: `npm.cmd run build`, then `npm.cmd run test` (in `frontend/`).
+- After backend changes: `npm.cmd run typecheck`, then `npm.cmd run test` (in `backend/`); `wrangler dev` for a live smoke check.
 - Smoke tests (Node, run from repo root with `SUPABASE_URL`/`SUPABASE_ANON_KEY`/`SUPABASE_SERVICE_ROLE_KEY` exported from `.env`): `frontend/scripts/smoke-phase3.mjs` (scan flow), `smoke-phase4.mjs` (admin/bulk), `smoke-phase5.mjs` (announcements/analytics/status), `smoke-phase6.mjs` (Google profile linking), `smoke-offline10.mjs` (sync idempotency + duplicate-review queue), `verify-rls.mjs` (RLS/RPC behavior), `verify-tenant-isolation.mjs` (cross-org isolation, migration `016`). `seed-admin.mjs` recreates the admin login. Exit 0 = green. Smoke runs create real rows - use `SMOKE-TEST-` prefixed names when cleaning up.
 - DB sanity: `psql ... -c "SELECT event_id,event_name,status FROM public.events ORDER BY created_at DESC LIMIT 5;"`.
 - Manual auth flow: register 7-digit ID -> login -> dashboard -> assign an officer role as ADMIN001 via `/admin` -> officer sees Events/Scan/Analytics.

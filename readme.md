@@ -134,31 +134,32 @@ User Roles & Permissions
 ==============================================================================
 Technical Stack
 
-Backend
-Technology Version Purpose
-Python 3.8+ Core language
-Flask 3.0.3 Web framework
-SQLite3 - Database
-QRCode 7.4.2 QR generation
-Pillow 10.4.0 Image processing
-
 Frontend
 Technology Purpose
-HTML5 Structure
-CSS3 Styling
-JavaScript Interactivity
-HTML5 QR Code QR scanning
+Astro 5 Static app shell
+React 19 + TypeScript UI (single client:only island)
+Tailwind CSS v4 Pixel-art "game" styling
+Supabase JS Auth, PostgREST, RLS, RPCs
+vite-plugin-pwa Service worker + offline shell
+html5-qrcode QR scanning
+
+Backend
+Technology Purpose
+Hono (Cloudflare Workers) API: assets, scan proxy, admin account lifecycle
+Supabase PostgreSQL Database, Auth, RLS, SECURITY DEFINER RPCs
+
+Deploy
+Cloudflare Pages (frontend) + Cloudflare Workers (backend) via GitHub Actions.
+Legacy Flask (`app.py`, `templates/`, `requirements.txt`) is kept for reference only.
 
 Dependencies
-Flask==3.0.3
-qrcode==7.4.2
-Pillow==10.4.0
-pandas==2.2.0
-openpyxl==3.1.2
-gunicorn==21.2.0
+See `frontend/package.json` and `backend/package.json`.
 ==============================================================================
 ==============================================================================
 Project Structure
+
+Current stack lives in `frontend/` (Astro + React) and `backend/` (Hono).
+The legacy Flask tree below is shown for historical reference.
 
 digits-attendance/
 ├── app.py # Main application

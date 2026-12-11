@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import type { Notification } from '../lib/types'
-import { btn, flash, flashError, link, muted, pageTitle } from '../lib/ui'
 
 export default function NotificationsPage() {
   const { profile } = useAuth()
@@ -12,13 +11,13 @@ export default function NotificationsPage() {
 
   async function load() {
     if (!profile) return
-    const { data, error } = await supabase
+    const { data, error: e } = await supabase
       .from('notifications')
       .select('*')
       .eq('user_id', profile.id)
       .order('created_at', { ascending: false })
       .limit(30)
-    if (error) setError(error.message)
+    if (e) setError(e.message)
     else setItems(data ?? [])
   }
 
@@ -32,42 +31,62 @@ export default function NotificationsPage() {
     setItems((prev) => (prev ?? []).map((n) => ({ ...n, is_read: 1 })))
   }
 
+  const unread = (items ?? []).filter((n) => !n.is_read).length
+
   return (
-    <div>
-      <div className="mb-4 flex items-center gap-4">
-        <h2 className={pageTitle}>Notifications</h2>
-        <button className={btn} type="button" onClick={() => void markAllRead()}>
-          Mark all read
-        </button>
-      </div>
-      {error && <div role="alert" className={`${flash} ${flashError}`}>{error}</div>}
-      {!items ? (
-        <span className="spinner" />
-      ) : items.length === 0 ? (
-        <p className={muted}>No notifications yet.</p>
-      ) : (
-        /* `.notif-list` / `.notif-item` / `.notif-unread` / `.badge` never had
-           any CSS — these were plain block elements before the migration too. */
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <section className="welcome-section">
         <div>
-          {items.map((n) => {
-            const body = n.link ? (
-              <Link to={n.link} className={link}>{n.title}</Link>
-            ) : (
-              <strong>{n.title}</strong>
-            )
-            return (
-              <div key={n.id}>
-                <div className="flex gap-4">
-                  <span>{n.type}</span>
-                  {body}
-                </div>
-                {n.message && <p className={`${muted} mt-1`}>{n.message}</p>}
-                <small className={muted}>{n.created_at}</small>
-              </div>
-            )
-          })}
+          <div className="kicker">Inbox</div>
+          <h1>🔔 Notifications</h1>
+          <p className="welcome-sub">Announcement and attendance updates</p>
         </div>
-      )}
+        <div className="header-actions">
+          <button className="btn btn-ghost" type="button" onClick={() => void markAllRead()} disabled={unread === 0}>
+            Mark all read
+          </button>
+          <Link to="/announcements" className="btn btn-primary">📢 Announcements</Link>
+        </div>
+      </section>
+
+      {error && <div className="flash-message flash-danger" role="alert">{error}</div>}
+
+      <section className="events-section">
+        <div className="section-header">
+          <h2>Recent</h2>
+          <span className="badge badge-muted">{items ? `${unread} unread / ${items.length} total` : '—'}</span>
+        </div>
+        <div style={{ display: 'grid', gap: 8 }}>
+          {!items ? (
+            <p className="small muted">Loading…</p>
+          ) : items.length === 0 ? (
+            <div className="empty-state">
+              <div className="empty-state-icon">🔕</div>
+              <p>No notifications yet.</p>
+            </div>
+          ) : (
+            items.map((n) => (
+              <div
+                key={n.id}
+                style={{
+                  padding: '10px 12px',
+                  border: `1px solid ${n.is_read ? 'var(--border)' : 'var(--gold-border)'}`,
+                  borderRadius: 10,
+                  background: n.is_read ? 'white' : 'var(--gold-soft)',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
+                  <strong style={{ fontSize: 13 }}>
+                    {n.link ? <Link to={n.link} style={{ color: 'var(--maroon)' }}>{n.title}</Link> : n.title}
+                  </strong>
+                  <span className="small muted">{n.created_at?.slice(0, 16) || ''}</span>
+                </div>
+                {n.message && <p className="small muted" style={{ margin: '4px 0 0' }}>{n.message}</p>}
+              </div>
+            ))
+          )}
+        </div>
+      </section>
     </div>
   )
 }

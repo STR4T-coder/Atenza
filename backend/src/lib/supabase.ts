@@ -111,3 +111,43 @@ export async function isAdmin(env: Env, token: string): Promise<boolean> {
     return false
   }
 }
+
+/** Platform super-admin check evaluated by the database against the caller's JWT. */
+export async function isSuperAdmin(env: Env, token: string): Promise<boolean> {
+  try {
+    return (await rpc<boolean>(env, token, 'current_is_super_admin', {})) === true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Create a Supabase Auth identity with the service-role key. Used to provision
+ * org admins (professors/officers) who have no student ID and cannot sign up
+ * through the public registration flow.
+ */
+export async function createAuthUser(
+  env: Env,
+  input: { email: string; password: string; emailConfirm?: boolean },
+): Promise<string> {
+  const response = await fetch(`${baseUrl(env)}/auth/v1/admin/users`, {
+    method: 'POST',
+    headers: {
+      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+      Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      email: input.email,
+      password: input.password,
+      email_confirm: input.emailConfirm ?? true,
+    }),
+  })
+
+  if (!response.ok) throw new SupabaseError(await readError(response), response.status)
+
+  const data = (await response.json()) as { id?: string; user?: { id?: string } }
+  const id = data.id ?? data.user?.id
+  if (!id) throw new SupabaseError('Auth user creation returned no id', 502)
+  return id
+}

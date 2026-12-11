@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { canManageSanctions } from '../lib/types'
 import { supabase } from '../lib/supabase'
-import { card, cardTitle, btnPrimary, btn, flash, flashError, flashSuccess, table, tableWrap, tableRow, thMuted, muted, pageTitle, input, fieldLabel, formRow } from '../lib/ui'
 
 interface Sanction {
   id: number
@@ -17,7 +17,11 @@ interface Sanction {
   users?: { first_name: string; last_name: string } | null
 }
 
-interface Ev { event_id: string; event_name: string; event_date: string }
+interface Ev {
+  event_id: string
+  event_name: string
+  event_date: string
+}
 
 export default function SanctionsPage() {
   const { profile } = useAuth()
@@ -35,7 +39,10 @@ export default function SanctionsPage() {
   const loadSanctions = useCallback(async () => {
     setLoading(true)
     setError(null)
-    let q = supabase.from('sanctions').select('*, users:users(first_name, last_name)').order('created_at', { ascending: false })
+    let q = supabase
+      .from('sanctions')
+      .select('*, users:users!sanctions_user_id_fkey(first_name, last_name)')
+      .order('created_at', { ascending: false })
     if (!manager && profile) q = q.eq('user_id', profile.id)
     if (statusFilter !== 'all') q = q.eq('status', statusFilter)
     if (selectedEvent) q = q.eq('event_id', selectedEvent)
@@ -45,7 +52,11 @@ export default function SanctionsPage() {
       let rows = (data ?? []) as unknown as Sanction[]
       if (search.trim()) {
         const t = search.trim().toLowerCase()
-        rows = rows.filter((s) => s.student_id.toLowerCase().includes(t) || (s.users && `${s.users.first_name} ${s.users.last_name}`.toLowerCase().includes(t)))
+        rows = rows.filter(
+          (s) =>
+            s.student_id.toLowerCase().includes(t) ||
+            (s.users && `${s.users.first_name} ${s.users.last_name}`.toLowerCase().includes(t))
+        )
       }
       setSanctions(rows)
     }
@@ -53,20 +64,31 @@ export default function SanctionsPage() {
   }, [manager, profile, statusFilter, selectedEvent, search])
 
   const loadEvents = useCallback(async () => {
-    const { data } = await supabase.from('events').select('event_id, event_name, event_date').order('event_date', { ascending: false })
+    const { data } = await supabase
+      .from('events')
+      .select('event_id, event_name, event_date')
+      .order('event_date', { ascending: false })
     setEvents((data ?? []) as Ev[])
   }, [])
 
-  useEffect(() => { void loadSanctions() }, [loadSanctions])
-  useEffect(() => { if (manager) void loadEvents() }, [manager, loadEvents])
+  useEffect(() => {
+    void loadSanctions()
+  }, [loadSanctions])
+  useEffect(() => {
+    if (manager) void loadEvents()
+  }, [manager, loadEvents])
 
   async function generate(e: React.FormEvent) {
     e.preventDefault()
     if (!selectedEvent) return
-    setError(null); setNotice(null)
+    setError(null)
+    setNotice(null)
     const { data, error: err } = await supabase.rpc('generate_sanctions', { p_event_id: selectedEvent })
     if (err) setError(err.message)
-    else { setNotice(`Generated ${data} sanction(s).`); await loadSanctions() }
+    else {
+      setNotice(`Generated ${data} sanction(s).`)
+      await loadSanctions()
+    }
   }
 
   async function toggleStatus(s: Sanction) {
@@ -76,48 +98,92 @@ export default function SanctionsPage() {
     else await loadSanctions()
   }
 
-  const total = sanctions.reduce((s, x) => s + Number(x.amount || 0), 0)
+  const eventNames = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const ev of events) map.set(ev.event_id, ev.event_name)
+    return map
+  }, [events])
+
+  const totals = useMemo(
+    () => ({
+      amount: sanctions.reduce((s, x) => s + Number(x.amount || 0), 0),
+      unpaid: sanctions.filter((s) => s.status !== 'paid').length,
+      paid: sanctions.filter((s) => s.status === 'paid').length,
+    }),
+    [sanctions]
+  )
 
   return (
-    <>
-      <h1 className={pageTitle}>Sanctions</h1>
-      {error && <div className={`${flash} ${flashError}`} role="alert">{error}</div>}
-      {notice && <div className={`${flash} ${flashSuccess}`} role="status" aria-live="polite">{notice}</div>}
+    <div className="admin-container">
+      <section className="welcome-section">
+        <div>
+          <div className="kicker">Finance</div>
+          <h1>⚖️ Sanctions</h1>
+          <p className="welcome-sub">
+            ₱50 penalty for every missed or incomplete event attendance
+          </p>
+        </div>
+        <div className="header-actions">
+          <Link to="/" className="btn btn-ghost">← Dashboard</Link>
+          {manager && <Link to="/analytics" className="btn btn-ghost">📊 Analytics</Link>}
+        </div>
+      </section>
+
+      {error && (
+        <div className="flash-message flash-danger" role="alert">{error}</div>
+      )}
+      {notice && (
+        <div className="flash-message flash-success" role="status" aria-live="polite">{notice}</div>
+      )}
 
       {manager && (
-        <div className={`${card} mb-4`}>
-          <h2 className={cardTitle}>Generate sanctions for an event</h2>
-          <form className="flex flex-wrap gap-3 items-end" onSubmit={generate}>
-            <div className={formRow}>
-              <label className={fieldLabel} htmlFor="san-event">Event</label>
-              <select id="san-event" className={input} value={selectedEvent} onChange={(e) => setSelectedEvent(e.target.value)}>
+        <section className="admin-section">
+          <div className="section-header">
+            <h2>Generate Sanctions</h2>
+            <span className="small muted">One 50-peso sanction per incomplete student</span>
+          </div>
+          <form className="prov-form" onSubmit={generate}>
+            <div className="form-row" style={{ flex: '1 1 320px' }}>
+              <label htmlFor="san-event">Event</label>
+              <select
+                id="san-event"
+                value={selectedEvent}
+                onChange={(e) => setSelectedEvent(e.target.value)}
+                required
+              >
                 <option value="">Choose event…</option>
                 {events.map((ev) => (
-                  <option key={ev.event_id} value={ev.event_id}>{ev.event_name} ({ev.event_date})</option>
+                  <option key={ev.event_id} value={ev.event_id}>
+                    {ev.event_name} ({ev.event_date})
+                  </option>
                 ))}
               </select>
             </div>
-            <button className={btnPrimary} type="submit">Generate</button>
+            <button className="btn btn-primary" type="submit">Generate</button>
           </form>
-          <p className={muted}>Creates a 50-peso sanction for every student who did not complete attendance for the event.</p>
-        </div>
+          <p className="small muted" style={{ marginTop: 10 }}>
+            Students with a time-in but no time-out (or no attendance at all) for the event are charged ₱50.
+          </p>
+        </section>
       )}
 
-      <div className={`${card} mb-4`}>
-        <h2 className={cardTitle}>Filters</h2>
-        <div className="flex flex-wrap gap-3 items-end">
-          <div className={formRow}>
-            <label className={fieldLabel} htmlFor="f-status">Status</label>
-            <select id="f-status" className={input} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+      <section className="admin-section">
+        <div className="section-header">
+          <h2>Filters</h2>
+        </div>
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+          <div className="form-group" style={{ margin: 0, minWidth: 160 }}>
+            <label htmlFor="f-status">Status</label>
+            <select id="f-status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
               <option value="all">All</option>
               <option value="unpaid">Unpaid</option>
               <option value="paid">Paid</option>
             </select>
           </div>
           {manager && (
-            <div className={formRow}>
-              <label className={fieldLabel} htmlFor="f-event">Event</label>
-              <select id="f-event" className={input} value={selectedEvent} onChange={(e) => setSelectedEvent(e.target.value)}>
+            <div className="form-group" style={{ margin: 0, minWidth: 220 }}>
+              <label htmlFor="f-event">Event</label>
+              <select id="f-event" value={selectedEvent} onChange={(e) => setSelectedEvent(e.target.value)}>
                 <option value="">All events</option>
                 {events.map((ev) => (
                   <option key={ev.event_id} value={ev.event_id}>{ev.event_name}</option>
@@ -125,52 +191,98 @@ export default function SanctionsPage() {
               </select>
             </div>
           )}
-          <div className={formRow}>
-            <label className={fieldLabel} htmlFor="f-search">Search student</label>
-            <input id="f-search" className={input} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="name or student ID" />
+          <div className="form-group" style={{ margin: 0, minWidth: 220 }}>
+            <label htmlFor="f-search">Search student</label>
+            <input
+              id="f-search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="name or student ID"
+            />
           </div>
+        </div>
+      </section>
+
+      <div className="admin-stats" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
+        <div className="admin-stat-card">
+          <div className="admin-stat-number">₱{totals.amount.toFixed(2)}</div>
+          <div className="admin-stat-label">Total assessed</div>
+        </div>
+        <div className="admin-stat-card">
+          <div className="admin-stat-number">{totals.unpaid}</div>
+          <div className="admin-stat-label">Unpaid</div>
+        </div>
+        <div className="admin-stat-card">
+          <div className="admin-stat-number">{totals.paid}</div>
+          <div className="admin-stat-label">Paid</div>
         </div>
       </div>
 
-      <div className={card}>
-        <h2 className={cardTitle}>{manager ? 'All sanctions' : 'My sanctions'}</h2>
-        {loading && <p className={muted}>Loading…</p>}
-        <div className={tableWrap}>
-          <table className={table}>
-            <thead>
-              <tr className={tableRow}>
-                <th scope="col" className={thMuted}>Sanction ID</th>
-                <th scope="col" className={thMuted}>Student</th>
-                <th scope="col" className={thMuted}>Event</th>
-                <th scope="col" className={thMuted}>Amount</th>
-                <th scope="col" className={thMuted}>Status</th>
-                <th scope="col" className={thMuted}>Created</th>
-                {manager && <th scope="col" className={thMuted}>Actions</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {sanctions.map((s) => (
-                <tr key={s.id} className={tableRow}>
-                  <td>{s.sanction_id}</td>
-                  <td>{s.users ? `${s.users.first_name} ${s.users.last_name}` : s.student_id}</td>
-                  <td>{s.event_id}</td>
-                  <td>₱{Number(s.amount).toFixed(2)}</td>
-                  <td>{s.status}</td>
-                  <td>{new Date(s.created_at).toLocaleDateString()}</td>
-                  {manager && (
-                    <td>
-                      <button className={btn} type="button" onClick={() => void toggleStatus(s)}>
-                        {s.status === 'paid' ? 'Mark unpaid' : 'Mark paid'}
-                      </button>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <section className="admin-section admin-users-panel">
+        <div className="section-header">
+          <h2>{manager ? 'All Sanctions' : 'My Sanctions'}</h2>
+          <span className="badge badge-muted">{sanctions.length} record(s)</span>
         </div>
-        <p className={`${muted} mt-3`}>Total: ₱{total.toFixed(2)}</p>
-      </div>
-    </>
+
+        {loading ? (
+          <p className="small muted">Loading…</p>
+        ) : sanctions.length === 0 ? (
+          <div className="empty-state">
+            <div className="empty-state-icon">⚖️</div>
+            <p>
+              <strong>No sanctions found</strong>
+              <br />
+              {manager
+                ? 'Generate sanctions from a completed event to see records here.'
+                : 'You have no sanctions on record.'}
+            </p>
+          </div>
+        ) : (
+          <div className="table-responsive">
+            <table className="admin-table">
+              <thead>
+                <tr>
+                  <th>Sanction ID</th>
+                  <th>Student</th>
+                  <th>Event</th>
+                  <th>Reason</th>
+                  <th>Amount</th>
+                  <th>Status</th>
+                  <th>Created</th>
+                  {manager && <th>Actions</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {sanctions.map((s) => (
+                  <tr key={s.id}>
+                    <td><strong style={{ color: 'var(--maroon-900)' }}>{s.sanction_id}</strong></td>
+                    <td>
+                      {s.users ? `${s.users.last_name}, ${s.users.first_name}` : s.student_id}
+                      {s.users && <span className="small muted"> ({s.student_id})</span>}
+                    </td>
+                    <td>{eventNames.get(s.event_id) ?? s.event_id}</td>
+                    <td className="small muted">{s.reason}</td>
+                    <td>₱{Number(s.amount).toFixed(2)}</td>
+                    <td>
+                      <span className={`status-badge ${s.status === 'paid' ? 'status-active' : 'status-incomplete'}`}>
+                        {s.status}
+                      </span>
+                    </td>
+                    <td className="small">{new Date(s.created_at).toLocaleDateString()}</td>
+                    {manager && (
+                      <td>
+                        <button className="btn btn-sm btn-primary" type="button" onClick={() => void toggleStatus(s)}>
+                          {s.status === 'paid' ? 'Mark unpaid' : 'Mark paid'}
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
   )
 }

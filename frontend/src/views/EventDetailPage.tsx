@@ -4,7 +4,6 @@ import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import type { AttendanceEvent, AttendanceRecord, AttendanceSummary } from '../lib/types'
 import { canCreateEvents } from '../lib/types'
-import { btn, card, flash, flashError, link, muted, pageTitle, table, tableRow, tableWrap, thMuted } from '../lib/ui'
 
 interface StudentInfo {
   student_id: string
@@ -21,6 +20,27 @@ const SESSION_LABELS: Record<string, string> = {
 }
 
 const STATUS_OPTIONS = ['upcoming', 'active', 'completed', 'cancelled']
+
+function summaryBadgeClass(overall: string | null, eventStatus: string | null | undefined) {
+  const sc = (overall ?? '').toLowerCase()
+  if (sc === 'present') return 'status-active'
+  if (sc === 'late' || sc === 'incomplete') return 'status-completed'
+  if (sc === 'absent') return `status-${eventStatus ?? 'upcoming'}`
+  return 'status-upcoming'
+}
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
+}
 
 export default function EventDetailPage() {
   const { eventId } = useParams<{ eventId: string }>()
@@ -42,8 +62,8 @@ export default function EventDetailPage() {
       .select('*')
       .eq('event_id', eventId)
       .maybeSingle()
-      .then(({ data, error }) => {
-        if (error) setError(error.message)
+      .then(({ data, error: e }) => {
+        if (e) setError(e.message)
         else setEvent(data)
       })
 
@@ -52,8 +72,8 @@ export default function EventDetailPage() {
       .select('*')
       .eq('event_id', eventId)
       .order('scan_time', { ascending: true })
-      .then(({ data, error }) => {
-        if (error) setError(error.message)
+      .then(({ data, error: e }) => {
+        if (e) setError(e.message)
         else setRecords(data ?? [])
       })
 
@@ -61,9 +81,9 @@ export default function EventDetailPage() {
       .from('attendance_summary')
       .select('*')
       .eq('event_id', eventId)
-      .then(async ({ data, error }) => {
-        if (error) {
-          setError(error.message)
+      .then(async ({ data, error: e }) => {
+        if (e) {
+          setError(e.message)
           return
         }
         setSummaries(data ?? [])
@@ -86,7 +106,7 @@ export default function EventDetailPage() {
 
   const nameOf = (studentId: string) => {
     const u = userByStudentId.get(studentId)
-    return u ? `${u.last_name}, ${u.first_name}` : studentId
+    return u ? `${u.last_name}, ${u.first_name}` : 'unknown'
   }
 
   function exportCsv() {
@@ -107,24 +127,47 @@ export default function EventDetailPage() {
       ]),
     ]
     const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n')
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = `${eventId}_attendance.csv`
-    a.click()
-    URL.revokeObjectURL(a.href)
+    downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `${eventId}_attendance.csv`)
+  }
+
+  function exportPdf() {
+    if (!summaries) return
+    const win = window.open('', '_blank')
+    if (!win) {
+      setError('Allow pop-ups to open the printable report.')
+      return
+    }
+    const body = summaries
+      .map(
+        (s) =>
+          `<tr><td>${escapeHtml(s.student_id)}</td><td>${escapeHtml(nameOf(s.student_id))}</td>` +
+          `<td>${escapeHtml(userByStudentId.get(s.student_id)?.section ?? '')}</td>` +
+          `<td>${escapeHtml(s.am_status ?? '')}</td><td>${escapeHtml(s.pm_status ?? '')}</td>` +
+          `<td>${escapeHtml(s.overall_status ?? '')}</td></tr>`
+      )
+      .join('')
+    win.document.write(`<!doctype html><html><head><title>${escapeHtml(event?.event_name ?? eventId ?? '')}</title>
+      <style>body{font-family:system-ui,sans-serif;padding:24px;color:#1a1520}h1{color:#800020}
+      table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #d8cac0;padding:6px;text-align:left}
+      th{background:#800020;color:#ffd700}</style></head><body>
+      <h1>DIGITS Attendance — ${escapeHtml(event?.event_name ?? '')}</h1>
+      <p>${escapeHtml(eventId ?? '')} • ${escapeHtml(event?.event_date ?? '')}</p>
+      <table><thead><tr><th>Student ID</th><th>Name</th><th>Section</th><th>AM</th><th>PM</th><th>Overall</th></tr></thead>
+      <tbody>${body || '<tr><td colspan="6">No attendance rows.</td></tr>'}</tbody></table>
+      <script>window.onload=function(){window.print()}</script></body></html>`)
+    win.document.close()
   }
 
   async function setStatus(status: string) {
     setSavingStatus(true)
     setError(null)
-    const { error } = await supabase
+    const { error: e } = await supabase
       .from('events')
       .update({ status })
       .eq('event_id', eventId)
     setSavingStatus(false)
-    if (error) setError(error.message)
-    else setEvent((e) => (e ? { ...e, status } : e))
+    if (e) setError(e.message)
+    else setEvent((prev) => (prev ? { ...prev, status } : prev))
   }
 
   async function deleteEvent() {
@@ -132,32 +175,59 @@ export default function EventDetailPage() {
     if (!window.confirm(`Permanently delete "${event?.event_name ?? eventId}" and ALL its attendance records?\n\nThis cannot be undone.`)) return
     setDeleting(true)
     setError(null)
-    const { error } = await supabase.rpc('delete_event', { p_event_id: eventId })
+    const { error: e } = await supabase.rpc('delete_event', { p_event_id: eventId })
     setDeleting(false)
-    if (error) setError(error.message)
-    else navigate('/events')
+    if (e) setError(e.message)
+    else navigate('/archive')
   }
 
-  if (error) return <div role="alert" className={`${flash} ${flashError}`}>{error}</div>
-  if (!event) return <span className="spinner" />
-
-  const cutoffRows = [
-    event.has_am_session && ['AM time-in', event.am_timein_start, event.am_timein_cutoff],
-    event.has_am_session && ['AM time-out', event.am_timeout_start, event.am_timeout_cutoff],
-    event.has_pm_session && ['PM time-in', event.pm_timein_start, event.pm_timein_cutoff],
-    event.has_pm_session && ['PM time-out', event.pm_timeout_start, event.pm_timeout_cutoff],
-  ].filter(Boolean) as [string, string | null, string | null][]
+  if (error && !event) return <div className="flash-message flash-danger" role="alert">{error}</div>
+  if (!event) return <p className="small muted">Loading…</p>
 
   return (
-    <div>
-      <Link to="/events" className={link}>&larr; Events</Link>
-      <h2 className={`${pageTitle} mb-4`}>{event.event_name}</h2>
-      <p className={muted}>
-        {event.event_date} • {event.venue || 'TBA'}
-        {canEditStatus ? (
-          <span className="ml-4">
-            <label className={muted} htmlFor="event-status">Status: </label>
-            {/* not inside .form-row in the legacy markup, so it keeps the native select look */}
+    <div className="officer-dashboard">
+      {error && <div className="flash-message flash-danger" role="alert" style={{ marginBottom: 12 }}>{error}</div>}
+
+      <section className="dashboard-header">
+        <div style={{ flex: 1, minWidth: 240 }}>
+          <div className="kicker">Event Detail</div>
+          <h1>📅 {event.event_name}</h1>
+          <p className="welcome-text">
+            <span>📅 {event.event_date}</span>
+            <span style={{ opacity: 0.35 }}>•</span>
+            <span>📍 {event.venue || 'TBA'}</span>
+            <span style={{ opacity: 0.35 }}>•</span>
+            <span className={`status-badge status-${event.status ?? 'upcoming'}`}>{event.status ?? 'upcoming'}</span>
+          </p>
+          <div className="event-meta" style={{ marginTop: 8 }}>
+            {!!event.has_am_session && <span className="session-pill am">🌅 AM</span>}
+            {!!event.has_pm_session && <span className="session-pill pm">🌇 PM</span>}
+            <span className="small muted" style={{ marginLeft: 6 }}>{event.event_id}</span>
+          </div>
+        </div>
+        <div className="header-actions">
+          <Link to="/events" className="btn btn-ghost">← Back</Link>
+          <button type="button" className="btn btn-primary" onClick={exportCsv} disabled={!summaries?.length}>
+            ⬇ Excel
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={exportPdf} disabled={!summaries?.length}>
+            ⬇ PDF
+          </button>
+          {canEditStatus && (
+            <button type="button" className="btn btn-danger" onClick={() => void deleteEvent()} disabled={deleting}>
+              {deleting ? 'Deleting…' : '🗑 Delete Event'}
+            </button>
+          )}
+        </div>
+      </section>
+
+      {canEditStatus && (
+        <section className="quick-actions" aria-label="Event status">
+          <div className="section-header">
+            <h2 className="section-title">⚙️ Event Status</h2>
+          </div>
+          <div className="form-row" style={{ maxWidth: 320 }}>
+            <label htmlFor="event-status">Status</label>
             <select
               id="event-status"
               value={event.status ?? 'upcoming'}
@@ -168,126 +238,150 @@ export default function EventDetailPage() {
                 <option key={s} value={s}>{s}</option>
               ))}
             </select>
-          </span>
-        ) : (
-          <span>• {event.status ?? 'upcoming'}</span>
-        )}
-      </p>
-      {event.description && <p className={muted}>{event.description}</p>}
-
-      {canEditStatus && (
-        /* legacy put `width: auto` inline, which beat the ≤760px
-           `.btn { width: 100% }` rule — hence the `!` on `w-auto`. */
-        <button
-          className={`${btn} mb-4 w-auto! bg-[#b91c1c] text-white`}
-          type="button"
-          onClick={() => void deleteEvent()}
-          disabled={deleting}
-        >
-          {deleting ? 'Deleting…' : 'Delete Event'}
-        </button>
+          </div>
+        </section>
       )}
 
-      <div className={`${card} my-4`}>
-        <h3>Session windows</h3>
-        {cutoffRows.length === 0 ? (
-          <p className={muted}>No sessions configured for this event.</p>
-        ) : (
-          <div className={tableWrap}>
-            <table className={table}>
-              <thead>
-                <tr>
-                  <th scope="col" className={thMuted}>Session</th>
-                  <th scope="col" className={thMuted}>Starts</th>
-                  <th scope="col" className={thMuted}>Cutoff</th>
-                </tr>
-              </thead>
-              <tbody>
-                {cutoffRows.map(([label, start, cutoff]) => (
-                  <tr key={label} className={tableRow}>
-                    <td>{label}</td>
-                    <td>{start}</td>
-                    <td>{cutoff}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      {event.description && (
+        <section className="quick-actions" aria-label="Event description">
+          <div className="section-header">
+            <h2 className="section-title">📝 Description</h2>
           </div>
-        )}
-      </div>
+          <p className="muted" style={{ lineHeight: 1.6 }}>{event.description}</p>
+        </section>
+      )}
 
-      <h3 className="mb-2">Attendance summary ({summaries?.length ?? 0} students)</h3>
-      {summaries === null ? (
-        <span className="spinner" />
-      ) : summaries.length === 0 ? (
-        <p className={muted}>No attendance recorded yet.</p>
-      ) : (
-        <>
-          <button className={`${btn} mb-2`} type="button" onClick={exportCsv}>
-            Export CSV
-          </button>
-          <div className={tableWrap}>
-            <table className={table}>
+      <section className="events-section" aria-label="Session windows">
+        <div className="section-header">
+          <h2>⏱️ Session Windows</h2>
+        </div>
+        <div className="events-list">
+          {!!event.has_am_session && (
+            <div className="event-card">
+              <div className="event-info">
+                <h3>🌅 AM Session</h3>
+                <p>
+                  <span>In: <strong>{event.am_timein_start || '—'}</strong> → cutoff <strong>{event.am_timein_cutoff || '—'}</strong></span>
+                </p>
+                <p>
+                  <span>Out: <strong>{event.am_timeout_start || '—'}</strong> → cutoff <strong>{event.am_timeout_cutoff || '—'}</strong></span>
+                </p>
+              </div>
+            </div>
+          )}
+          {!!event.has_pm_session && (
+            <div className="event-card">
+              <div className="event-info">
+                <h3>🌇 PM Session</h3>
+                <p>
+                  <span>In: <strong>{event.pm_timein_start || '—'}</strong> → cutoff <strong>{event.pm_timein_cutoff || '—'}</strong></span>
+                </p>
+                <p>
+                  <span>Out: <strong>{event.pm_timeout_start || '—'}</strong> → cutoff <strong>{event.pm_timeout_cutoff || '—'}</strong></span>
+                </p>
+              </div>
+            </div>
+          )}
+          {!event.has_am_session && !event.has_pm_session && (
+            <div className="empty-state">
+              <div className="empty-state-icon">⏱️</div>
+              <p><strong>No sessions configured</strong><br />This event has no AM/PM windows.</p>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section className="events-section" aria-label="Attendance summary">
+        <div className="section-header">
+          <h2>✅ Attendance Summary</h2>
+          <span className="badge badge-muted">{summaries?.length ?? 0} students</span>
+        </div>
+        {summaries === null ? (
+          <p className="small muted">Loading…</p>
+        ) : summaries.length === 0 ? (
+          <div className="empty-state">
+            <div className="empty-state-icon">📊</div>
+            <p><strong>No recorded scans yet</strong><br />Scans will appear here after officers use the QR scanner.</p>
+          </div>
+        ) : (
+          <div style={{ overflowX: 'auto' }}>
+            <table className="data-table" style={{ width: '100%', minWidth: 640 }}>
               <thead>
                 <tr>
-                  <th scope="col" className={thMuted}>Student</th>
-                  <th scope="col" className={thMuted}>AM</th>
-                  <th scope="col" className={thMuted}>PM</th>
-                  <th scope="col" className={thMuted}>Overall</th>
+                  <th>Student</th>
+                  <th>Section</th>
+                  <th>AM</th>
+                  <th>AM in</th>
+                  <th>AM out</th>
+                  <th>PM</th>
+                  <th>PM in</th>
+                  <th>PM out</th>
+                  <th>Overall</th>
                 </tr>
               </thead>
               <tbody>
                 {summaries.map((s) => (
-                  <tr key={s.id} className={tableRow}>
+                  <tr key={s.id}>
+                    <td>{s.student_id} — {nameOf(s.student_id)}</td>
+                    <td>{userByStudentId.get(s.student_id)?.section || '-'}</td>
+                    <td>{s.am_status || '-'}</td>
+                    <td>{s.am_time_in || ''}</td>
+                    <td>{s.am_time_out || ''}</td>
+                    <td>{s.pm_status || '-'}</td>
+                    <td>{s.pm_time_in || ''}</td>
+                    <td>{s.pm_time_out || ''}</td>
                     <td>
-                      {s.student_id} — {nameOf(s.student_id)}
-                    </td>
-                    <td>{s.am_status ?? '-'}</td>
-                    <td>{s.pm_status ?? '-'}</td>
-                    <td>
-                      {s.overall_status === 'Present' && <span className="text-[#7CFC00]">Present</span>}
-                      {s.overall_status === 'Late' && <span className="text-[#FFD700]">Late</span>}
-                      {s.overall_status === 'Incomplete' && <span className="text-[#FFA500]">Incomplete</span>}
-                      {s.overall_status === 'Absent' && <span className="text-[#FF6347]">Absent</span>}
-                      {!s.overall_status && '-'}
+                      <span className={`status-badge ${summaryBadgeClass(s.overall_status, event.status)}`}>
+                        {s.overall_status || '-'}
+                      </span>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </>
-      )}
+        )}
+      </section>
 
-      <h3 className="mt-4 mb-2">Raw scans ({records?.length ?? 0})</h3>
-      {records === null ? (
-        <span className="spinner" />
-      ) : records.length === 0 ? (
-        <p className={muted}>No scans yet.</p>
-      ) : (
-        <div className={tableWrap}>
-          <table className={table}>
-            <thead>
-              <tr>
-                <th scope="col" className={thMuted}>Time</th>
-                <th scope="col" className={thMuted}>Student</th>
-                <th scope="col" className={thMuted}>Session</th>
-                <th scope="col" className={thMuted}>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {records.map((r) => (
-                <tr key={r.id} className={tableRow}>
-                  <td>{r.scan_time?.replace('T', ' ').slice(0, 19)}</td>
-                  <td>{r.student_name}</td>
-                  <td>{SESSION_LABELS[r.session_type] ?? r.session_type}</td>
-                  <td>{r.status}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <section className="events-section" aria-label="Raw scans">
+        <div className="section-header">
+          <h2>📋 Raw Scans</h2>
+          <span className="badge badge-muted">{records?.length ?? 0} scans</span>
         </div>
-      )}
+        {records === null ? (
+          <p className="small muted">Loading…</p>
+        ) : records.length === 0 ? (
+          <div className="empty-state">
+            <div className="empty-state-icon">📭</div>
+            <p><strong>No scans</strong><br />This event has no attendance records yet.</p>
+          </div>
+        ) : (
+          <div style={{ overflowX: 'auto' }}>
+            <table className="data-table" style={{ width: '100%', minWidth: 520 }}>
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Student</th>
+                  <th>Section</th>
+                  <th>Session</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {records.map((r) => (
+                  <tr key={r.id}>
+                    <td>{r.scan_time?.replace('T', ' ').slice(0, 19)}</td>
+                    <td>{r.student_name}</td>
+                    <td>{r.section || '-'}</td>
+                    <td>{SESSION_LABELS[r.session_type] ?? r.session_type}</td>
+                    <td>{r.status}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </div>
   )
 }

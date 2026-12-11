@@ -29,11 +29,23 @@ interface InstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
 }
 
+interface OrgOption {
+  id: number
+  name: string
+  slug: string
+  is_active: boolean
+  is_admin: boolean
+  current: boolean
+}
+
 export default function Layout({ children }: { children: ReactNode }) {
-  const { profile, roles, signOut } = useAuth()
+  const { profile, roles, signOut, refreshProfile } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [unread, setUnread] = useState(0)
+  const [orgs, setOrgs] = useState<OrgOption[]>([])
+  const [currentOrgId, setCurrentOrgId] = useState<number | null>(null)
+  const [switchingOrg, setSwitchingOrg] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false
@@ -69,6 +81,42 @@ export default function Layout({ children }: { children: ReactNode }) {
       clearInterval(t)
     }
   }, [profile?.id])
+
+  // -- organization switcher (legacy base.html only shows it for multi-org users)
+  useEffect(() => {
+    if (!profile) {
+      setOrgs([])
+      setCurrentOrgId(null)
+      return
+    }
+    let active = true
+    void (async () => {
+      const { data, error } = await supabase.rpc('list_my_organizations')
+      if (!active || error || !Array.isArray(data)) return
+      const rows = data as OrgOption[]
+      setOrgs(rows)
+      setCurrentOrgId(rows.find((o) => o.current)?.id ?? rows[0]?.id ?? null)
+    })()
+    return () => {
+      active = false
+    }
+  }, [profile?.id])
+
+  async function switchOrg(orgId: number) {
+    if (orgId === currentOrgId) return
+    setSwitchingOrg(true)
+    const { error } = await supabase.rpc('switch_org', { p_org_id: orgId })
+    if (error) {
+      setSwitchingOrg(false)
+      window.alert(error.message)
+      return
+    }
+    setCurrentOrgId(orgId)
+    await refreshProfile()
+    // Org-scoped queries key off users.org_id, so reload the shell on the
+    // dashboard like the legacy POST /switch-org redirect did.
+    window.location.assign('/')
+  }
 
   // -- body classes drive the legacy layout (sidebar offset / mobile drawer)
   useEffect(() => {
@@ -187,7 +235,12 @@ export default function Layout({ children }: { children: ReactNode }) {
   const superAdmin = isSuperAdmin(profile)
   const repMode = (typeof window !== 'undefined' && localStorage.getItem('repMode')) || 'officer'
   const accessLabel = canAccessAdmin ? 'ADMIN' : isOfficer ? 'OFFICER' : representativeOnly ? 'REPRESENTATIVE' : 'STUDENT'
-  const initials = profile ? `${profile.first_name?.[0] ?? ''}${profile.last_name?.[0] ?? ''}` : ''
+  const currentOrgName = orgs.find((o) => o.id === currentOrgId)?.name
+  const orgLine = currentOrgName
+    ? `🏢 ${currentOrgName}`
+    : profile?.student_id
+      ? `🆔 ${profile.student_id}`
+      : ''
 
   return (
     <>
@@ -259,7 +312,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           <span className="sidebar-profile-label">CURRENT USER</span>
           <strong>{fullName(profile) || 'GUEST PLAYER'}</strong>
           <span>{accessLabel}</span>
-          {profile?.student_id && <span className="sidebar-org-name">🆔 {profile.student_id}</span>}
+          {orgLine && <span className="sidebar-org-name">{orgLine}</span>}
         </div>
 
         <div className="nav-menu">
@@ -306,6 +359,27 @@ export default function Layout({ children }: { children: ReactNode }) {
           )}
           <NavLink to="/sanctions" className="nav-link">Sanctions</NavLink>
           <NavLink to="/settings" className="nav-link">Settings</NavLink>
+          {orgs.length > 1 && (
+            <div className="nav-org-switch" style={{ margin: 0 }}>
+              <label className="sr-only" htmlFor="orgSwitchSelect">
+                Switch organization
+              </label>
+              <select
+                id="orgSwitchSelect"
+                className="nav-link"
+                style={{ width: '100%' }}
+                value={currentOrgId ?? ''}
+                disabled={switchingOrg}
+                onChange={(e) => void switchOrg(Number(e.target.value))}
+              >
+                {orgs.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    🏢 {o.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           {canAccessAdmin && (
             <NavLink to="/admin" className="nav-link" style={{ color: 'var(--gold)' }}>Admin</NavLink>
           )}

@@ -23,6 +23,7 @@
    render exactly like the Jinja templates. Utilities still win on equal
    specificity because they come later in the cascade for `@layer`-free rules. */
 @import "./styles/legacy.css";
+@import "./styles/pages.css";
 
 /* Design tokens: mirror the legacy :root palette 1:1 so `bg-surface`,
    `text-muted`, `border-line`, … render identically to the old classes. */

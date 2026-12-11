@@ -4,24 +4,6 @@ import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import type { AttendanceEvent } from '../lib/types'
 import { canCreateEvents } from '../lib/types'
-import {
-  btnPrimary,
-  card,
-  fieldLabel,
-  flash,
-  flashError,
-  formRow,
-  grid2,
-  input,
-  link,
-  muted,
-  pageTitle,
-  table,
-  tableRow,
-  tableWrap,
-  textarea,
-  thMuted,
-} from '../lib/ui'
 
 const DEFAULT_TIMES = {
   am_timein_start: '08:00',
@@ -75,13 +57,13 @@ export default function EventsPage() {
   const [filter, setFilter] = useState<(typeof STATUS_TABS)[number]>('all')
 
   async function load() {
-    const { data, error } = await supabase
+    const { data, error: e } = await supabase
       .from('events')
       .select('*')
       .order('event_date', { ascending: false })
       .order('created_at', { ascending: false })
       .limit(200)
-    if (error) setError(error.message)
+    if (e) setError(e.message)
     else setEvents(data ?? [])
   }
 
@@ -105,7 +87,7 @@ export default function EventsPage() {
       return
     }
     setSaving(true)
-    const { error } = await supabase.rpc('create_event', {
+    const { error: e2 } = await supabase.rpc('create_event', {
       p_event_name: form.event_name.trim(),
       p_description: form.description.trim(),
       p_event_date: form.event_date,
@@ -122,8 +104,8 @@ export default function EventsPage() {
       p_pm_timeout_cutoff: form.pm_timeout_cutoff || '17:30',
     })
     setSaving(false)
-    if (error) {
-      setError(error.message)
+    if (e2) {
+      setError(e2.message)
       return
     }
     setForm({ ...BLANK_FORM })
@@ -131,204 +113,239 @@ export default function EventsPage() {
     void load()
   }
 
+  const filtered = (events ?? []).filter((e) => filter === 'all' || (e.status ?? 'upcoming') === filter)
+
   return (
-    <div>
-      <h2 className={`${pageTitle} mb-4`}>Events</h2>
-      {error && <div role="alert" className={`${flash} ${flashError}`}>{error}</div>}
-
-      {canCreate && (
-        <div className="mb-4">
-          <button className={btnPrimary} type="button" aria-expanded={showForm} aria-controls="event-form" onClick={() => setShowForm((s) => !s)}>
-            {showForm ? 'Close form' : '+ New event'}
-          </button>
+    <div className="officer-dashboard">
+      <section className="dashboard-header">
+        <div style={{ flex: 1, minWidth: 240 }}>
+          <div className="kicker">Events</div>
+          <h1>📅 Events</h1>
+          <p className="welcome-text">
+            <span>All attendance events</span>
+            <span style={{ opacity: 0.35 }}>•</span>
+            <span>{events?.length ?? 0} total</span>
+          </p>
         </div>
-      )}
-
-      {canCreate && showForm && (
-        /* legacy: .card (margin: 2rem auto) with an inline 1.5rem bottom override */
-        <form id="event-form" className={`${card} mx-auto mt-8 mb-6`} onSubmit={createEvent}>
-          <h3>Create event</h3>
-          <div className={formRow}>
-            <label className={fieldLabel} htmlFor="event-name">Event name</label>
-            <input
-              id="event-name"
-              className={input}
-              value={form.event_name}
-              onChange={(e) => setField('event_name', e.target.value)}
-              placeholder="Intramurals 2026 Opening"
-              required
-            />
-          </div>
-          <div className={formRow}>
-            <label className={fieldLabel} htmlFor="event-description">Description</label>
-            <textarea
-              id="event-description"
-              className={textarea}
-              value={form.description}
-              onChange={(e) => setField('description', e.target.value)}
-              rows={2}
-            />
-          </div>
-          <div className={grid2}>
-            <div className={formRow}>
-              <label className={fieldLabel} htmlFor="event-date">Date</label>
-              <input
-                id="event-date"
-                className={input}
-                type="date"
-                value={form.event_date}
-                onChange={(e) => setField('event_date', e.target.value)}
-                required
-              />
-            </div>
-            <div className={formRow}>
-              <label className={fieldLabel} htmlFor="event-venue">Venue</label>
-              <input
-                id="event-venue"
-                className={input}
-                value={form.venue}
-                onChange={(e) => setField('venue', e.target.value)}
-                placeholder="Gymnasium"
-              />
-            </div>
-          </div>
-
-          <div className={`${formRow} flex gap-6`}>
-            <label className="mb-1 flex items-center gap-[.4rem] text-[.8rem] text-muted">
-              <input
-                type="checkbox"
-                checked={form.has_am_session}
-                onChange={(e) => setField('has_am_session', e.target.checked)}
-              />
-              AM session
-            </label>
-            <label className="mb-1 flex items-center gap-[.4rem] text-[.8rem] text-muted">
-              <input
-                type="checkbox"
-                checked={form.has_pm_session}
-                onChange={(e) => setField('has_pm_session', e.target.checked)}
-              />
-              PM session
-            </label>
-          </div>
-
-          {(form.has_am_session || form.has_pm_session) && (
-            <div className={grid2}>
-              {form.has_am_session && (
-                <div>
-                  <h4 className="my-2">AM</h4>
-                  {(
-                    [
-                      ['am_timein_start', 'Time-in starts'],
-                      ['am_timein_cutoff', 'Time-in cutoff'],
-                      ['am_timeout_start', 'Time-out starts'],
-                      ['am_timeout_cutoff', 'Time-out cutoff'],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <div className={formRow} key={key}>
-                      <label className={fieldLabel} htmlFor={`event-${key}`}>{label}</label>
-                      <input
-                        id={`event-${key}`}
-                        className={input}
-                        type="time"
-                        value={form[key]}
-                        onChange={(e) => setField(key, e.target.value)}
-                      />
-                    </div>
-                  ))}
-                </div>
-              )}
-              {form.has_pm_session && (
-                <div>
-                  <h4 className="my-2">PM</h4>
-                  {(
-                    [
-                      ['pm_timein_start', 'Time-in starts'],
-                      ['pm_timein_cutoff', 'Time-in cutoff'],
-                      ['pm_timeout_start', 'Time-out starts'],
-                      ['pm_timeout_cutoff', 'Time-out cutoff'],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <div className={formRow} key={key}>
-                      <label className={fieldLabel} htmlFor={`event-${key}`}>{label}</label>
-                      <input
-                        id={`event-${key}`}
-                        className={input}
-                        type="time"
-                        value={form[key]}
-                        onChange={(e) => setField(key, e.target.value)}
-                      />
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+        <div className="header-actions">
+          <Link to="/officer" className="btn btn-ghost">← Officer Hub</Link>
+          <Link to="/archive" className="btn btn-ghost">🗄️ Archive</Link>
+          {canCreate && (
+            <button type="button" className="btn btn-primary" onClick={() => setShowForm(true)}>
+              ＋ Create Event
+            </button>
           )}
+        </div>
+      </section>
 
-          <button className={btnPrimary} type="submit" disabled={saving} aria-busy={saving} aria-label={saving ? 'Creating event' : undefined}>
-            {saving ? <span className="spinner" /> : 'Create event'}
-          </button>
-        </form>
-      )}
+      {error && <div className="flash-message flash-danger" role="alert" style={{ marginBottom: 12 }}>{error}</div>}
 
-      {!events ? (
-        <span className="spinner" />
-      ) : events.length === 0 ? (
-        <p className={muted}>No events yet.</p>
-      ) : (
-        <>
-          {/* `.tabs` / `.tab` / `.tab-active` never had any CSS — these render
-              as native buttons, unchanged by the migration. They filter one
-              list rather than switching panels, so they expose `aria-pressed`
-              instead of a tablist (WCAG 4.1.2). */}
-          <div role="group" aria-label="Filter by status" className="mb-4">
-            {STATUS_TABS.map((t) => (
+      <section className="events-section" aria-label="Event list">
+        <div className="section-header">
+          <h2>All Events</h2>
+          <span className="badge badge-muted">{filtered.length} shown</span>
+        </div>
+
+        <div role="group" aria-label="Filter by status" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+          {STATUS_TABS.map((t) => {
+            const count = (events ?? []).filter((e) => t === 'all' || (e.status ?? 'upcoming') === t).length
+            return (
               <button
                 key={t}
                 type="button"
+                className={`btn btn-sm ${filter === t ? 'btn-primary' : 'btn-ghost'}`}
                 aria-pressed={filter === t}
                 onClick={() => setFilter(t)}
               >
-                {t === 'all' ? 'All' : t} ({events.filter((e) => t === 'all' || (e.status ?? 'upcoming') === t).length})
+                {t === 'all' ? 'All' : t} ({count})
               </button>
+            )
+          })}
+        </div>
+
+        {!events ? (
+          <p className="small muted">Loading…</p>
+        ) : filtered.length === 0 ? (
+          <div className="empty-state">
+            <div className="empty-state-icon">📅</div>
+            <p><strong>No events</strong><br />Nothing matches this filter.</p>
+          </div>
+        ) : (
+          <div className="events-list">
+            {filtered.map((e) => (
+              <div className="event-card" key={e.id}>
+                <div className="event-info">
+                  <h3 title={e.event_name}>{e.event_name}</h3>
+                  <p>
+                    <span>📅 {e.event_date}</span>
+                    <span style={{ opacity: 0.35 }}>•</span>
+                    <span>📍 {e.venue || 'TBA'}</span>
+                  </p>
+                  <div className="event-meta">
+                    <span className={`status-badge status-${(e.status ?? 'upcoming').toLowerCase()}`}>
+                      {e.status ?? 'upcoming'}
+                    </span>
+                    {!!e.has_am_session && <span className="session-pill am">🌅 AM</span>}
+                    {!!e.has_pm_session && <span className="session-pill pm">🌇 PM</span>}
+                    <span className="small muted" style={{ marginLeft: 2 }}>{e.event_id}</span>
+                  </div>
+                </div>
+                <div className="event-actions">
+                  <Link to={`/events/${e.event_id}`} className="btn btn-sm btn-primary">View</Link>
+                </div>
+              </div>
             ))}
           </div>
-        <div className={tableWrap}>
-          <table className={table}>
-            <thead>
-              <tr>
-                <th scope="col" className={thMuted}>Event</th>
-                <th scope="col" className={thMuted}>Date</th>
-                <th scope="col" className={thMuted}>Venue</th>
-                <th scope="col" className={thMuted}>Sessions</th>
-                <th scope="col" className={thMuted}>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {events
-                .filter((e) => filter === 'all' || (e.status ?? 'upcoming') === filter)
-                .map((e) => (
-                  <tr key={e.id} className={tableRow}>
-                    <td>
-                      <Link to={`/events/${e.event_id}`} className={link}>
-                        {e.event_name}
-                      </Link>
-                    </td>
-                    <td>{e.event_date}</td>
-                    <td>{e.venue || '-'}</td>
-                    <td>
-                      {e.has_am_session ? 'AM' : ''}
-                      {e.has_am_session && e.has_pm_session ? ' + ' : ''}
-                      {e.has_pm_session ? 'PM' : ''}
-                      {!e.has_am_session && !e.has_pm_session ? '-' : ''}
-                    </td>
-                    <td>{e.status ?? 'upcoming'}</td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
+        )}
+      </section>
+
+      {canCreate && (
+        <div
+          id="createEventModal"
+          className={`modal${showForm ? ' open' : ''}`}
+          aria-hidden={!showForm}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="createEventTitle"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowForm(false)
+          }}
+        >
+          <div className="modal-content modal-large">
+            <div className="modal-head">
+              <h2 id="createEventTitle">📅 Create New Event</h2>
+              <button type="button" className="close" aria-label="Close" onClick={() => setShowForm(false)}>×</button>
+            </div>
+            <div className="modal-body">
+              <form onSubmit={createEvent}>
+                <div className="form-row">
+                  <div className="form-group">
+                    <label htmlFor="eventName">Event Name *</label>
+                    <input
+                      type="text"
+                      id="eventName"
+                      placeholder="e.g., General Assembly"
+                      value={form.event_name}
+                      onChange={(e) => setField('event_name', e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="eventDate">Event Date *</label>
+                    <input
+                      type="date"
+                      id="eventDate"
+                      value={form.event_date}
+                      onChange={(e) => setField('event_date', e.target.value)}
+                      required
+                    />
+                  </div>
+                </div>
+                <div className="form-group">
+                  <label htmlFor="eventVenue">Venue</label>
+                  <input
+                    type="text"
+                    id="eventVenue"
+                    placeholder="e.g., Room 301"
+                    value={form.venue}
+                    onChange={(e) => setField('venue', e.target.value)}
+                  />
+                </div>
+                <div className="form-group">
+                  <label htmlFor="eventDescription">Description</label>
+                  <textarea
+                    id="eventDescription"
+                    rows={2}
+                    placeholder="Event details..."
+                    value={form.description}
+                    onChange={(e) => setField('description', e.target.value)}
+                  />
+                </div>
+
+                <hr className="divider" />
+                <h3>🌅 AM Session</h3>
+                <div className="form-group" style={{ marginBottom: 10 }}>
+                  <label className="check-label">
+                    <input
+                      type="checkbox"
+                      checked={form.has_am_session}
+                      onChange={(e) => setField('has_am_session', e.target.checked)}
+                    />
+                    Enable AM Session
+                  </label>
+                </div>
+                {form.has_am_session && (
+                  <div>
+                    <div className="form-row">
+                      <div className="form-group">
+                        <label htmlFor="amTimeInStart">Time-In Start</label>
+                        <input id="amTimeInStart" type="time" value={form.am_timein_start} onChange={(e) => setField('am_timein_start', e.target.value)} />
+                      </div>
+                      <div className="form-group">
+                        <label htmlFor="amTimeInCutoff">Time-In Cutoff</label>
+                        <input id="amTimeInCutoff" type="time" value={form.am_timein_cutoff} onChange={(e) => setField('am_timein_cutoff', e.target.value)} />
+                      </div>
+                    </div>
+                    <div className="form-row">
+                      <div className="form-group">
+                        <label htmlFor="amTimeOutStart">Time-Out Start</label>
+                        <input id="amTimeOutStart" type="time" value={form.am_timeout_start} onChange={(e) => setField('am_timeout_start', e.target.value)} />
+                      </div>
+                      <div className="form-group">
+                        <label htmlFor="amTimeOutCutoff">Time-Out Cutoff</label>
+                        <input id="amTimeOutCutoff" type="time" value={form.am_timeout_cutoff} onChange={(e) => setField('am_timeout_cutoff', e.target.value)} />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <hr className="divider" />
+                <h3>🌇 PM Session</h3>
+                <div className="form-group" style={{ marginBottom: 10 }}>
+                  <label className="check-label">
+                    <input
+                      type="checkbox"
+                      checked={form.has_pm_session}
+                      onChange={(e) => setField('has_pm_session', e.target.checked)}
+                    />
+                    Enable PM Session
+                  </label>
+                </div>
+                {form.has_pm_session && (
+                  <div>
+                    <div className="form-row">
+                      <div className="form-group">
+                        <label htmlFor="pmTimeInStart">Time-In Start</label>
+                        <input id="pmTimeInStart" type="time" value={form.pm_timein_start} onChange={(e) => setField('pm_timein_start', e.target.value)} />
+                      </div>
+                      <div className="form-group">
+                        <label htmlFor="pmTimeInCutoff">Time-In Cutoff</label>
+                        <input id="pmTimeInCutoff" type="time" value={form.pm_timein_cutoff} onChange={(e) => setField('pm_timein_cutoff', e.target.value)} />
+                      </div>
+                    </div>
+                    <div className="form-row">
+                      <div className="form-group">
+                        <label htmlFor="pmTimeOutStart">Time-Out Start</label>
+                        <input id="pmTimeOutStart" type="time" value={form.pm_timeout_start} onChange={(e) => setField('pm_timeout_start', e.target.value)} />
+                      </div>
+                      <div className="form-group">
+                        <label htmlFor="pmTimeOutCutoff">Time-Out Cutoff</label>
+                        <input id="pmTimeOutCutoff" type="time" value={form.pm_timeout_cutoff} onChange={(e) => setField('pm_timeout_cutoff', e.target.value)} />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div className="modal-actions">
+                  <button type="button" className="btn btn-ghost" onClick={() => setShowForm(false)}>Cancel</button>
+                  <button type="submit" className="btn btn-primary" disabled={saving}>
+                    {saving ? 'Creating…' : 'Create Event'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
         </div>
-        </>
       )}
     </div>
   )

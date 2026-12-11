@@ -70,6 +70,43 @@ export default function OfficerPage() {
   const fullAccess = canAccessAdminPanel(profile, roles)
   const canCreate = canCreateEvents(profile, roles)
 
+async function downloadReport(report: SavedReport) {
+    const { data, error } = await supabase
+      .from('report_exports')
+      .select('filename, mime_type, content')
+      .eq('id', report.id)
+      .maybeSingle()
+    if (error || !data) {
+      setFlash({ kind: 'err', text: error?.message ?? 'Report not found' })
+      return
+    }
+    const raw = data.content as unknown as string | null
+    if (!raw) {
+      setFlash({ kind: 'err', text: 'This report has no stored content.' })
+      return
+    }
+    // PostgREST returns bytea as `\x…` hex; fall back to base64 for older rows.
+    let bytes: Uint8Array
+    if (raw.startsWith('\\x')) {
+      const hex = raw.slice(2)
+      bytes = new Uint8Array(hex.length / 2)
+      for (let i = 0; i < bytes.length; i += 1) bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16)
+    } else {
+      const bin = atob(raw)
+      bytes = new Uint8Array(bin.length)
+      for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i)
+    }
+    const url = URL.createObjectURL(
+      new Blob([bytes.buffer as ArrayBuffer], { type: data.mime_type || 'application/octet-stream' })
+    )
+    const a = document.createElement('a')
+    a.href = url
+    a.download = data.filename || `report-${report.id}`
+    a.click()
+    URL.revokeObjectURL(url)
+    setFlash({ kind: 'ok', text: `${data.filename} downloaded.` })
+  }
+
   async function load() {
     const [eventsRes, todayRes, reportsRes] = await Promise.all([
       supabase.from('events').select('*').order('event_date', { ascending: false }).limit(100),
@@ -438,7 +475,15 @@ export default function OfficerPage() {
                     <td>{report.filename}</td>
                     <td>{report.event_id || 'All events'}</td>
                     <td>{report.created_at}</td>
-                    <td><span className="small muted">Server-side archive</span></td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost"
+                        onClick={() => void downloadReport(report)}
+                      >
+                        Download
+                      </button>
+                    </td>
                   </tr>
                 ))
               ) : (

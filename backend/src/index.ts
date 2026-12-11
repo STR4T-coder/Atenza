@@ -7,9 +7,11 @@ import type { AppEnv } from './env'
 import { buildAssetLinks } from './lib/assetlinks'
 import { getBearerToken, isAllowedOrigin, parseOrigins } from './lib/http'
 import {
+  createAuthUser,
   deleteAuthUser,
   getAuthUser,
   isAdmin,
+  isSuperAdmin,
   rpc,
   serviceRest,
   SupabaseError,
@@ -51,6 +53,24 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : null
+}
+
+function str(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+/** Next free ADMINnnn login id (ADMIN001 is the seeded DIGITS admin). */
+async function nextAdminLogin(env: AppEnv['Bindings']): Promise<string> {
+  const rows = await serviceRest<Array<{ student_id?: string }>>(
+    env,
+    '/rest/v1/users?student_id=like.ADMIN*&select=student_id',
+  )
+  let max = 0
+  for (const row of rows) {
+    const match = /^ADMIN(\d+)$/i.exec(row.student_id ?? '')
+    if (match) max = Math.max(max, Number(match[1]))
+  }
+  return `ADMIN${String(Math.max(max + 1, 1)).padStart(3, '0')}`
 }
 
 async function performScan(
@@ -104,6 +124,7 @@ export function createApp() {
         'POST /api/scan-qr',
         'POST /api/scan-qr/batch',
         'POST /api/admin/users/:id/delete',
+        'POST /api/super-admin/orgs/:orgId/admins',
       ],
     }),
   )
@@ -256,6 +277,104 @@ export function createApp() {
           ? 'Profile deleted, but the Supabase Auth identity could not be removed.'
           : undefined,
     })
+  })
+
+  // Provision a brand-new org admin (professor/officer). There is no DB RPC
+  // that can mint an Auth identity, so this runs with the service-role key
+  // after the caller's super-admin flag is re-checked in the database.
+  app.post('/api/super-admin/orgs/:orgId/admins', requireUser, async (c) => {
+    const token = c.get('token')
+    if (!(await isSuperAdmin(c.env, token))) {
+      return c.json({ error: 'Super admin access required' }, 403)
+    }
+
+    const orgId = Number(c.req.param('orgId'))
+    if (!Number.isInteger(orgId) || orgId <= 0) {
+      return c.json({ error: 'Invalid organization id' }, 400)
+    }
+
+    const body = asRecord(await readJsonBody(c))
+    if (!body) throw new HTTPException(400, { message: 'JSON body required' })
+
+    const firstName = str(body.first_name)
+    const lastName = str(body.last_name)
+    const middleInitial = str(body.middle_initial).slice(0, 1).toUpperCase()
+    const password = typeof body.password === 'string' ? body.password : ''
+
+    if (!firstName || !lastName) {
+      return c.json({ error: 'First and last name are required' }, 400)
+    }
+    if (password.length < 6) {
+      return c.json({ error: 'Password must be at least 6 characters' }, 400)
+    }
+
+    const orgs = await serviceRest<Array<{ id: number }>>(
+      c.env,
+      `/rest/v1/organizations?id=eq.${orgId}&select=id`,
+    )
+    if (!orgs[0]) return c.json({ error: 'Organization not found' }, 404)
+
+    const studentId = await nextAdminLogin(c.env)
+    const email = (str(body.email) || `${studentId.toLowerCase()}@digits.edu.ph`).toLowerCase()
+
+    let authUserId: string
+    try {
+      authUserId = await createAuthUser(c.env, { email, password })
+    } catch (error) {
+      if (error instanceof SupabaseError) {
+        return c.json({ error: `Auth creation failed: ${error.message}` }, 400)
+      }
+      throw error
+    }
+
+    try {
+      const rows = await serviceRest<Array<{ id: number }>>(c.env, '/rest/v1/users', {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify({
+          student_id: studentId,
+          last_name: lastName,
+          first_name: firstName,
+          middle_initial: middleInitial || null,
+          section: 'N/A',
+          year_level: 'N/A',
+          gender: 'N/A',
+          email,
+          is_verified: 1,
+          is_active: 1,
+          is_admin: 1,
+          auth_user_id: authUserId,
+          org_id: orgId,
+        }),
+      })
+
+      const userId = rows[0]?.id
+      if (!userId) throw new SupabaseError('User insert returned no id', 502)
+
+      // The users AFTER INSERT trigger creates the membership from is_admin;
+      // upsert here so a pre-existing membership is promoted safely.
+      await serviceRest(c.env, '/rest/v1/memberships?on_conflict=user_id,org_id', {
+        method: 'POST',
+        headers: {
+          Prefer: 'resolution=merge-duplicates,return=minimal',
+        },
+        body: JSON.stringify({
+          user_id: userId,
+          org_id: orgId,
+          is_admin: true,
+          status: 'active',
+        }),
+      })
+
+      return c.json({ ok: true, student_id: studentId, user_id: userId, email })
+    } catch (error) {
+      // Roll back the Auth identity so a failed profile insert cannot orphan it.
+      await deleteAuthUser(c.env, authUserId)
+      if (error instanceof SupabaseError) {
+        return c.json({ error: `Profile creation failed: ${error.message}` }, 400)
+      }
+      throw error
+    }
   })
 
   app.notFound((c) => c.json({ error: 'Not found' }, 404))

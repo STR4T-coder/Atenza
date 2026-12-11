@@ -24,6 +24,7 @@ const AnnouncementsPage = lazy(() => import('./views/AnnouncementsPage'))
 const AnalyticsPage = lazy(() => import('./views/AnalyticsPage'))
 const OfflinePage = lazy(() => import('./views/OfflinePage'))
 const SuperAdminPage = lazy(() => import('./views/SuperAdminPage'))
+const SuperAdminOrgPage = lazy(() => import('./views/SuperAdminOrgPage'))
 const SanctionsPage = lazy(() => import('./views/SanctionsPage'))
 const ArchivePage = lazy(() => import('./views/ArchivePage'))
 const BulkImportPage = lazy(() => import('./views/BulkImportPage'))
@@ -196,6 +197,16 @@ function App() {
               <RouteGuard>
                 <Layout>
                   <SuperAdminPage />
+                </Layout>
+              </RouteGuard>
+            }
+          />
+          <Route
+            path="/super-admin/org/:orgId"
+            element={
+              <RouteGuard>
+                <Layout>
+                  <SuperAdminOrgPage />
                 </Layout>
               </RouteGuard>
             }

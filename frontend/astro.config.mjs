@@ -11,7 +11,7 @@ export default defineConfig({
 
   vite: {
     envPrefix: ['VITE_', 'PUBLIC_'],
-    plugins: [
+    plugins: /** @type {any} */ ([
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
@@ -43,6 +43,6 @@ export default defineConfig({
           ],
         },
       }),
-    ],
+    ]),
   },
 });

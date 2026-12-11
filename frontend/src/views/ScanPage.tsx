@@ -6,25 +6,7 @@ import { supabase } from '../lib/supabase'
 import { SESSION_TYPES, isAdmin, type AttendanceEvent, type AttendanceRecord } from '../lib/types'
 import { parseQrPayload } from '../lib/qr'
 import { countPendingScans, enqueueScan, flushPendingScans, onNetworkChange } from '../lib/offline'
-import {
-  btn as btnBox,
-  btnPrimary,
-  card,
-  fieldLabel,
-  flash as flashBox,
-  flashError,
-  flashSuccess,
-  formRow,
-  grid2,
-  input,
-  link,
-  muted,
-  pageTitle,
-  table,
-  tableRow,
-  tableWrap,
-  thMuted,
-} from '../lib/ui'
+
 
 const SESSION_LABELS: Record<string, string> = {
   am_in: 'AM Time-in',
@@ -243,183 +225,180 @@ export default function ScanPage() {
     setFlash((f) => (f?.text === text ? null : f))
   }
 
+  const online = typeof navigator === 'undefined' ? true : navigator.onLine
+
   return (
-    <div>
-      <h2 className={`${pageTitle} mb-4`}>Scan QR</h2>
-      {flash && (
-        <div role={flash.kind === 'ok' ? 'status' : 'alert'} className={flash.kind === 'ok' ? `${flashBox} ${flashSuccess}` : `${flashBox} ${flashError}`}>
-          {flash.text}
-        </div>
-      )}
-
-      {/* legacy: `flash flash-info` — `.flash-info` was never defined, so this
-          banner only ever got the bare `.flash` box. */}
-      {pendingCount > 0 && (
-        <div role="status" className={flashBox}>
-          {pendingCount} scan(s) queued offline —{' '}
-          <Link to="/offline" className={link}>review & replay</Link>
-        </div>
-      )}
-
-      <div className={grid2}>
-        <div className={formRow}>
-          <label className={fieldLabel} htmlFor="scan-event">Event</label>
-          <select id="scan-event" className={input} value={selectedEvent} onChange={(e) => void pickEvent(e.target.value)}>
-            {events.map((ev) => (
-              <option key={ev.event_id} value={ev.event_id}>
-                {ev.event_name} — {ev.event_date}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className={formRow}>
-          <label className={fieldLabel} htmlFor="scan-session-type">Session type</label>
-          <select id="scan-session-type" className={input} value={sessionType} onChange={(e) => setSessionType(e.target.value)}>
-            {SESSION_TYPES.map((s) => (
-              <option key={s} value={s}>
-                {SESSION_LABELS[s]}
-              </option>
-            ))}
-          </select>
-        </div>
+    <div className="scan-container">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'end', flexWrap: 'wrap', gap: 12, marginBottom: 10 }}>
+        <h1 style={{ margin: 0 }}>📷 QR Scanner</h1>
+        <span
+          className="badge badge-muted"
+          style={{
+            fontSize: 11,
+            background: online ? '#d4edda' : '#fff3cd',
+            color: online ? '#155724' : '#7a5a00',
+            border: `1px solid ${online ? '#c3e6cb' : '#ffe69c'}`,
+          }}
+        >
+          ● {online ? 'Online' : 'Offline'}
+        </span>
       </div>
 
-      <div className={`${card} my-4`}>
-        {!scannerRunning ? (
-          <div className="p-4 text-center">
-            <button className={btnPrimary} type="button" onClick={startScanner}>
-              Start camera scanner
-            </button>
-          </div>
-        ) : (
-          <>
-            <div id="qr-scanner" className="mx-auto w-full max-w-[360px]" />
-            <div className="mt-2 text-center">
-              <button className={btnBox} type="button" onClick={stopScanner}>
-                Stop camera
-              </button>
-            </div>
-          </>
-        )}
-      </div>
-
-      <form
-        className={`${card} my-4`}
-        onSubmit={async (e) => {
-          e.preventDefault()
-          if (!/^\d{7}$/.test(manualId)) {
-            await flashMsg('err', 'Manual entry must be a 7-digit student ID.')
-            return
-          }
-          await performScan(manualId)
-          setManualId('')
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 8,
+          alignItems: 'center',
+          background: 'var(--surface)',
+          border: '1px solid var(--border)',
+          borderRadius: 12,
+          padding: '10px 12px',
+          marginBottom: 12,
+          boxShadow: 'var(--shadow-sm)',
         }}
       >
-        <h3>Manual entry</h3>
-        <div className="flex items-end gap-2">
-          {/* legacy: .form-row with an inline `flex: 1; margin: 0` override.
-              The `.btn-primary { width: 100% }` base was never intended inside
-              this row — it starved the input down to its 26px minimum, which is
-              unusable on the app's main fallback path (type the ID instead of
-              scanning), so the button opts out with `w-auto!`. */}
-          <div className="flex-1">
-            <label className={fieldLabel} htmlFor="scan-manual-id">Student ID (7 digits)</label>
-            <input
-              id="scan-manual-id"
-              className={input}
-              value={manualId}
-              onChange={(e) => setManualId(e.target.value.replace(/\D/g, '').slice(0, 7))}
-              placeholder="2402417"
-            />
+        <span style={{ fontWeight: 700, color: 'var(--maroon)', fontSize: 13 }}>📴 Offline Queue</span>
+        <span className="badge badge-muted">{pendingCount} queued</span>
+        <span className="small muted" role="status" aria-live="polite">
+          {pendingCount === 0
+            ? online
+              ? 'All scans synced'
+              : 'Offline — no pending scans'
+            : online
+              ? `${pendingCount} scan(s) pending sync`
+              : `${pendingCount} scan(s) saved offline`}
+        </span>
+        <div style={{ flex: 1 }} />
+        <Link className="btn btn-sm btn-ghost" to="/offline">🔄 Review &amp; sync</Link>
+      </div>
+
+      <div className="scan-card">
+        <div className="scan-controls">
+          <div className="form-group">
+            <label htmlFor="scan-event">Select Event</label>
+            <select
+              id="scan-event"
+              className="form-control"
+              value={selectedEvent}
+              onChange={(e) => void pickEvent(e.target.value)}
+            >
+              <option value="">-- Select Event --</option>
+              {events.map((ev) => (
+                <option key={ev.event_id} value={ev.event_id}>
+                  {ev.event_name} - {ev.event_date}
+                </option>
+              ))}
+            </select>
           </div>
-          <button className={`${btnPrimary} w-auto!`} type="submit" disabled={busy} aria-busy={busy} aria-label={busy ? 'Recording scan' : undefined}>
-            {busy ? <span className="spinner" /> : 'Record'}
+          <div className="form-group">
+            <label htmlFor="scan-session-type">Session Type</label>
+            <select
+              id="scan-session-type"
+              className="form-control"
+              value={sessionType}
+              onChange={(e) => setSessionType(e.target.value)}
+            >
+              {SESSION_TYPES.map((s) => (
+                <option key={s} value={s}>
+                  {SESSION_LABELS[s]}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="scanner-container">
+          <div id="qr-scanner" />
+          <div
+            className={`scan-result ${flash ? (flash.kind === 'ok' ? 'success' : 'error') : ''}`}
+            role="status"
+            aria-live="polite"
+          >
+            {flash?.text ?? ''}
+          </div>
+        </div>
+
+        <div className="scan-actions">
+          <button className="btn btn-primary" type="button" onClick={() => void startScanner()} disabled={scannerRunning}>
+            {scannerRunning ? '🔍 Scanning…' : '▶ Start Scanning'}
+          </button>
+          <button className="btn btn-secondary" type="button" onClick={() => void stopScanner()} disabled={!scannerRunning}>
+            ⏹ Stop
           </button>
         </div>
-        <p className={`${muted} mt-2`}>
-          Recording as {profile?.student_id} • {profile?.first_name} {profile?.last_name}
-        </p>
-      </form>
 
-      <section
-        className="my-6 w-full rounded-box border border-solid border-[#475071] bg-[linear-gradient(135deg,#20264b,#17213b)] p-4"
-        aria-live="polite"
-        aria-label="Latest completed scans"
-      >
-        <div className="mb-[.85rem] flex items-center justify-between gap-4">
-          <div>
-            <p className="text-[.68rem] font-bold tracking-[.12em] text-[#f59e0b] uppercase">Live feed</p>
-            <h3 className="mt-[.15rem] text-[1.05rem]">Scan queue</h3>
-          </div>
-          <span className="inline-flex h-8 min-w-8 items-center justify-center rounded-full border border-solid border-[#f59e0b] px-2 text-[.78rem] font-bold text-[#fde68a]">
-            {recent.length > 5 ? '5+' : recent.length}
-          </span>
-        </div>
-        {recent.length === 0 ? (
-          <p className={muted}>Completed scans will appear here.</p>
-        ) : (
-          <div className="grid gap-2">
-            {recent.slice(0, 5).map((record, index) => (
-              <div
-                key={record.id}
-                className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-[6px] border border-solid border-[#303858] bg-[rgba(10,14,32,.48)] px-3 py-[.65rem] [animation:queue-in_.25s_ease-out_both] max-[760px]:grid-cols-[auto_minmax(0,1fr)_auto]"
-              >
-                <span className="text-[.72rem] text-[#f59e0b] [font-variant-numeric:tabular-nums]">
-                  {String(index + 1).padStart(2, '0')}
-                </span>
-                <div className="grid min-w-0 gap-[.15rem]">
-                  <strong className="text-[.86rem]">{record.student_name || record.student_id}</strong>
-                  <span className="text-[.72rem] text-muted">
-                    {record.student_id} · {record.section || 'No section'}
-                  </span>
-                </div>
-                <div className="grid min-w-0 justify-items-end gap-[.15rem] text-right">
-                  <span className="text-[.72rem] font-bold text-[#86efac]">{record.status}</span>
-                  <span className="text-[.72rem] text-muted">
-                    {SESSION_LABELS[record.session_type] ?? record.session_type}
-                  </span>
-                </div>
-                <time
-                  dateTime={record.scan_time}
-                  className="text-[.72rem] whitespace-nowrap text-muted [font-variant-numeric:tabular-nums] max-[760px]:[grid-column:2/-1]"
-                >
-                  {record.scan_time?.replace('T', ' ').slice(11, 19)}
-                </time>
+        <div className="manual-entry">
+          <h3>✏️ Manual Entry</h3>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault()
+              if (!/^\d{7}$/.test(manualId)) {
+                await flashMsg('err', 'Manual entry must be a 7-digit student ID.')
+                return
+              }
+              await performScan(manualId)
+              setManualId('')
+            }}
+          >
+            <div className="form-row">
+              <div className="form-group">
+                <input
+                  type="text"
+                  id="manualStudentId"
+                  value={manualId}
+                  onChange={(e) => setManualId(e.target.value.replace(/\D/g, '').slice(0, 7))}
+                  placeholder="Student ID (7 digits)"
+                  required
+                  pattern="\d{7}"
+                />
               </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <h3 className="mb-2">Recent scans — {selectedEvent}</h3>
-      {recent.length === 0 ? (
-        <p className={muted}>No scans recorded for this event yet.</p>
-      ) : (
-        <div className={tableWrap}>
-          <table className={table}>
-            <thead>
-              <tr>
-                <th scope="col" className={thMuted}>Time</th>
-                <th scope="col" className={thMuted}>Student</th>
-                <th scope="col" className={thMuted}>Section</th>
-                <th scope="col" className={thMuted}>Session</th>
-                <th scope="col" className={thMuted}>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {recent.map((r) => (
-                <tr key={r.id} className={tableRow}>
-                  <td>{r.scan_time?.replace('T', ' ').slice(0, 19)}</td>
-                  <td>{r.student_name}</td>
-                  <td>{r.section}</td>
-                  <td>{SESSION_LABELS[r.session_type] ?? r.session_type}</td>
-                  <td>{r.status}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+              <div className="form-group">
+                <button type="submit" className="btn btn-primary" disabled={busy}>
+                  {busy ? '…' : 'Record'}
+                </button>
+              </div>
+            </div>
+            <p className="small muted" style={{ marginTop: 6 }}>
+              Manual entry also queues offline and syncs later.
+            </p>
+          </form>
         </div>
-      )}
+      </div>
+
+      <div className="recent-scans">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
+          <h2 style={{ margin: 0 }}>📋 Scan History</h2>
+          <span className="small muted">Recording as {profile?.student_id}</span>
+        </div>
+        <div className="scan-list">
+          {recent.length === 0 ? (
+            <p className="empty-state">No scans recorded for this event yet.</p>
+          ) : (
+            recent.map((r) => (
+              <div className="scan-item" key={r.id}>
+                <div>
+                  <div className="student-name">{r.student_name || r.student_id}</div>
+                  <div className="scan-details">
+                    {r.section || ''} • {SESSION_LABELS[r.session_type] ?? r.session_type} •{' '}
+                    {r.scan_time?.replace('T', ' ').slice(0, 16)}
+                  </div>
+                </div>
+                <span className={`scan-status ${(r.status ?? 'present').toLowerCase()}`}>{r.status}</span>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+
+      <div style={{ marginTop: 14, background: 'var(--gold-soft)', border: '1px solid var(--gold-border)', borderRadius: 12, padding: '12px 14px' }}>
+        <p className="small" style={{ margin: 0, fontWeight: 700, color: 'var(--maroon)' }}>Offline guarantee</p>
+        <p className="small muted" style={{ margin: '4px 0 0' }}>
+          Scans queue in the browser (IndexedDB) when offline and replay automatically with their
+          original timestamp once you reconnect. Review the queue on the{' '}
+          <Link to="/offline">Offline page</Link>.
+        </p>
+      </div>
     </div>
   )
 }

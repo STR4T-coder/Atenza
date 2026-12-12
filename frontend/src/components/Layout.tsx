@@ -4,22 +4,16 @@ import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import {
   canAccessAdminPanel,
-  canPostAnnouncements,
   canUseOfficerTools,
   fullName,
   isRepresentativeOnly,
   isSuperAdmin,
 } from '../lib/types'
 
-/**
- * Port of `templates/base.html`.
- *
- * The legacy stylesheet (`src/styles/legacy.css`) is imported globally, so this
- * component deliberately uses the original class names — `.navbar`, `.sidebar`,
- * `.app-shell`, `.nav-link`, `.audio-dock`, `.footer`, … — instead of Tailwind
- * utilities. That keeps the Flask UI/UX intact while the React app owns the
- * markup.
- */
+import { Archive, Bell, Building2, CalendarDays, ChartNoAxesCombined, ClipboardCheck, Download,
+  LayoutDashboard, LogOut, Megaphone, Menu, PanelLeft, QrCode, ScanLine, Settings, ShieldCheck,
+  UserRoundCog, Volume2, VolumeOff, Wallet, X } from 'lucide-react'
+import { GuestBrand } from './PublicLayout'
 
 const BGM_SRC = '/sound/UI%20sfx/8BIT%20BGM.mp3'
 const BGM_KEY = 'digits-background-music-muted'
@@ -53,7 +47,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   })
   const [muted, setMuted] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false
-    return window.localStorage.getItem(BGM_KEY) === 'true'
+    return window.localStorage.getItem(BGM_KEY) !== 'false'
   })
   const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null)
   const [isIos, setIsIos] = useState(false)
@@ -176,7 +170,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       const el = audioRef.current
       if (!el || startedRef.current) return
       startedRef.current = true
-      if (localStorage.getItem(BGM_KEY) !== 'true') el.play().catch(() => undefined)
+      if (!el.muted) el.play().catch(() => undefined)
     }
     function pauseWhenHidden() {
       const el = audioRef.current
@@ -231,16 +225,10 @@ export default function Layout({ children }: { children: ReactNode }) {
   const representativeOnly = isRepresentativeOnly(profile, roles)
   const isOfficer = canUseOfficerTools(profile, roles)
   const canAccessAdmin = canAccessAdminPanel(profile, roles)
-  const canAnnounce = canPostAnnouncements(profile, roles)
   const superAdmin = isSuperAdmin(profile)
   const repMode = (typeof window !== 'undefined' && localStorage.getItem('repMode')) || 'officer'
   const accessLabel = canAccessAdmin ? 'ADMIN' : isOfficer ? 'OFFICER' : representativeOnly ? 'REPRESENTATIVE' : 'STUDENT'
   const currentOrgName = orgs.find((o) => o.id === currentOrgId)?.name
-  const orgLine = currentOrgName
-    ? `🏢 ${currentOrgName}`
-    : profile?.student_id
-      ? `🆔 ${profile.student_id}`
-      : ''
 
   return (
     <>
@@ -260,8 +248,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             aria-controls="primaryMenu"
             onClick={() => setSidebarOpen(true)}
           >
-            <span aria-hidden="true">☰</span>
-            <span className="nav-tool-label">Menu</span>
+            <Menu />
           </button>
           <button
             id="sidebarDesktopToggle"
@@ -273,12 +260,13 @@ export default function Layout({ children }: { children: ReactNode }) {
             aria-controls="primaryMenu"
             onClick={toggleCollapsed}
           >
-            <span aria-hidden="true">◀</span>
+            <PanelLeft />
           </button>
-          <div className="nav-context">DIGITS ATTENDANCE</div>
+          <div className="nav-context">{currentOrgName || 'DIGITS'} <span>/</span> Attendance</div>
+          <div className="nav-date"><CalendarDays />{new Date().toLocaleDateString('en-PH', {weekday:'short',month:'short',day:'numeric',year:'numeric',timeZone:'Asia/Manila'})}</div>
           <div className="nav-tools">
             <NavLink to="/notifications" className="nav-tool" aria-label="Notifications">
-              <span aria-hidden="true">🔔</span>
+              <Bell />
               {unread > 0 && <span className="nav-badge officer">{unread > 99 ? '99+' : unread}</span>}
             </NavLink>
           </div>
@@ -291,12 +279,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         aria-label="Application navigation"
       >
         <div className="sidebar-brand">
-          <Link to="/" aria-label="DIGITS home" id="brandLogoLink">
-            <span className="brand-logo" aria-hidden="true">
-              <img src="/img/digits-nav-logo.svg" alt="" />
-            </span>
-            <span className="brand-text">DIGITS</span>
-          </Link>
+          <GuestBrand />
           <button
             id="sidebarClose"
             className="sidebar-close"
@@ -304,18 +287,17 @@ export default function Layout({ children }: { children: ReactNode }) {
             aria-label="Close navigation"
             onClick={() => setSidebarOpen(false)}
           >
-            ×
+            <X />
           </button>
         </div>
 
         <div className="sidebar-profile">
-          <span className="sidebar-profile-label">CURRENT USER</span>
-          <strong>{fullName(profile) || 'GUEST PLAYER'}</strong>
-          <span>{accessLabel}</span>
-          {orgLine && <span className="sidebar-org-name">{orgLine}</span>}
+          <span className="avatar">{profile?.photo ? <img src={profile.photo} alt="" /> : `${profile?.first_name?.[0] ?? ''}${profile?.last_name?.[0] ?? ''}`}</span>
+          <div><strong>{fullName(profile)}</strong><small>{roles.join(', ') || accessLabel.toLowerCase()}</small></div>
         </div>
 
         <div className="nav-menu">
+          <span className="nav-group">Workspace</span>
           {representativeOnly ? (
             <>
               <button
@@ -332,34 +314,35 @@ export default function Layout({ children }: { children: ReactNode }) {
               >
                 {repMode === 'student' ? 'OFFICER MODE' : 'STUDENT MODE'}
               </button>
-              <NavLink to="/scan" className="nav-link">Scan</NavLink>
+              <NavLink to="/scan" className="nav-link"><ScanLine />Scan</NavLink>
               {repMode === 'student' && (
                 <>
-                  <NavLink to="/" end className="nav-link">Dashboard</NavLink>
-                  <NavLink to="/announcements" className="nav-link">Announce</NavLink>
-                  <NavLink to="/my-qr" className="nav-link">QR Code</NavLink>
+                  <NavLink to="/" end className="nav-link"><LayoutDashboard />Dashboard</NavLink>
+                  <NavLink to="/announcements" className="nav-link"><Megaphone />Announcements</NavLink>
+                  <NavLink to="/my-qr" className="nav-link"><QrCode />My QR code</NavLink>
                 </>
               )}
             </>
           ) : (
             <>
-              <NavLink to="/my-qr" className="nav-link">QR Code</NavLink>
-              {isOfficer && <NavLink to="/scan" className="nav-link">Scan</NavLink>}
-              {isOfficer && <NavLink to="/offline#reviews" className="nav-link">Scan Reviews</NavLink>}
-              {isOfficer && <NavLink to="/officer" className="nav-link">Officer</NavLink>}
-              <NavLink to="/" end className="nav-link">Dashboard</NavLink>
-              <NavLink to="/announcements" className="nav-link">Announce</NavLink>
+              <NavLink to="/" end className="nav-link"><LayoutDashboard />Dashboard</NavLink>
+              <NavLink to="/my-qr" className="nav-link"><QrCode />My QR code</NavLink>
+              {isOfficer && <NavLink to="/scan" className="nav-link"><ScanLine />Scan</NavLink>}
+              {isOfficer && <NavLink to="/offline#reviews" className="nav-link"><ClipboardCheck />Scan Reviews</NavLink>}
+              <NavLink to="/announcements" className="nav-link"><Megaphone />Announcements</NavLink>
             </>
           )}
 
           {isOfficer && (
             <>
-              <NavLink to="/analytics" className="nav-link">Analytics</NavLink>
-              <NavLink to="/archive" className="nav-link">Archive</NavLink>
+              <span className="nav-group">Management</span>
+              <NavLink to="/officer" className="nav-link"><UserRoundCog />Officer hub</NavLink>
+              <NavLink to="/analytics" className="nav-link"><ChartNoAxesCombined />Analytics</NavLink>
+              <NavLink to="/archive" className="nav-link"><Archive />Archive</NavLink>
             </>
           )}
-          <NavLink to="/sanctions" className="nav-link">Sanctions</NavLink>
-          <NavLink to="/settings" className="nav-link">Settings</NavLink>
+          <NavLink to="/sanctions" className="nav-link"><Wallet />Sanctions</NavLink>
+          <NavLink to="/settings" className="nav-link"><Settings />Settings</NavLink>
           {orgs.length > 1 && (
             <div className="nav-org-switch" style={{ margin: 0 }}>
               <label className="sr-only" htmlFor="orgSwitchSelect">
@@ -375,17 +358,17 @@ export default function Layout({ children }: { children: ReactNode }) {
               >
                 {orgs.map((o) => (
                   <option key={o.id} value={o.id}>
-                    🏢 {o.name}
+                    {o.name}
                   </option>
                 ))}
               </select>
             </div>
           )}
           {canAccessAdmin && (
-            <NavLink to="/admin" className="nav-link" style={{ color: 'var(--gold)' }}>Admin</NavLink>
+            <NavLink to="/admin" className="nav-link"><ShieldCheck />Admin</NavLink>
           )}
           {superAdmin && (
-            <NavLink to="/super-admin" className="nav-link" style={{ color: 'var(--gold)' }}>🛡️ Super Admin</NavLink>
+            <NavLink to="/super-admin" className="nav-link"><Building2 />Super Admin</NavLink>
           )}
           {(installEvent || isIos) && (
             <button
@@ -396,16 +379,13 @@ export default function Layout({ children }: { children: ReactNode }) {
               aria-label="Install DIGITS app"
               onClick={() => void install()}
             >
-              ⬇ Install App
+              <Download /> Install app
             </button>
-          )}
-          {canAnnounce && (
-            <NavLink to="/announcements" className="nav-link" style={{ display: 'none' }} aria-hidden="true" />
           )}
         </div>
 
         <button type="button" className="nav-link nav-logout" onClick={() => void logout()}>
-          Logout
+          <LogOut /> Sign out
         </button>
         <button
           id="audioToggle"
@@ -416,8 +396,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           title="Toggle background music"
           onClick={toggleMusic}
         >
-          <span className="pixel-note" aria-hidden="true">♪</span>
-          <span className="audio-toggle-label">Music</span>
+          {muted ? <VolumeOff /> : <Volume2 />}
         </button>
       </aside>
 
@@ -442,7 +421,7 @@ export default function Layout({ children }: { children: ReactNode }) {
 
       {offline && (
         <div id="offlineBanner" className="offline-banner" role="status">
-          📴 Offline — scans will be queued locally
+          Offline — scans will be queued locally
         </div>
       )}
       <div id="toastRegion" className="toast-region" aria-live="polite" aria-atomic="true" />

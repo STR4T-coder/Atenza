@@ -6,11 +6,12 @@ import '../index.css';
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
-    <title>DIGITS Attendance</title>
+    <link rel="icon" href="/atenza.svg" />
+    <title>Atenza · DIGITS Attendance</title>
   </head>
   <body>
     {import.meta.env.PUBLIC_STAGING === 'true' && (
-      <div style="position:fixed;bottom:0;right:0;z-index:9999;background:#ffe593;color:#461421;padding:3px 10px;font:bold 12px sans-serif;pointer-events:none">
+      <div class="staging-label">
         ATENZA STAGING · Test data only
       </div>
     )}

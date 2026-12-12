@@ -194,7 +194,7 @@ export default function EventDetailPage() {
       <section className="dashboard-header">
         <div style={{ flex: 1, minWidth: 240 }}>
           <div className="kicker">Event Detail</div>
-          <h1>📅 {event.event_name}</h1>
+          <h1>{event.event_name}</h1>
           <p className="welcome-text">
             <span>📅 {event.event_date}</span>
             <span style={{ opacity: 0.35 }}>•</span>
@@ -227,7 +227,7 @@ export default function EventDetailPage() {
       {canEditStatus && (
         <section className="quick-actions" aria-label="Event status">
           <div className="section-header">
-            <h2 className="section-title">⚙️ Event Status</h2>
+            <h2 className="section-title">Event status</h2>
           </div>
           <div className="form-row" style={{ maxWidth: 320 }}>
             <label htmlFor="event-status">Status</label>
@@ -249,7 +249,7 @@ export default function EventDetailPage() {
       {event.description && (
         <section className="quick-actions" aria-label="Event description">
           <div className="section-header">
-            <h2 className="section-title">📝 Description</h2>
+            <h2 className="section-title">Description</h2>
           </div>
           <p className="muted" style={{ lineHeight: 1.6 }}>{event.description}</p>
         </section>
@@ -257,7 +257,7 @@ export default function EventDetailPage() {
 
       <section className="events-section" aria-label="Session windows">
         <div className="section-header">
-          <h2>⏱️ Session Windows</h2>
+          <h2>Session windows</h2>
         </div>
         <div className="events-list">
           {!!event.has_am_session && (
@@ -297,7 +297,7 @@ export default function EventDetailPage() {
 
       <section className="events-section" aria-label="Attendance summary">
         <div className="section-header">
-          <h2>✅ Attendance Summary</h2>
+          <h2>Attendance summary</h2>
           <span className="badge badge-muted">{summaries?.length ?? 0} students</span>
         </div>
         {summaries === null ? (
@@ -349,7 +349,7 @@ export default function EventDetailPage() {
 
       <section className="events-section" aria-label="Raw scans">
         <div className="section-header">
-          <h2>📋 Raw Scans</h2>
+          <h2>Raw scans</h2>
           <span className="badge badge-muted">{records?.length ?? 0} scans</span>
         </div>
         {records === null ? (

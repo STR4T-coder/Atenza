@@ -134,7 +134,7 @@ export default function RegisterPage() {
         <div className="auth-container">
           <div className="auth-card" style={{ maxWidth: 520 }}>
             <div className="auth-header">
-              <h1>📧 Check your email</h1>
+              <h1>Check your email</h1>
               <p>One more step to activate your account</p>
             </div>
             <div className="flash-message flash-success" role="status">
@@ -155,7 +155,7 @@ export default function RegisterPage() {
       <div className="auth-container register-page">
         <div className="auth-card">
           <div className="auth-header">
-            <h1>{step === 'credentials' ? '📧 Create Account' : '📝 Create Account'}</h1>
+            <h1>{step === 'credentials' ? 'Create your account' : 'Complete your profile'}</h1>
             <p>{step === 'credentials' ? 'Start with your email and a password' : 'Register as a DIGITS member'}</p>
           </div>
 

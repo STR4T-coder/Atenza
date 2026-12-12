@@ -133,12 +133,12 @@ export default function AnalyticsPage() {
       <section className="welcome-section">
         <div>
           <div className="kicker">Analytics Dashboard</div>
-          <h1>📈 Visual Trends &amp; Predictions</h1>
-          <p className="welcome-sub">Offline-first • Supabase • Maroon &amp; Gold • Multi-session aware</p>
+          <h1>Attendance trends</h1>
+          <p className="welcome-sub">Compare attendance across events and sessions.</p>
         </div>
         <div className="header-actions">
           <button className="btn btn-ghost" type="button" onClick={() => void load()} disabled={loading}>
-            {loading ? '⏳ Loading…' : '🔄 Load Analytics'}
+            {loading ? 'Loading…' : 'Refresh analytics'}
           </button>
           <button className="btn btn-primary" type="button" onClick={exportCsv} disabled={!data}>
             ⬇ Excel Report
@@ -330,7 +330,7 @@ export default function AnalyticsPage() {
           {officer && (
             <section className="events-section">
               <div className="section-header">
-                <h2>📋 Event Table</h2>
+                <h2>Event breakdown</h2>
                 <span className="small muted">Sorted by date</span>
               </div>
               <div className="table-responsive">

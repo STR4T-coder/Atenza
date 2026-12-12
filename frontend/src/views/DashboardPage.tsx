@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
+import { Archive, CalendarDays, ChartNoAxesCombined, CircleCheck, CircleDashed, CircleX, Clock3, History, Megaphone, QrCode, ScanLine, Settings, ShieldCheck, UserRoundCog } from 'lucide-react'
 import { manilaDate, manilaTimestamp } from '../lib/attendanceDate'
 import {
   canAccessAdminPanel,
@@ -187,18 +188,18 @@ export default function DashboardPage() {
 
       {error && <div className="flash-message flash-danger" role="alert">{error}</div>}
 
-      <section className="welcome-section">
+      <section className="welcome-section campus">
         <div style={{ flex: 1, minWidth: 220 }}>
-          <div className="kicker">Student Dashboard</div>
-          <h1>Welcome, {displayName}!</h1>
+          <div className="kicker">My attendance</div>
+          <h1>Welcome, {profile?.first_name || displayName}</h1>
           <p className="welcome-sub">
-            <span>🆔 {profile?.student_id ?? '—'}</span>
+            <span>{profile?.student_id ?? '—'}</span>
             <span style={{ opacity: 0.35 }}>•</span>
-            <span>🏷️ {profile?.section ?? '—'}</span>
-            {profile?.year_level && (
+            <span>{profile?.section ?? '—'}</span>
+            {profile?.year_level && profile.year_level !== 'N/A' && (
               <>
                 <span style={{ opacity: 0.35 }}>•</span>
-                <span>🎓 {profile.year_level}</span>
+                <span>{profile.year_level}</span>
               </>
             )}
           </p>
@@ -208,20 +209,9 @@ export default function DashboardPage() {
             ) : canScan ? (
               <span className="badge badge-officer">Officer — {roles.join(', ')}</span>
             ) : (
-              <span className="badge badge-muted">Verified Student</span>
+              <span className="badge badge-muted">Student</span>
             )}
             {profile?.is_verified === 1 && <span className="status-badge status-present">Verified</span>}
-          </div>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0 }}>
-          <div style={{ width: 64, height: 64, borderRadius: '50%', overflow: 'hidden', border: '2px solid var(--gold)', background: 'var(--surface-2)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
-            {profile?.photo ? (
-              <img src={profile.photo} alt="Profile" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-            ) : (
-              <span style={{ fontWeight: 800, color: 'var(--maroon)', fontSize: 18 }}>
-                {profile ? `${profile.first_name?.[0] ?? ''}${profile.last_name?.[0] ?? ''}` : '?'}
-              </span>
-            )}
           </div>
         </div>
       </section>
@@ -229,35 +219,35 @@ export default function DashboardPage() {
       <section aria-label="Attendance statistics">
         <div className="stats-grid">
           <div className="stat-card">
-            <div className="stat-icon">📊</div>
+            <div className="stat-icon"><CalendarDays /></div>
             <div className="stat-info">
               <span className="stat-value">{stats.total}</span>
               <span className="stat-label">Total Events</span>
             </div>
           </div>
           <div className="stat-card stat-present">
-            <div className="stat-icon">✅</div>
+            <div className="stat-icon"><CircleCheck /></div>
             <div className="stat-info">
               <span className="stat-value">{stats.present}</span>
               <span className="stat-label">Present</span>
             </div>
           </div>
           <div className="stat-card stat-late">
-            <div className="stat-icon">⏰</div>
+            <div className="stat-icon"><Clock3 /></div>
             <div className="stat-info">
               <span className="stat-value">{stats.late}</span>
               <span className="stat-label">Late</span>
             </div>
           </div>
           <div className="stat-card stat-incomplete">
-            <div className="stat-icon">⚠️</div>
+            <div className="stat-icon"><CircleDashed /></div>
             <div className="stat-info">
               <span className="stat-value">{stats.incomplete}</span>
               <span className="stat-label">Incomplete</span>
             </div>
           </div>
           <div className="stat-card stat-absent">
-            <div className="stat-icon">❌</div>
+            <div className="stat-icon"><CircleX /></div>
             <div className="stat-info">
               <span className="stat-value">{stats.absent}</span>
               <span className="stat-label">Absent</span>
@@ -268,54 +258,53 @@ export default function DashboardPage() {
 
       <section className="quick-actions" aria-label="Quick actions">
         <div className="section-header">
-          <h2 className="section-title">⚡ Quick Actions</h2>
-          <p className="small muted">Jump to what you need</p>
+          <h2 className="section-title">Quick actions</h2>
         </div>
         <div className="action-grid">
           <Link to="/my-qr" className="action-card">
-            <span className="action-icon">🎫</span>
+            <span className="action-icon"><QrCode /></span>
             <span className="action-label">Generate QR</span>
             <span className="small muted">For your next event</span>
           </Link>
           {canScan && (
             <Link to="/scan" className="action-card">
-              <span className="action-icon">📷</span>
+              <span className="action-icon"><ScanLine /></span>
               <span className="action-label">Scan QR</span>
               <span className="small muted">Record attendance</span>
             </Link>
           )}
           <Link to="/settings" className="action-card">
-            <span className="action-icon">⚙️</span>
+            <span className="action-icon"><Settings /></span>
             <span className="action-label">Settings</span>
             <span className="small muted">Password &amp; profile</span>
           </Link>
           {isAdminAccess ? (
             <Link to="/admin" className="action-card action-admin">
-              <span className="action-icon">🛡️</span>
+              <span className="action-icon"><ShieldCheck /></span>
               <span className="action-label">Admin Panel</span>
               <span className="small muted">Manage system</span>
             </Link>
           ) : canScan ? (
             <Link to="/officer" className="action-card">
-              <span className="action-icon">👔</span>
+              <span className="action-icon"><UserRoundCog /></span>
               <span className="action-label">Officer Hub</span>
               <span className="small muted">Events &amp; tools</span>
             </Link>
           ) : null}
           <Link to="/announcements" className="action-card">
-            <span className="action-icon">📢</span>
+            <span className="action-icon"><Megaphone /></span>
             <span className="action-label">Announcements</span>
             <span className="small muted">Push &amp; updates</span>
           </Link>
           {canScan && (
             <>
               <Link to="/analytics" className="action-card">
-                <span className="action-icon">📈</span>
+                <span className="action-icon"><ChartNoAxesCombined /></span>
                 <span className="action-label">Analytics</span>
-                <span className="small muted">Trends &amp; ML</span>
+                <span className="small muted">Attendance trends</span>
               </Link>
               <Link to="/archive" className="action-card">
-                <span className="action-icon">🗄️</span>
+                <span className="action-icon"><Archive /></span>
                 <span className="action-label">Archive</span>
                 <span className="small muted">Past events</span>
               </Link>
@@ -323,7 +312,7 @@ export default function DashboardPage() {
           )}
           {canCreate && (
             <Link to="/events" className="action-card action-admin">
-              <span className="action-icon">📅</span>
+              <span className="action-icon"><CalendarDays /></span>
               <span className="action-label">Events</span>
               <span className="small muted">Create &amp; manage</span>
             </Link>
@@ -333,7 +322,7 @@ export default function DashboardPage() {
 
       <section className="events-section" aria-label="Upcoming events" id="upcomingSection">
         <div className="section-header">
-          <h2>📅 Upcoming Events</h2>
+          <h2>Upcoming events</h2>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             {upcoming.length > 0 && (
               <span className="badge badge-muted" id="upcomingCount">{upcoming.length} scheduled</span>
@@ -372,7 +361,7 @@ export default function DashboardPage() {
           </div>
         ) : (
           <div className="empty-state">
-            <div className="empty-state-icon">📭</div>
+            <div className="empty-state-icon"><CalendarDays /></div>
             <p>
               <strong>No upcoming events</strong>
               <br />
@@ -389,7 +378,7 @@ export default function DashboardPage() {
 
       <section className="events-section" aria-label="Recent attendance">
         <div className="section-header">
-          <h2>🕘 Recent Attendance</h2>
+          <h2>Recent attendance</h2>
           <span className="small muted">Latest scans for your ID</span>
         </div>
         {recent.length ? (
@@ -425,7 +414,7 @@ export default function DashboardPage() {
           </div>
         ) : (
           <div className="empty-state">
-            <div className="empty-state-icon">📊</div>
+            <div className="empty-state-icon"><History /></div>
             <p>
               <strong>No attendance yet</strong>
               <br />

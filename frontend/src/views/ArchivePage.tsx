@@ -142,7 +142,7 @@ export default function ArchivePage() {
       <section className="welcome-section">
         <div>
           <div className="kicker">History</div>
-          <h1>🗄️ Archive</h1>
+          <h1>Archive</h1>
           <p className="welcome-sub">Completed &amp; cancelled events — kept out of main dashboards, still exportable</p>
         </div>
         <div className="header-actions">

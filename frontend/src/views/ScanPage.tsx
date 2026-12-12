@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { SESSION_TYPES, isAdmin, type AttendanceEvent, type AttendanceRecord } from '../lib/types'
 import { parseQrPayload } from '../lib/qr'
+import { Camera, RefreshCw, Square } from 'lucide-react'
 import { manilaDate, manilaTimestamp } from '../lib/attendanceDate'
 import { useOfflineMode } from '../lib/useOfflineMode'
 import {
@@ -286,7 +287,7 @@ function Scanner({ uid }: { uid: string }) {
   return (
     <div className="scan-container">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'end', flexWrap: 'wrap', gap: 12, marginBottom: 10 }}>
-        <h1 style={{ margin: 0 }}>📷 QR Scanner</h1>
+        <h1>QR scanner</h1>
         <span
           className="badge badge-muted"
           style={{
@@ -330,7 +331,7 @@ function Scanner({ uid }: { uid: string }) {
           boxShadow: 'var(--shadow-sm)',
         }}
       >
-        <span style={{ fontWeight: 700, color: 'var(--maroon)', fontSize: 13 }}>📴 Offline Queue</span>
+        <span style={{ fontWeight: 700, color: 'var(--maroon)', fontSize: 13 }}>Offline queue</span>
         <span className="small muted">{profile?.student_id} · Org #{currentOrgId} · This browser only</span>
         <span className="badge badge-muted">{pendingCount ?? '—'} queued</span>
         {needsReviewCount > 0 && (
@@ -357,7 +358,7 @@ function Scanner({ uid }: { uid: string }) {
           </span>
         )}
         <div style={{ flex: 1 }} />
-        <Link className="btn btn-sm btn-ghost" to="/offline">🔄 Review &amp; sync</Link>
+        <Link className="btn btn-sm btn-ghost" to="/offline"><RefreshCw /> Review &amp; sync</Link>
       </div>
 
       <div className="scan-card">
@@ -414,15 +415,15 @@ function Scanner({ uid }: { uid: string }) {
 
         <div className="scan-actions">
           <button className="btn btn-primary" type="button" onClick={() => void startScanner()} disabled={scannerRunning}>
-            {scannerRunning ? '🔍 Scanning…' : '▶ Start Scanning'}
+            <Camera /> {scannerRunning ? 'Scanning…' : 'Start scanning'}
           </button>
           <button className="btn btn-secondary" type="button" onClick={() => void stopScanner()} disabled={!scannerRunning}>
-            ⏹ Stop
+            <Square /> Stop
           </button>
         </div>
 
         <div className="manual-entry">
-          <h3>✏️ Manual Entry</h3>
+          <h3>Manual entry</h3>
           <form
             onSubmit={async (e) => {
               e.preventDefault()
@@ -460,7 +461,7 @@ function Scanner({ uid }: { uid: string }) {
 
       <div className="recent-scans">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
-          <h2 style={{ margin: 0 }}>📋 Scan History</h2>
+          <h2>Scan history</h2>
           <span className="small muted">Recording as {profile?.student_id}</span>
         </div>
         <div className="scan-list">

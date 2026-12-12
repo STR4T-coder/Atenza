@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { saveEventStatus } from '../lib/eventStatus'
 import { manilaDate } from '../lib/attendanceDate'
+import { CalendarDays, CircleCheck, Users, ChartNoAxesCombined, Lock, ScanLine, Megaphone, Settings, ShieldCheck } from 'lucide-react'
 import {
   canAccessAdminPanel,
   canCreateEvents,
@@ -273,11 +274,11 @@ async function downloadReport(report: SavedReport) {
     <div className="officer-dashboard">
       <section className="dashboard-header">
         <div>
-          <h1>👔 Officer Dashboard</h1>
+          <h1>Officer dashboard</h1>
           <p className="welcome-sub">
-            <span>🆔 {profile?.student_id ?? '—'}</span>
+            <span>{profile?.student_id ?? '—'}</span>
             <span style={{ opacity: 0.35 }}>•</span>
-            <span>🏷️ {profile?.section ?? '—'}</span>
+            <span>{profile?.section ?? '—'}</span>
           </p>
         </div>
         <div className="header-actions">
@@ -286,7 +287,7 @@ async function downloadReport(report: SavedReport) {
               ＋ Create Event
             </button>
           )}
-          <Link to="/scan" className="btn btn-ghost">📷 Scan QR</Link>
+          <Link to="/scan" className="btn btn-ghost"><ScanLine /> Scan QR</Link>
         </div>
       </section>
 
@@ -298,28 +299,28 @@ async function downloadReport(report: SavedReport) {
 
       <section className="stats-grid" aria-label="Officer statistics">
         <div className="stat-card">
-          <div className="stat-icon">📅</div>
+          <div className="stat-icon"><CalendarDays /></div>
           <div className="stat-info">
             <span className="stat-value">{sortedEvents.length}</span>
             <span className="stat-label">Upcoming Events</span>
           </div>
         </div>
         <div className="stat-card">
-          <div className="stat-icon">✅</div>
+          <div className="stat-icon"><CircleCheck /></div>
           <div className="stat-info">
             <span className="stat-value">{todayAttendance}</span>
             <span className="stat-label">Today's Attendance</span>
           </div>
         </div>
         <div className="stat-card">
-          <div className="stat-icon">👥</div>
+          <div className="stat-icon"><Users /></div>
           <div className="stat-info">
             <span className="stat-value">{roles.length}</span>
             <span className="stat-label">My Roles</span>
           </div>
         </div>
         <div className="stat-card">
-          <div className="stat-icon">{fullAccess ? '📊' : '🔒'}</div>
+          <div className="stat-icon">{fullAccess ? <ChartNoAxesCombined /> : <Lock />}</div>
           <div className="stat-info">
             <span className="stat-value" style={{ fontSize: fullAccess ? undefined : 16 }}>
               {fullAccess ? sortedEvents.filter((event) => event.status === 'active').length : 'Limited'}
@@ -331,24 +332,24 @@ async function downloadReport(report: SavedReport) {
 
       <section className="quick-actions" aria-label="Officer quick actions">
         <div className="section-header">
-          <h2 className="section-title">⚡ Quick Actions</h2>
+          <h2 className="section-title">Quick actions</h2>
           <span className="small muted">Officer tools</span>
         </div>
         <div className="action-grid">
           <Link to="/scan" className="action-card">
-            <span className="action-icon">📷</span>
+            <span className="action-icon"><ScanLine /></span>
             <span className="action-label">Scan QR</span>
             <span className="small muted">AM / PM sessions</span>
           </Link>
           {fullAccess && (
             <>
               <Link to="/announcements" className="action-card">
-                <span className="action-icon">📢</span>
+                <span className="action-icon"><Megaphone /></span>
                 <span className="action-label">Announcements</span>
                 <span className="small muted">Notify students</span>
               </Link>
               <Link to="/analytics" className="action-card">
-                <span className="action-icon">📈</span>
+                <span className="action-icon"><ChartNoAxesCombined /></span>
                 <span className="action-label">Analytics</span>
                 <span className="small muted">Trends &amp; reports</span>
               </Link>
@@ -356,13 +357,13 @@ async function downloadReport(report: SavedReport) {
           )}
           {fullAccess && (
             <Link to="/admin" className="action-card">
-              <span className="action-icon">🛡️</span>
+              <span className="action-icon"><ShieldCheck /></span>
               <span className="action-label">Admin Panel</span>
               <span className="small muted">Users &amp; verification</span>
             </Link>
           )}
           <Link to="/settings" className="action-card">
-            <span className="action-icon">⚙️</span>
+            <span className="action-icon"><Settings /></span>
             <span className="action-label">Settings</span>
             <span className="small muted">Profile &amp; password</span>
           </Link>
@@ -371,7 +372,7 @@ async function downloadReport(report: SavedReport) {
 
       <section className="events-section" aria-label="Upcoming events">
         <div className="section-header">
-          <h2>📅 Upcoming Events</h2>
+          <h2>Upcoming events</h2>
           {sortedEvents.length > 0 && <span className="badge badge-muted">{sortedEvents.length} total</span>}
         </div>
         {!events ? (
@@ -434,7 +435,7 @@ async function downloadReport(report: SavedReport) {
 
       <section className="events-section" aria-label="Reports and sync">
         <div className="section-header">
-          <h2>📊 Reports &amp; Cloud Sync</h2>
+          <h2>Reports &amp; cloud sync</h2>
           <span className="small muted">Excel (surname A-Z) • PDF • Sheets</span>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -524,7 +525,7 @@ async function downloadReport(report: SavedReport) {
         >
           <div className="modal-content modal-large">
             <div className="modal-head">
-              <h2 id="createEventTitle">📅 Create New Event</h2>
+              <h2 id="createEventTitle">Create event</h2>
               <button type="button" className="close" aria-label="Close" onClick={() => setModalOpen(false)}>×</button>
             </div>
             <div className="modal-body">

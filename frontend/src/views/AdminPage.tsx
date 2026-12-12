@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { apiConfigured, apiRequest } from '../lib/api'
 import { supabase } from '../lib/supabase'
+import { Activity, CalendarDays, ChartNoAxesCombined, FileDown, FileUp, Megaphone, ShieldCheck, UserRoundCog, Users } from 'lucide-react'
 import type { AttendanceEvent, OfficerRole, UserProfile } from '../lib/types'
 import { ALL_OFFICER_ROLES, YEAR_LEVELS } from '../lib/types'
 
@@ -380,14 +381,14 @@ function AdminOverview({
       <section className="admin-header">
         <div style={{ flex: 1, minWidth: 240 }}>
           <div className="kicker">Administration</div>
-          <h1>🛡️ Admin Panel</h1>
+          <h1>Admin panel</h1>
           <p className="welcome-sub">
             System overview &amp; controls {signedInAs ? `— signed in as ${signedInAs}` : ''}
           </p>
         </div>
         <div className="header-actions">
-          <Link to="/archive" className="btn btn-ghost">🗄️ Archive</Link>
-          <Link to="/admin/officers" className="btn btn-ghost">👔 Manage Officers</Link>
+          <Link to="/archive" className="btn btn-ghost">Archive</Link>
+          <Link to="/admin/officers" className="btn btn-ghost">Manage officers</Link>
           <Link to="/offline" className="btn btn-ghost">Scan Reviews</Link>
           <Link to="/officer" className="btn btn-primary">＋ Create Event</Link>
         </div>
@@ -397,7 +398,7 @@ function AdminOverview({
         <div className="admin-stats">
           <div className="admin-stat-card">
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%' }}>
-              <div className="stat-icon" style={{ background: '#eaf2ff', borderColor: '#d0dcff' }}>👥</div>
+              <div className="stat-icon"><Users /></div>
               <div>
                 <div className="admin-stat-number">{stats.total_users}</div>
                 <div className="admin-stat-label">Total Users</div>
@@ -406,7 +407,7 @@ function AdminOverview({
           </div>
           <div className="admin-stat-card">
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%' }}>
-              <div className="stat-icon" style={{ background: 'rgba(128, 0, 32, 0.08)', borderColor: 'rgba(128, 0, 32, 0.14)' }}>🎖️</div>
+              <div className="stat-icon"><UserRoundCog /></div>
               <div>
                 <div className="admin-stat-number">{stats.total_officers}</div>
                 <div className="admin-stat-label">Officers</div>
@@ -415,7 +416,7 @@ function AdminOverview({
           </div>
           <div className="admin-stat-card">
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%' }}>
-              <div className="stat-icon" style={{ background: '#fff8d6', borderColor: '#ffe69c' }}>🛡️</div>
+              <div className="stat-icon"><ShieldCheck /></div>
               <div>
                 <div className="admin-stat-number">{stats.total_admins}</div>
                 <div className="admin-stat-label">Admins</div>
@@ -424,7 +425,7 @@ function AdminOverview({
           </div>
           <div className="admin-stat-card">
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%' }}>
-              <div className="stat-icon" style={{ background: '#e6f4ea', borderColor: '#c3e6cb' }}>📅</div>
+              <div className="stat-icon"><CalendarDays /></div>
               <div>
                 <div className="admin-stat-number">{stats.upcoming_events}</div>
                 <div className="admin-stat-label">Upcoming Events</div>
@@ -433,7 +434,7 @@ function AdminOverview({
           </div>
           <div className="admin-stat-card">
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%' }}>
-              <div className="stat-icon" style={{ background: '#e6f4ea', borderColor: '#c3e6cb' }}>🟢</div>
+              <div className="stat-icon"><Activity /></div>
               <div>
                 <div className="admin-stat-number">{stats.active_events}</div>
                 <div className="admin-stat-label">Active Events</div>
@@ -445,32 +446,32 @@ function AdminOverview({
 
       <section className="admin-quick-links" aria-label="Admin tools">
         <div className="section-header">
-          <h2 className="section-title">🔧 Admin Tools</h2>
+          <h2 className="section-title">Admin tools</h2>
           <span className="small muted">Quick access</span>
         </div>
         <div className="quick-link-grid">
           <Link to="/admin/officers" className="quick-link">
-            <span className="quick-icon">👔</span>
+            <span className="quick-icon"><UserRoundCog /></span>
             <span>Manage Officers</span>
             <span className="small muted">Assign &amp; remove roles</span>
           </Link>
           <Link to="/bulk-import" className="quick-link">
-            <span className="quick-icon">📥</span>
+            <span className="quick-icon"><FileUp /></span>
             <span>Bulk Import</span>
             <span className="small muted">CSV roster upload</span>
           </Link>
           <Link to="/announcements" className="quick-link">
-            <span className="quick-icon">📢</span>
+            <span className="quick-icon"><Megaphone /></span>
             <span>Announcements</span>
             <span className="small muted">Push &amp; notify</span>
           </Link>
           <Link to="/analytics" className="quick-link">
-            <span className="quick-icon">📊</span>
+            <span className="quick-icon"><ChartNoAxesCombined /></span>
             <span>Analytics</span>
             <span className="small muted">Trends &amp; insights</span>
           </Link>
           <a href="#google-sync" className="quick-link" onClick={(e) => { e.preventDefault(); googleSync() }}>
-            <span className="quick-icon">🔄</span>
+            <span className="quick-icon"><FileDown /></span>
             <span>Google Sync</span>
             <span className="small muted">Export reports</span>
           </a>
@@ -480,7 +481,7 @@ function AdminOverview({
       {unverified.length > 0 && (
         <section className="admin-section" aria-label="Pending email verification">
           <div className="section-header">
-            <h2>📧 Pending Email Verification</h2>
+            <h2>Pending email verification</h2>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <span className="badge badge-warning">{unverified.length} to verify</span>
             </div>
@@ -541,7 +542,7 @@ function AdminOverview({
 
       <section className="admin-section admin-users-panel" aria-label="Recent users">
         <div className="section-header">
-          <h2>📋 Recent Users</h2>
+          <h2>Recent users</h2>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <span className="badge badge-muted">{filtered.length} shown</span>
             <span className="small muted">sorted by Year Level → Section → Name</span>
@@ -797,7 +798,7 @@ function AdminOfficers({
       <div className="admin-header">
         <div>
           <div className="kicker">Administration</div>
-          <h1>👔 Manage Officers</h1>
+          <h1>Manage officers</h1>
           <p className="welcome-sub">Assign and remove officer roles</p>
         </div>
         <div className="admin-header-actions">

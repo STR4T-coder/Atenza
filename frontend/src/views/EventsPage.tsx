@@ -121,7 +121,7 @@ export default function EventsPage() {
       <section className="dashboard-header">
         <div style={{ flex: 1, minWidth: 240 }}>
           <div className="kicker">Events</div>
-          <h1>📅 Events</h1>
+          <h1>Events</h1>
           <p className="welcome-text">
             <span>All attendance events</span>
             <span style={{ opacity: 0.35 }}>•</span>
@@ -217,7 +217,7 @@ export default function EventsPage() {
         >
           <div className="modal-content modal-large">
             <div className="modal-head">
-              <h2 id="createEventTitle">📅 Create New Event</h2>
+              <h2 id="createEventTitle">Create event</h2>
               <button type="button" className="close" aria-label="Close" onClick={() => setShowForm(false)}>×</button>
             </div>
             <div className="modal-body">

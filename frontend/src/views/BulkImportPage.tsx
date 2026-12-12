@@ -90,7 +90,7 @@ export default function BulkImportPage() {
       <section className="welcome-section">
         <div>
           <div className="kicker">Admin Tool</div>
-          <h1>📥 Bulk Student Registration</h1>
+          <h1>Bulk student registration</h1>
           <p className="welcome-sub">Upload a CSV roster — duplicate-safe import</p>
         </div>
         <Link to="/admin" className="btn btn-ghost">← Admin</Link>

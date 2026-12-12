@@ -1,0 +1,51 @@
+@keyframes rise-in {
+  from { opacity:0; translate:0 9px }
+}
+@keyframes veil-in {
+  from { opacity:0 }
+}
+@keyframes drawer-in {
+  from { translate:-100% 0 }
+}
+@keyframes dialog-in {
+  from { opacity:0; translate:0 12px; scale:.98 }
+}
+@keyframes sun-moon {
+  from { opacity:0; rotate:-65deg; scale:.65 }
+}
+
+@media (prefers-reduced-motion:no-preference) {
+  :root { --settle:cubic-bezier(.2,.8,.25,1) }
+  main h1,.landing-hero p,.landing-hero .header-actions,.steps article,
+  .stat-card,.admin-stat-card,.action-card,.quick-link {
+    animation:rise-in 320ms var(--settle) backwards;
+  }
+  .landing-hero p { animation-delay:65ms }
+  .landing-hero .header-actions { animation-delay:120ms }
+  :is(.steps,.stats-grid,.admin-stats,.action-grid,.quick-link-grid) > :nth-child(2) { animation-delay:35ms }
+  :is(.steps,.stats-grid,.admin-stats,.action-grid,.quick-link-grid) > :nth-child(3) { animation-delay:70ms }
+  :is(.steps,.stats-grid,.admin-stats,.action-grid,.quick-link-grid) > :nth-child(n+4) { animation-delay:105ms }
+
+  .sidebar-backdrop,.modal.open,.qr-result { animation:veil-in 180ms ease-out }
+  .modal-content { animation:dialog-in 240ms var(--settle) }
+  .flash-message,.scan-result { animation:rise-in 160ms ease-out }
+  .theme-toggle > span { animation:sun-moon 320ms var(--settle) }
+  @media (max-width:900px) {
+    .sidebar.is-open { animation:drawer-in 240ms var(--settle) }
+  }
+  body :is(.btn,.nav-link,.nav-tool,.action-card,.quick-link) {
+    transition:transform 150ms var(--settle),background-color 160ms,border-color 160ms,box-shadow 160ms;
+  }
+  @media (hover:hover) and (pointer:fine) {
+    :is(.action-card,.quick-link):hover { transform:translateY(-3px) }
+    .landing-hero .btn svg { transition:translate 180ms var(--settle) }
+    .landing-hero .btn:hover svg { translate:3px 0 }
+  }
+  :is(.btn,.nav-tool,.nav-link,.action-card,.quick-link):not(:disabled):active { transform:scale(.975) }
+}
+
+@media (prefers-reduced-motion:reduce) {
+  body :is(.scan-item,.qr-result,.spinner) { animation:none }
+  body :is(.btn,.year-tab,.auth-pixel-reset,.close,.action-card,.quick-link,.picker-card) { transition:none }
+  .picker-card:hover { transform:none }
+}

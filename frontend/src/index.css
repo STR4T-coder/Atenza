@@ -4,6 +4,7 @@
 @import './styles/pages.css';
 @import './styles/workspace.css';
 @import './styles/theme.css';
+@import './styles/motion.css';
 
 @theme {
   --color-page:#f8f7f5;

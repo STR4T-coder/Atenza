@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
+import { saveEventStatus } from '../lib/eventStatus'
 import { canUseOfficerTools } from '../lib/types'
 
 interface ArchivedEvent {
@@ -74,10 +75,10 @@ export default function ArchivePage() {
     if (!window.confirm(`Reactivate ${eventId} to upcoming?`)) return
     setError(null)
     setBusy(eventId)
-    const { error: e } = await supabase.from('events').update({ status: 'upcoming' }).eq('event_id', eventId)
+    const e = await saveEventStatus(eventId, 'upcoming')
     setBusy(null)
     if (e) {
-      setError(e.message)
+      setError(e)
       return
     }
     setEvents((prev) => prev.filter((ev) => ev.event_id !== eventId))

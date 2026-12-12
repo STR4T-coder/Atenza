@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
+import { saveEventStatus } from '../lib/eventStatus'
 import type { AttendanceEvent, AttendanceRecord, AttendanceSummary } from '../lib/types'
 import { canCreateEvents } from '../lib/types'
 
@@ -53,6 +54,7 @@ export default function EventDetailPage() {
   const [users, setUsers] = useState<StudentInfo[]>([])
   const [error, setError] = useState<string | null>(null)
   const [savingStatus, setSavingStatus] = useState(false)
+  const [confirmedStatus, setConfirmedStatus] = useState('')
   const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
@@ -159,15 +161,15 @@ export default function EventDetailPage() {
   }
 
   async function setStatus(status: string) {
+    if (!eventId || savingStatus) return
     setSavingStatus(true)
+    setConfirmedStatus('')
     setError(null)
-    const { error: e } = await supabase
-      .from('events')
-      .update({ status })
-      .eq('event_id', eventId)
+    const problem = await saveEventStatus(eventId, status)
     setSavingStatus(false)
-    if (e) setError(e.message)
-    else setEvent((prev) => (prev ? { ...prev, status } : prev))
+    if (problem) return setError(problem)
+    setEvent(prev => prev?.event_id === eventId ? { ...prev, status } : prev)
+    setConfirmedStatus(`Server confirmed: ${eventId} is ${status}.`)
   }
 
   async function deleteEvent() {
@@ -239,6 +241,7 @@ export default function EventDetailPage() {
               ))}
             </select>
           </div>
+          <p role="status">{savingStatus ? 'Saving event status…' : confirmedStatus}</p>
         </section>
       )}
 

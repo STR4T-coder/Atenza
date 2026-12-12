@@ -13,6 +13,8 @@ interface Review {
   status: string
   message: string | null
   review_note: string | null
+  reviewed_by: number | null
+  reviewed_at: string | null
 }
 
 const time = (iso: string) => new Date(iso).toLocaleString('en-PH', { timeZone: 'Asia/Manila' })
@@ -38,7 +40,7 @@ export default function ScanReviews({ org, officer, revision }: { org: number; o
       const role = await supabase.rpc('current_is_admin')
       if (role.error) throw role.error
       let query = supabase.from('attendance_sync_attempts')
-        .select('client_scan_id,student_id,event_name,event_id,session_type,scanned_by,scan_time,created_at,status,message,review_note', { count: 'exact' })
+        .select('client_scan_id,student_id,event_name,event_id,session_type,scanned_by,scan_time,created_at,status,message,review_note,reviewed_by,reviewed_at', { count: 'exact' })
         .eq('org_id', org).not('capture_uid', 'is', null)
       query = history ? query.neq('status', 'needs_review') : query.eq('status', 'needs_review')
       const res = await query.order('attempt_id', { ascending: history === false }).range(page * size, (page + 1) * size - 1)
@@ -83,7 +85,10 @@ export default function ScanReviews({ org, officer, revision }: { org: number; o
     {rows.map(row => <article className="scan-card" key={row.client_scan_id}>
       <strong>{row.student_id} • {row.event_name} ({row.event_id}) • {row.session_type}</strong>
       <p>Officer #{row.scanned_by} · Captured {time(row.scan_time)} PHT · Uploaded {time(row.created_at)} PHT</p>
-      <p>{row.status} · {row.message} {row.review_note}</p>
+      <p>{row.status === 'synced'
+        ? row.reviewed_by ? 'Approved and recorded' : 'Recorded automatically · No admin review'
+        : [row.status, row.message].filter(Boolean).join(' · ')}</p>
+      {row.reviewed_by && row.reviewed_at && <p>Reviewed by #{row.reviewed_by} · {time(row.reviewed_at)} PHT · {row.review_note}</p>}
       {admin && row.status === 'needs_review' && row.scanned_by !== officer && (
         <form onSubmit={e => {
           e.preventDefault()

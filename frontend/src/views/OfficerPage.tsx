@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
+import { saveEventStatus } from '../lib/eventStatus'
 import { manilaDate } from '../lib/attendanceDate'
 import {
   canAccessAdminPanel,
@@ -178,10 +179,10 @@ async function downloadReport(report: SavedReport) {
 
   async function updateStatus(eventId: string, status: 'completed' | 'cancelled') {
     if (!window.confirm(`Mark ${eventId} as ${status}?`)) return
-    const { error } = await supabase.from('events').update({ status }).eq('event_id', eventId)
-    if (error) await flashMsg('err', error.message)
+    const error = await saveEventStatus(eventId, status)
+    if (error) await flashMsg('err', error)
     else {
-      await flashMsg('ok', `${eventId} marked ${status}.`)
+      await flashMsg('ok', `Server confirmed: ${eventId} is ${status}.`)
       await load()
     }
   }

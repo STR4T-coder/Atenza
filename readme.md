@@ -191,7 +191,7 @@ digits-attendance/
 Default Login Credentials
 
 Role Student ID Password
-Admin ADMIN001 admin123
+Admin ADMIN001 <password not published — reset on first login>
 ==============================================================================
 ==============================================================================
 System Workflow

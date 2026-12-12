@@ -12,29 +12,27 @@ import {
 
 const STATUS_LABEL: Record<ScanStatus, string> = {
   queued: 'Queued',
-  synced: 'Synced',
-  duplicate: 'Duplicate',
   retryable: 'Retryable',
   needs_review: 'Needs review',
-  failed: 'Failed',
 }
 
 const STATUS_VARIANT: Record<ScanStatus, string> = {
   queued: 'badge-muted',
-  synced: 'badge-muted',
-  duplicate: 'badge-muted',
   retryable: 'badge-warning',
   needs_review: 'badge-warning',
-  failed: 'badge-muted',
-}
-
-const REASON_LABEL: Record<string, string> = {
-  event_closed: 'Event was completed after capture',
-  ownership_unverified: 'Captured by another officer',
 }
 
 export default function OfflinePage() {
+  const { user, profile, roles } = useAuth()
+  if (!user || profile?.auth_user_id !== user.id || (!profile.is_admin && !roles.length)) {
+    return <p>Sign in with your officer account to review scans.</p>
+  }
+  return <Queue key={`${user.id}:${profile.org_id}:${profile.id}`} uid={user.id} />
+}
+
+function Queue({ uid }: { uid: string }) {
   const { profile } = useAuth()
+  const [readError, setReadError] = useState('Reading queue…')
   const [online, setOnline] = useState(navigator.onLine)
   const [pending, setPending] = useState<PendingScan[]>([])
   const [flushing, setFlushing] = useState(false)
@@ -47,8 +45,11 @@ export default function OfflinePage() {
   const currentOrgId = profile?.org_id ?? null
 
   const refresh = useCallback(async () => {
-    setPending(await listPendingScans(currentOrgId === undefined ? undefined : currentOrgId))
-  }, [currentOrgId])
+    try {
+      setPending(await listPendingScans(currentUserId, currentOrgId, uid))
+      setReadError('')
+    } catch (e) { setReadError(`Unable to read queue: ${String(e)}`) }
+  }, [currentOrgId, currentUserId, uid])
 
   useEffect(() => {
     void refresh()
@@ -56,33 +57,25 @@ export default function OfflinePage() {
       setOnline(o)
       if (o) void refresh()
     })
-    return unsub
+    window.addEventListener('focus', refresh)
+    return () => { unsub(); window.removeEventListener('focus', refresh) }
   }, [refresh])
 
   async function replay() {
     setFlushing(true)
     setResult(null)
-    const { synced, duplicate, needs_review, failed, retryable, details } =
-      await flushPendingScans(supabase, currentUserId, currentOrgId)
-    setFlushing(false)
-    void refresh()
-
-    const total = synced + duplicate + needs_review + failed + retryable
-    const lines = []
-    if (synced) lines.push(`✔ ${synced} synced`)
-    if (duplicate) lines.push(`↺ ${duplicate} duplicate (already recorded)`)
-    if (needs_review) lines.push(`⚠ ${needs_review} need review`)
-    if (retryable) lines.push(`⟳ ${retryable} retryable (kept queued)`)
-    if (failed) lines.push(`✖ ${failed} failed`)
-
-    if (lines.length === 0) {
-      setResult({ kind: 'ok', text: 'Nothing queued.' })
-    } else {
-      const kind = failed || retryable || needs_review ? 'warn' : 'ok'
+    try {
+      const { synced, duplicate, needs_review, retryable } =
+        await flushPendingScans(supabase, currentUserId, currentOrgId, uid)
       setResult({
-        kind,
-        text: `Replayed ${total}: ${lines.join('; ')}. ${needs_review ? 'Open the review queue to act on pending items.' : ''}`,
+        kind: retryable || needs_review ? 'warn' : 'ok',
+        text: `Synced ${synced}, duplicates ${duplicate}, retry ${retryable}, local review ${needs_review}.`,
       })
+    } catch (e) {
+      setResult({ kind: 'err', text: `Replay interrupted: ${String(e)}` })
+    } finally {
+      await refresh()
+      setFlushing(false)
     }
   }
 
@@ -94,7 +87,7 @@ export default function OfflinePage() {
           <h1>{online ? '🌐 Back online' : '📴 You are offline'}</h1>
           <p className="welcome-sub">
             {online
-              ? 'Replay queued scans to sync them with the server. Scans whose event is now completed go to review.'
+              ? 'Replay queued scans. Closed-event scans stay on this device for review.'
               : 'The app shell is cached. You can still scan QR codes — they queue locally.'}
           </p>
         </div>
@@ -107,7 +100,7 @@ export default function OfflinePage() {
       <section className="events-section">
         <div className="section-header">
           <h2>Queued scans</h2>
-          <span className="badge badge-muted">{pending.length} pending</span>
+          <span className="badge badge-muted">{readError ? '—' : pending.length} pending</span>
         </div>
 
         {result && (
@@ -120,10 +113,10 @@ export default function OfflinePage() {
           </div>
         )}
 
-        {pending.length === 0 ? (
+        {readError ? <div role="status">{readError} <button onClick={refresh}>Retry read</button></div> : pending.length === 0 ? (
           <div className="empty-state">
             <div className="empty-state-icon">✅</div>
-            <p><strong>Nothing queued</strong><br />Every scan has been synced with the server.</p>
+            <p>No pending scans for this account and organization.</p>
           </div>
         ) : (
           <>
@@ -145,16 +138,14 @@ export default function OfflinePage() {
                       <td>{p.student_id}</td>
                       <td>{p.event_id}</td>
                       <td>{p.session_type}</td>
-                      <td className="small muted">{p.scan_time.replace('T', ' ').slice(0, 16)}</td>
+                      <td className="small muted">{new Date(p.scan_time).toLocaleString('en-PH', {timeZone: 'Asia/Manila'})} PHT</td>
                       <td>
                         <span className={`badge ${STATUS_VARIANT[p.status]}`} title={p.error_message || ''}>
                           {STATUS_LABEL[p.status]}
                         </span>
                       </td>
                       <td className="small muted">
-                        {p.outcome_reason && REASON_LABEL[p.outcome_reason]
-                          ? REASON_LABEL[p.outcome_reason]
-                          : p.error_message || '—'}
+                        {p.error_message || '—'}
                       </td>
                     </tr>
                   ))}
@@ -171,9 +162,7 @@ export default function OfflinePage() {
               {flushing ? 'Replaying…' : '🔄 Replay now'}
             </button>
             <p className="small muted" style={{ marginTop: 8 }}>
-              Local entries are removed only after a durable server outcome
-              (synced, duplicate, or handed off for review). Retryable entries
-              stay queued for the next sync attempt.
+              Only confirmed scans and confirmed duplicates are removed. Keep this browser’s data until all local reviews are resolved.
             </p>
           </>
         )}
@@ -185,7 +174,7 @@ export default function OfflinePage() {
           📷 <strong>Scan QR</strong> still works — scans queue in IndexedDB with their original timestamp
           and the capturing officer's attribution.<br />
           🔄 <strong>Sync</strong> replays queued scans once you are back online. If the event has since been
-          completed, the scan is routed to review instead of being dropped.<br />
+          completed, the scan stays on this device for review.<br />
           🗄️ Duplicate scans are detected by student + event + session + date and reported as duplicates.
         </p>
       </section>

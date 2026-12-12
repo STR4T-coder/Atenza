@@ -1,0 +1,3 @@
+# SPA fallback for Cloudflare Pages — the React Router app owns every route,
+# so any asset miss must return index.html with a 200 (not the Pages 404).
+/* /index.html 200

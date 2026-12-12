@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { saveEventStatus } from '../lib/eventStatus'
+import { manilaTimestamp } from '../lib/attendanceDate'
 import type { AttendanceEvent, AttendanceRecord, AttendanceSummary } from '../lib/types'
 import { canCreateEvents } from '../lib/types'
 
@@ -328,11 +329,11 @@ export default function EventDetailPage() {
                     <td>{s.student_id} — {nameOf(s.student_id)}</td>
                     <td>{userByStudentId.get(s.student_id)?.section || '-'}</td>
                     <td>{s.am_status || '-'}</td>
-                    <td>{s.am_time_in || ''}</td>
-                    <td>{s.am_time_out || ''}</td>
+                    <td>{manilaTimestamp(s.am_time_in)}</td>
+                    <td>{manilaTimestamp(s.am_time_out)}</td>
                     <td>{s.pm_status || '-'}</td>
-                    <td>{s.pm_time_in || ''}</td>
-                    <td>{s.pm_time_out || ''}</td>
+                    <td>{manilaTimestamp(s.pm_time_in)}</td>
+                    <td>{manilaTimestamp(s.pm_time_out)}</td>
                     <td>
                       <span className={`status-badge ${summaryBadgeClass(s.overall_status, event.status)}`}>
                         {s.overall_status || '-'}
@@ -373,7 +374,7 @@ export default function EventDetailPage() {
               <tbody>
                 {records.map((r) => (
                   <tr key={r.id}>
-                    <td>{r.scan_time?.replace('T', ' ').slice(0, 19)}</td>
+                    <td>{manilaTimestamp(r.scan_time)}</td>
                     <td>{r.student_name}</td>
                     <td>{r.section || '-'}</td>
                     <td>{SESSION_LABELS[r.session_type] ?? r.session_type}</td>

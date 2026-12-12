@@ -5,7 +5,8 @@ import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { SESSION_TYPES, isAdmin, type AttendanceEvent, type AttendanceRecord } from '../lib/types'
 import { parseQrPayload } from '../lib/qr'
-import { manilaDate } from '../lib/attendanceDate'
+import { manilaDate, manilaTimestamp } from '../lib/attendanceDate'
+import { useOfflineMode } from '../lib/useOfflineMode'
 import {
   enqueueScan,
   flushPendingScans,
@@ -50,6 +51,8 @@ function Scanner({ uid }: { uid: string }) {
 
   const currentUserId = profile?.id ?? null
   const currentOrgId = profile?.org_id ?? null
+  const { enabled: offlineMode, paused, toggle } = useOfflineMode(uid, currentOrgId, currentUserId)
+  const [modeError, setModeError] = useState('')
   const SELECTED_EVENT_STORAGE_KEY = `digits-scan-selected-event:${import.meta.env.VITE_SUPABASE_URL}:${currentOrgId}:${currentUserId}`
 
   async function refreshPending() {
@@ -69,8 +72,8 @@ function Scanner({ uid }: { uid: string }) {
     void refreshPending()
     const unsub = onNetworkChange((online) => {
       setOnline(online)
-      if (online) {
-        void flushPendingScans(supabase, currentUserId, currentOrgId, uid)
+      if (online && !paused()) {
+        void flushPendingScans(supabase, currentUserId, currentOrgId, uid, paused)
           .then(async (res) => {
             await refreshPending()
             if (Object.values(res).some(Boolean)) setFlash({ kind: res.retryable || res.needs_review || res.dismissed ? 'err' : 'ok', text:
@@ -87,7 +90,7 @@ function Scanner({ uid }: { uid: string }) {
     window.addEventListener('focus', refreshPending)
     return () => { unsub(); window.removeEventListener('focus', refreshPending) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedEvent, currentUserId, currentOrgId])
+  }, [selectedEvent, currentUserId, currentOrgId, paused])
 
   // Re-run the recent-feed load once the profile arrives so the
   // officer-scoped filter applies instead of briefly showing every scan.
@@ -204,7 +207,7 @@ function Scanner({ uid }: { uid: string }) {
     processingRef.current = true
     setBusy(true)
     try {
-      if (navigator.onLine) {
+      if (navigator.onLine && !paused()) {
         const response = await Promise.resolve(supabase.rpc('record_scan', {
           p_student_id: studentId, p_event_id: selectedEvent, p_session_type: sessionType,
         })).catch(() => null)
@@ -293,10 +296,26 @@ function Scanner({ uid }: { uid: string }) {
             border: `1px solid ${online ? '#c3e6cb' : '#ffe69c'}`,
           }}
         >
-          ● {online ? 'Online' : 'Offline'}
+          ● Network: {online ? 'Online' : 'Offline'}
         </span>
       </div>
 
+      <div className="scan-mode">
+        <button type="button" role="switch" aria-checked={offlineMode} aria-label="Offline Mode"
+          aria-describedby="scan-mode-help" className="btn btn-secondary" disabled={busy}
+          onClick={() => {
+            try { toggle(); setModeError('') }
+            catch { setModeError('Cannot save the switch setting. Check browser storage permissions.') }
+          }}>
+          Offline Mode: {offlineMode ? 'ON' : 'OFF'}
+        </button>
+        <span id="scan-mode-help" role="status">
+          {offlineMode ? 'Saving scans on this device. Automatic sync paused. Use Review & Sync → Replay now to upload.'
+            : online ? 'New scans go directly to the server. Use Replay now for any saved scans.'
+            : 'No connection. Scans will queue and sync when this scanner reconnects.'}
+        </span>
+        {modeError && <span role="alert">{modeError}</span>}
+      </div>
       <div
         style={{
           display: 'flex',
@@ -433,7 +452,7 @@ function Scanner({ uid }: { uid: string }) {
               </div>
             </div>
             <p className="small muted" style={{ marginTop: 6 }}>
-              Manual entry also queues offline and syncs later.
+              Manual entry follows the same Offline Mode setting as the camera.
             </p>
           </form>
         </div>
@@ -454,7 +473,7 @@ function Scanner({ uid }: { uid: string }) {
                   <div className="student-name">{r.student_name || r.student_id}</div>
                   <div className="scan-details">
                     {r.section || ''} • {SESSION_LABELS[r.session_type] ?? r.session_type} •{' '}
-                    {r.scan_time?.replace('T', ' ').slice(0, 16)}
+                    {manilaTimestamp(r.scan_time)}
                   </div>
                 </div>
                 <span className={`scan-status ${(r.status ?? 'present').toLowerCase()}`}>{r.status}</span>
@@ -467,8 +486,7 @@ function Scanner({ uid }: { uid: string }) {
       <div style={{ marginTop: 14, background: 'var(--gold-soft)', border: '1px solid var(--gold-border)', borderRadius: 12, padding: '12px 14px' }}>
         <p className="small" style={{ margin: 0, fontWeight: 700, color: 'var(--maroon)' }}>Offline guarantee</p>
         <p className="small muted" style={{ margin: '4px 0 0' }}>
-          Sign in and select an event online first. Keep this tab open while offline. Scans replay with their
-          original timestamp once you reconnect. Review the queue on the{' '}
+          Sign in and select an event online first. Keep this tab open while offline. Saved scans retain their original capture time. Review the queue on the{' '}
           <Link to="/offline">Offline page</Link>.
         </p>
       </div>

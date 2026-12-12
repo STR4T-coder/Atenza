@@ -113,14 +113,17 @@ async function finish(scan: PendingScan, status?: ScanStatus, message?: string) 
   })
 }
 
-export async function flushPendingScans(client: SupabaseClient, user: number | null, org: number | null, uid: string | null) {
+export async function flushPendingScans(client: SupabaseClient, user: number | null, org: number | null, uid: string | null,
+  autoSyncPaused?: () => boolean) {
   const scans = await listPendingScans(user, org, uid)
   const result = { synced: 0, duplicate: 0, needs_review: 0, dismissed: 0, retryable: 0 }
   for (const scan of scans) {
+    if (autoSyncPaused?.()) break
     let reason = 'Missing server confirmation. Retry sync.'
     let outcome: keyof typeof result = 'retryable'
     try {
       const { data: { session } } = await client.auth.getSession()
+      if (autoSyncPaused?.()) break
       if (!session || session.user.id !== uid) throw Error('Sign in as the capturing officer to retry.')
       // Pin this request to the checked session, even if another tab signs in.
       const { data, error } = await client.rpc('record_scan', {

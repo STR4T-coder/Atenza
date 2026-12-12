@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
-import { manilaDate } from '../lib/attendanceDate'
+import { manilaDate, manilaTimestamp } from '../lib/attendanceDate'
 import {
   canAccessAdminPanel,
   canCreateEvents,
@@ -412,7 +412,7 @@ export default function DashboardPage() {
                       <span className="small muted">{record.student_name ?? ''}</span>
                     </td>
                     <td><span className="session-pill">{record.session_type}</span></td>
-                    <td className="small muted">{record.scan_time?.slice(0, 16).replace('T', ' ') ?? ''}</td>
+                    <td className="small muted">{manilaTimestamp(record.scan_time)}</td>
                     <td>
                       <span className={`status-badge status-${(record.status ?? '').toLowerCase()}`}>
                         {record.status}

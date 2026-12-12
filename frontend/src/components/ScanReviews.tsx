@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { manilaTimestamp } from '../lib/attendanceDate'
 
 interface Review {
   client_scan_id: string
@@ -16,8 +17,6 @@ interface Review {
   reviewed_by: number | null
   reviewed_at: string | null
 }
-
-const time = (iso: string) => new Date(iso).toLocaleString('en-PH', { timeZone: 'Asia/Manila' })
 
 export default function ScanReviews({ org, officer, revision }: { org: number; officer: number; revision: number }) {
   const [rows, setRows] = useState<Review[]>([])
@@ -84,11 +83,11 @@ export default function ScanReviews({ org, officer, revision }: { org: number; o
     {!history && <p>A different administrator must verify the officer and device time against independent evidence before approval.</p>}
     {rows.map(row => <article className="scan-card" key={row.client_scan_id}>
       <strong>{row.student_id} • {row.event_name} ({row.event_id}) • {row.session_type}</strong>
-      <p>Officer #{row.scanned_by} · Captured {time(row.scan_time)} PHT · Uploaded {time(row.created_at)} PHT</p>
+      <p>Officer #{row.scanned_by} · Captured {manilaTimestamp(row.scan_time)} · Uploaded {manilaTimestamp(row.created_at)}</p>
       <p>{row.status === 'synced'
         ? row.reviewed_by ? 'Approved and recorded' : 'Recorded automatically · No admin review'
         : [row.status, row.message].filter(Boolean).join(' · ')}</p>
-      {row.reviewed_by && row.reviewed_at && <p>Reviewed by #{row.reviewed_by} · {time(row.reviewed_at)} PHT · {row.review_note}</p>}
+      {row.reviewed_by && row.reviewed_at && <p>Reviewed by #{row.reviewed_by} · {manilaTimestamp(row.reviewed_at)} · {row.review_note}</p>}
       {admin && row.status === 'needs_review' && row.scanned_by !== officer && (
         <form onSubmit={e => {
           e.preventDefault()

@@ -14,6 +14,18 @@ const replay = () => flushPendingScans(client, 2, 1, 'officer')
 beforeEach(() => { vi.stubGlobal('indexedDB', new IDBFactory()) })
 afterEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); vi.unstubAllGlobals() })
 
+it('pauses automatic replay even during a session refresh but permits deliberate replay', async () => {
+  await enqueueScan(scan)
+  const [row] = await list()
+  const paused = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
+  await flushPendingScans(client, 2, 1, 'officer', paused)
+  expect(rpc).not.toHaveBeenCalled()
+  expect(await list()).toEqual([row])
+  response.mockResolvedValueOnce({ data: { client_scan_id: row.id, status: 'needs_review' } })
+  expect((await replay()).needs_review).toBe(1)
+  expect(await list()).toEqual([])
+})
+
 it('serializes concurrent captures on the Manila date across UTC midnight', async () => {
   const results = await Promise.all([enqueueScan(scan), enqueueScan({ ...scan, scan_time: '2026-12-12T00:01:00Z' })])
   expect(results.filter(r => r.duplicate)).toHaveLength(1)

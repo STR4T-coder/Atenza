@@ -3,6 +3,8 @@ import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { tableWrap } from '../lib/ui'
+import { useOfflineMode } from '../lib/useOfflineMode'
+import { manilaTimestamp } from '../lib/attendanceDate'
 import ScanReviews from '../components/ScanReviews'
 import {
   flushPendingScans,
@@ -47,6 +49,7 @@ function Queue({ uid }: { uid: string }) {
 
   const currentUserId = profile?.id ?? null
   const currentOrgId = profile?.org_id ?? null
+  const { enabled: offlineMode } = useOfflineMode(uid, currentOrgId, currentUserId)
 
   const refresh = useCallback(async () => {
     try {
@@ -98,6 +101,7 @@ function Queue({ uid }: { uid: string }) {
           <div className="kicker">{online ? 'Online' : 'Offline'}</div>
           <h1>Scan Reviews</h1>
           <p>Local queue · {profile?.student_id} · Org #{currentOrgId} · This browser only</p>
+          {offlineMode && <p className="badge badge-warning">Offline Mode ON · Automatic sync paused. Replay now uploads saved scans when connected.</p>}
           <p className="welcome-sub">
             {online
               ? 'Replay queued scans. Completed events require independent administrator review.'
@@ -151,7 +155,7 @@ function Queue({ uid }: { uid: string }) {
                       <td>{p.student_id}</td>
                       <td>{p.event_id}</td>
                       <td>{p.session_type}</td>
-                      <td className="small muted">{new Date(p.scan_time).toLocaleString('en-PH', {timeZone: 'Asia/Manila'})} PHT</td>
+                      <td className="small muted">{manilaTimestamp(p.scan_time)}</td>
                       <td>
                         <span className={`badge ${STATUS_VARIANT[p.status]}`} title={p.error_message || ''}>
                           {p.error_message === 'Attendance only recorded on the event date' ? 'Check date' : STATUS_LABEL[p.status]}
@@ -189,7 +193,7 @@ function Queue({ uid }: { uid: string }) {
         <p className="small muted" style={{ margin: 0, lineHeight: 1.6 }}>
           📷 <strong>Scan QR</strong> still works — scans queue in IndexedDB with their original timestamp
           and the capturing officer's attribution.<br />
-          🔄 <strong>Sync</strong> replays queued scans once you are back online. If the event has since been
+          🔄 <strong>Replay now</strong> uploads queued scans when connected, even with Offline Mode on. If the event has since been
           completed, a different administrator must verify the capture before it counts.<br />
           🗄️ Duplicate scans are detected by student + event + session + date and reported as duplicates.
         </p>

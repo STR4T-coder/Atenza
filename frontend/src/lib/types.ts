@@ -17,7 +17,8 @@ export interface UserProfile {
   is_verified: number
   is_active: number
   is_admin: number
-  is_super_admin: number
+  // PostgREST returns boolean; older rows/legacy code may still hold 0/1.
+  is_super_admin: boolean | number
   email_verification_token: string | null
   email_verified_at: string | null
   auth_user_id: string | null
@@ -148,7 +149,7 @@ export function isAdmin(p: UserProfile | null): boolean {
 }
 
 export function isSuperAdmin(p: UserProfile | null): boolean {
-  return !!p && p.is_super_admin === 1
+  return !!p && (p.is_super_admin === true || p.is_super_admin === 1)
 }
 
 export const SANCTION_MANAGER_ROLES = ['President', 'Treasurer', 'Deputy Treasurer', 'Auditor', 'Deputy Auditor']

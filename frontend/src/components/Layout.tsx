@@ -14,6 +14,7 @@ import { Archive, Bell, Building2, CalendarDays, ChartNoAxesCombined, ClipboardC
   LayoutDashboard, LogOut, Megaphone, Menu, PanelLeft, QrCode, ScanLine, Settings, ShieldCheck,
   UserRoundCog, Volume2, VolumeOff, Wallet, X } from 'lucide-react'
 import { GuestBrand } from './PublicLayout'
+import ThemeToggle from './ThemeToggle'
 
 const BGM_SRC = '/sound/UI%20sfx/8BIT%20BGM.mp3'
 const BGM_KEY = 'digits-background-music-muted'
@@ -265,6 +266,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           <div className="nav-context">{currentOrgName || 'DIGITS'} <span>/</span> Attendance</div>
           <div className="nav-date"><CalendarDays />{new Date().toLocaleDateString('en-PH', {weekday:'short',month:'short',day:'numeric',year:'numeric',timeZone:'Asia/Manila'})}</div>
           <div className="nav-tools">
+            <ThemeToggle />
             <NavLink to="/notifications" className="nav-tool" aria-label="Notifications">
               <Bell />
               {unread > 0 && <span className="nav-badge officer">{unread > 99 ? '99+' : unread}</span>}

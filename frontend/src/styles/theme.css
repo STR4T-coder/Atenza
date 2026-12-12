@@ -1,0 +1,49 @@
+.theme-toggle { width:40px; border-radius:50%; flex:none }
+.theme-toggle > span { display:flex }
+html:not([data-theme=dark]) .to-light,html[data-theme=dark] .to-dark { display:none }
+.nav-context { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+@media(max-width:360px) {
+  .navbar .nav-container { padding-inline:10px }
+  .nav-guest-actions .nav-link,.nav-guest-actions .btn { padding-inline:7px }
+}
+
+html[data-theme=dark] {
+  color-scheme:dark;
+  --color-page:#151419; --color-surface:#211f26; --surface:var(--color-surface); --surface-2:#2a272f;
+  --color-ink:#f6eff3; --color-muted:#beb6c2; --color-line:#39353f; --border-2:#514957;
+  --color-brand:#a93659; --color-brand-hover:#bf4167; --color-brand-soft:#ffadc3;
+  --maroon:var(--color-brand-soft); --maroon-900:#fff2f6; --maroon-soft:#472837;
+  --gold:#ffce91; --gold-soft:#3c3025; --gold-border:#715139; --ring:0 0 0 3px #ffadc343;
+  --shadow-sm:0 3px 12px #0001; --shadow-md:0 8px 24px #0003;
+
+  & :is(.navbar,.sidebar,.modal-content,.auth-card,.auth-container:has(.login-art),.action-card,.quick-link,.scan-item) { background:var(--surface) }
+  & :is(.nav-tool,.nav-link,.sidebar-close,.audio-dock,.nav-group,.steps p,.student-details p) { color:var(--muted) }
+  & :is(.nav-link.active,.nav-link:hover,.nav-tool:hover,.sidebar-close:hover,.audio-dock:hover,.sidebar-profile .avatar) { background:var(--maroon-soft); color:var(--maroon) }
+  & :is(.nav-badge,.btn-primary,.auth-pixel-submit,.year-tab.active) { background:var(--color-brand); color:white; border-color:var(--color-brand) }
+  & :is(.btn-primary,.auth-pixel-submit,.year-tab.active):hover { background:var(--color-brand-hover); color:white }
+  & :is(.btn:not(.btn-primary,.auth-pixel-submit,.btn-danger,.btn-danger-lg),.year-tab:not(.active),.close,.auth-pixel-reset) { background:var(--surface-2); color:var(--text) }
+  & :is(.btn-danger,.btn-danger-lg,.flash-danger,.scan-result.error) { background:#49262f; border-color:#73404c; color:#ffb5bd }
+  & :is(.flash-success,.scan-result.success) { background:#193c34; color:#9ee9c9 }
+  & :is(.flash-info,.scan-result.info) { background:#243651; color:#b2d6ff }
+  & :is(.flash-warning,.scan-result.queued,.staging-label) { background:var(--gold-soft); color:var(--gold) }
+  & :is(label,.qr-generator-container h1,.qr-info,.student-details h2,.student-details strong,.qr-instructions li,.qr-instructions h3) { color:var(--text) }
+  & :is(input:not([type=checkbox],[type=radio]),textarea,select,.prov-form input[type=text],.nav-org-switch select) { background:var(--bg); color:var(--text); border-color:var(--border-2) }
+  & :is(th,tbody tr:hover) { background:var(--surface-2); color:var(--text) }
+  & td { border-color:var(--border) }
+  & .nav-menu { scrollbar-color:var(--border-2) transparent }
+  & :is(.stat-present .stat-icon,.action-card:nth-child(2) .action-icon,.steps article:nth-child(2) span) { background:#193c34; color:#9ee9c9 }
+  & :is(.stat-late .stat-icon,.action-card:nth-child(3) .action-icon,.steps article:nth-child(3) span) { background:var(--gold-soft); color:var(--gold) }
+  & :is(.stat-incomplete .stat-icon,.action-card:nth-child(4) .action-icon,.steps article:nth-child(4) span) { background:#352e50; color:#cabbff }
+  & .stat-absent .stat-icon { background:#49262f; color:#ffb5bd }
+  & .campus { isolation:isolate; position:relative; color:#fff5ee; background-color:#302334; background-blend-mode:normal }
+  & .campus::before { content:''; position:absolute; inset:0; z-index:-1; background:linear-gradient(95deg,#302334 35%,#311e3d80 80%); pointer-events:none }
+  & .login-art::before { background:linear-gradient(#302334 28%,#311e3d66 80%) }
+  & .campus :is(p,.welcome-sub) { color:#e0cfdc }
+  & .campus em { color:#ffc2ac }
+  @media(max-width:850px) {
+    & .landing-hero::before { background:linear-gradient(#302334 55%,#311e3d66) }
+  }
+  @media(max-width:600px) {
+    & .dashboard-container .campus::before { background:linear-gradient(#302334 55%,#311e3d66) }
+  }
+}

@@ -3,6 +3,7 @@
 @import 'tailwindcss/utilities.css';
 @import './styles/pages.css';
 @import './styles/workspace.css';
+@import './styles/theme.css';
 
 @theme {
   --color-page:#f8f7f5;

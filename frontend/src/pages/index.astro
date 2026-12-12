@@ -6,6 +6,21 @@ import '../index.css';
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
+    <script is:inline>
+      // Set the theme before the first paint, including offline launches.
+      const systemTheme = matchMedia('(prefers-color-scheme: dark)')
+      function applyTheme() {
+        let saved
+        try { saved = localStorage.getItem('atenza-theme') } catch {}
+        document.documentElement.dataset.theme = saved === 'dark' || saved === 'light'
+          ? saved : systemTheme.matches ? 'dark' : 'light'
+      }
+      applyTheme()
+      systemTheme.addEventListener('change', applyTheme)
+      window.addEventListener('storage', event => {
+        if (!event.key || event.key === 'atenza-theme') applyTheme()
+      })
+    </script>
     <link rel="icon" href="/atenza.svg" />
     <title>Atenza · DIGITS Attendance</title>
   </head>

@@ -130,7 +130,7 @@ export default function Layout({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setSidebarOpen(false)
-  }, [location.pathname])
+  }, [location.key])
 
   // -- offline banner
   useEffect(() => {
@@ -345,6 +345,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             <>
               <NavLink to="/my-qr" className="nav-link">QR Code</NavLink>
               {isOfficer && <NavLink to="/scan" className="nav-link">Scan</NavLink>}
+              {isOfficer && <NavLink to="/offline#reviews" className="nav-link">Scan Reviews</NavLink>}
               {isOfficer && <NavLink to="/officer" className="nav-link">Officer</NavLink>}
               <NavLink to="/" end className="nav-link">Dashboard</NavLink>
               <NavLink to="/announcements" className="nav-link">Announce</NavLink>
@@ -357,7 +358,6 @@ export default function Layout({ children }: { children: ReactNode }) {
               <NavLink to="/archive" className="nav-link">Archive</NavLink>
             </>
           )}
-          {isOfficer && <NavLink to="/offline" className="nav-link">Scan reviews</NavLink>}
           <NavLink to="/sanctions" className="nav-link">Sanctions</NavLink>
           <NavLink to="/settings" className="nav-link">Settings</NavLink>
           {orgs.length > 1 && (

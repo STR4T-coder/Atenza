@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { tableWrap } from '../lib/ui'
@@ -34,6 +34,7 @@ export default function OfflinePage() {
 
 function Queue({ uid }: { uid: string }) {
   const { profile } = useAuth()
+  const { hash, key } = useLocation()
   const [readError, setReadError] = useState('Reading queue…')
   const [online, setOnline] = useState(navigator.onLine)
   const [pending, setPending] = useState<PendingScan[]>([])
@@ -63,6 +64,13 @@ function Queue({ uid }: { uid: string }) {
     window.addEventListener('focus', refresh)
     return () => { unsub(); window.removeEventListener('focus', refresh) }
   }, [refresh])
+
+  // The sidebar targets server reviews; the scanner's Review & Sync link
+  // opens the local queue instead. Re-selecting the active link works too.
+  useEffect(() => {
+    const target = hash === '#reviews' && online ? 'reviews' : 'queued-scans'
+    document.getElementById(target)?.scrollIntoView({ block: 'start' })
+  }, [hash, key, online])
 
   async function replay() {
     setFlushing(true)
@@ -102,7 +110,7 @@ function Queue({ uid }: { uid: string }) {
         </div>
       </section>
 
-      <section className="events-section">
+      <section id="queued-scans" className="events-section" style={{ scrollMarginTop: 90 }}>
         <div className="section-header">
           <h2>Queued scans</h2>
           <span className="badge badge-muted">{readError ? '—' : pending.length} pending</span>
@@ -175,7 +183,7 @@ function Queue({ uid }: { uid: string }) {
         )}
       </section>
 
-      {online && currentOrgId && currentUserId && <ScanReviews org={currentOrgId} officer={currentUserId} revision={revision} />}
+      {online && currentOrgId && currentUserId && <ScanReviews key={key} org={currentOrgId} officer={currentUserId} revision={revision} />}
       <section className="events-section" style={{ background: 'var(--gold-soft)', borderColor: 'var(--gold-border)' }}>
         <h3 style={{ color: 'var(--maroon)', fontSize: 14, fontWeight: 800, marginBottom: 6 }}>How offline mode works</h3>
         <p className="small muted" style={{ margin: 0, lineHeight: 1.6 }}>

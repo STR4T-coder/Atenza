@@ -69,7 +69,7 @@ export default function ScanReviews({ org, officer, revision }: { org: number; o
     finally { setBusy(false) }
   }
 
-  return <section className="events-section">
+  return <section id="reviews" className="events-section" style={{ scrollMarginTop: 90 }}>
     <div className="section-header">
       <h2>{history ? 'Sync history' : 'Awaiting review'} ({count ?? '…'})</h2>
       <button className="btn btn-secondary" onClick={() => { setHistory(!history); setPage(0) }}>

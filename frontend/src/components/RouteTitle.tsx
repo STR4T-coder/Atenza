@@ -8,17 +8,26 @@ const TITLES: Record<string, string> = {
   '/login': 'Sign in',
   '/signin': 'Sign in',
   '/register': 'Create account',
+  '/register-email': 'Create account',
+  '/reset-password': 'Reset password',
   '/link-profile': 'Link account',
   '/settings': 'Settings',
   '/officer': 'Officer dashboard',
   '/events': 'Events',
   '/scan': 'Scan QR',
   '/my-qr': 'My QR code',
+  '/generate-qr': 'My QR code',
   '/announcements': 'Announcements',
   '/notifications': 'Notifications',
   '/analytics': 'Analytics',
   '/offline': 'Offline scans',
+  '/archive': 'Archive',
+  '/sanctions': 'Sanctions',
+  '/bulk-import': 'Bulk import',
+  '/dashboard-picker': 'Choose dashboard',
   '/admin': 'Admin panel',
+  '/admin/officers': 'Manage officers',
+  '/super-admin': 'Super admin',
 }
 
 /**
@@ -30,7 +39,11 @@ export default function RouteTitle() {
   const { pathname } = useLocation()
 
   useEffect(() => {
-    const page = pathname.startsWith('/events/') ? 'Event details' : TITLES[pathname]
+    const page = pathname.startsWith('/events/')
+      ? 'Event details'
+      : pathname.startsWith('/super-admin/org/')
+        ? 'Organization'
+        : TITLES[pathname]
     document.title = page ? `${page} · DIGITS Attendance` : 'DIGITS Attendance'
   }, [pathname])
 

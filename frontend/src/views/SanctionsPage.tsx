@@ -24,8 +24,8 @@ interface Ev {
 }
 
 export default function SanctionsPage() {
-  const { profile } = useAuth()
-  const manager = canManageSanctions(profile, profile?.roles ?? [])
+  const { profile, roles } = useAuth()
+  const manager = canManageSanctions(profile, roles)
 
   const [sanctions, setSanctions] = useState<Sanction[]>([])
   const [events, setEvents] = useState<Ev[]>([])

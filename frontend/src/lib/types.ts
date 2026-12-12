@@ -25,7 +25,6 @@ export interface UserProfile {
   org_id: number
   created_at: string | null
   updated_at: string | null
-  roles?: string[]
 }
 
 export interface OfficerRole {

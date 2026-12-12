@@ -24,6 +24,53 @@ function lastTwoWeeks(rows: AnalyticsData['daily']) {
   })
 }
 
+function DailyLine({ days, peak }: { days: AnalyticsData['daily']; peak: number }) {
+  const [selected, setSelected] = useState(days.length - 1)
+  const ceiling = Math.ceil(peak / 4) * 4
+  const points = days.map(({ cnt }, i) => `${i * 100 / (days.length - 1)},${100 - cnt * 100 / ceiling}`).join(' ')
+  const active = days[selected]
+  return (
+    <div className="daily-line">
+      <output>{active.d} · {active.cnt} {active.cnt === 1 ? 'scan' : 'scans'}</output>
+      <div className="line-plot">
+        {[0, 1, 2, 3, 4].map(tick => (
+          <div className="line-rule" key={tick} style={{ bottom: `${tick * 25}%` }}><span>{ceiling * tick / 4}</span></div>
+        ))}
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <polygon points={`0,100 ${points} 100,100`} fill="currentColor" opacity=".09" />
+          <polyline points={points} fill="none" stroke="currentColor" strokeWidth="2.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+        </svg>
+        {days.map(({ d, cnt }, i) => (
+          <button type="button" key={d} aria-label={`${d}: ${cnt} scans`} aria-pressed={selected === i}
+            style={{ left: `${100 * i / (days.length - 1)}%` }}
+            onMouseEnter={() => setSelected(i)} onFocus={() => setSelected(i)} onClick={() => setSelected(i)}>
+            <i style={{ bottom: `${100 * cnt / ceiling}%` }} />
+            {[0, 4, 9, 13].includes(i) && <span>{d.slice(5).replace('-', '/')}</span>}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function StatusPie({ present, late }: { present: number; late: number }) {
+  const total = present + late
+  if (!total) return <p className="small muted">No present or late scans yet.</p>
+  const share = 100 * present / total
+  return (
+    <div className="status-split">
+      <div className="status-pie" aria-hidden="true" style={{ background: `conic-gradient(var(--maroon) ${share}%, var(--gold) 0)` }} />
+      <div>
+        <strong>{total.toLocaleString()} {total === 1 ? 'scan' : 'scans'}</strong>
+        <p><i className="hbar-fill present" />Present <b>{share.toFixed(1)}%</b></p>
+        <span className="small muted">{present.toLocaleString()} present</span>
+        <p><i className="hbar-fill late" />Late <b>{(100 - share).toFixed(1)}%</b></p>
+        <span className="small muted">{late.toLocaleString()} late</span>
+      </div>
+    </div>
+  )
+}
+
 function predict(daily: AnalyticsData['daily']) {
   if (daily.filter(day => day.cnt > 0).length < 3) return null
   const n = daily.length
@@ -99,6 +146,7 @@ export default function AnalyticsPage() {
   const maxSection = Math.max(1, ...(data?.sections ?? []).map(s => s.cnt))
   const totalScans = (data?.events ?? []).reduce((a, e) => a + e.scans, 0)
   const totalPresent = (data?.events ?? []).reduce((a, e) => a + e.present, 0)
+  const totalLate = (data?.events ?? []).reduce((a, e) => a + e.late, 0)
   const multiSession = sessionEvents.filter((e) => e.has_am_session && e.has_pm_session).length
 
   function exportCsv() {
@@ -237,21 +285,21 @@ export default function AnalyticsPage() {
                 {maxDaily === 0 ? (
                   <p className="small muted">No scans in the last 14 days.</p>
                 ) : (
-                  <div className="bar-chart" aria-label="Daily scans chart">
-                    {daily.map((d) => (
-                      <div key={d.d} className="bar-col" title={`${d.d}: ${d.cnt} scans`}>
-                        <strong>{d.cnt}</strong>
-                        <div className="bar" style={{ height: `${d.cnt ? Math.max(3, (d.cnt / maxDaily) * 130) : 0}px` }} />
-                        <span className="bar-label">{d.d.slice(5)}</span>
-                      </div>
-                    ))}
-                  </div>
+                  <DailyLine days={daily} peak={maxDaily} />
                 )}
                 <p className="small muted" style={{ marginTop: 8 }}>
                   {pred
                     ? `Scan volume is ${pred.trend}. Estimates use a linear trend over 14 days, including days without scans.`
                     : 'Forecasts need at least three days with scans.'}
                 </p>
+              </section>
+
+              <section className="events-section analytics-panel">
+                <div className="section-header">
+                  <h2>Scan status</h2>
+                  <span className="small muted">All events</span>
+                </div>
+                <StatusPie present={totalPresent} late={totalLate} />
               </section>
 
               <section className="events-section analytics-panel">

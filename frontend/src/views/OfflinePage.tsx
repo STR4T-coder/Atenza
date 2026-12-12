@@ -143,12 +143,14 @@ function Queue({ uid }: { uid: string }) {
                       <td>{p.session_type}</td>
                       <td className="small muted">{new Date(p.scan_time).toLocaleString('en-PH', {timeZone: 'Asia/Manila'})} PHT</td>
                       <td>
-                        <span className={`badge ${STATUS_VARIANT[p.status]}`} title={p.error_message || ''}>
-                          {STATUS_LABEL[p.status]}
+                        <span className={`badge ${STATUS_VARIANT[p.status]}`} style={{ whiteSpace: 'nowrap' }} title={p.error_message || ''}>
+                          {p.error_message === 'Attendance only recorded on the event date' ? 'Check date' : STATUS_LABEL[p.status]}
                         </span>
                       </td>
                       <td className="small muted">
-                        {p.error_message || '—'}
+                        {p.error_message === 'Attendance only recorded on the event date'
+                          ? 'Capture and event dates differ in Philippine time. Check the event date with an admin before replaying.'
+                          : p.error_message || '—'}
                       </td>
                     </tr>
                   ))}

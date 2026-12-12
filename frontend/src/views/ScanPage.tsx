@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { SESSION_TYPES, isAdmin, type AttendanceEvent, type AttendanceRecord } from '../lib/types'
 import { parseQrPayload } from '../lib/qr'
+import { manilaDate } from '../lib/attendanceDate'
 import {
   enqueueScan,
   flushPendingScans,
@@ -30,6 +31,8 @@ function Scanner({ uid }: { uid: string }) {
   const { profile } = useAuth()
   const [events, setEvents] = useState<AttendanceEvent[]>([])
   const [selectedEvent, setSelectedEvent] = useState<string>('')
+  const [savedDate, setSavedDate] = useState('')
+  const eventDate = events.find(event => event.event_id === selectedEvent)?.event_date ?? savedDate
   const [sessionType, setSessionType] = useState<string>('am_in')
   const [scannerRunning, setScannerRunning] = useState(false)
   const [flash, setFlash] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
@@ -97,7 +100,10 @@ function Scanner({ uid }: { uid: string }) {
     let saved = ''
     try {
       saved = localStorage.getItem(SELECTED_EVENT_STORAGE_KEY) ?? ''
-      if (saved) setSelectedEvent(saved)
+      if (saved) {
+        setSelectedEvent(saved)
+        setSavedDate(localStorage.getItem(`${SELECTED_EVENT_STORAGE_KEY}:${saved}:date`) ?? '')
+      }
     } catch { setEnqueueError('Cannot restore your event. Select it online.') }
     if (!navigator.onLine) return () => { void stopScanner() }
     supabase
@@ -123,9 +129,11 @@ function Scanner({ uid }: { uid: string }) {
 
   async function pickEvent(eventId: string) {
     setSelectedEvent(eventId)
+    const date = events.find(event => event.event_id === eventId)?.event_date ?? ''
+    setSavedDate(date)
     try {
-      typeof localStorage !== 'undefined' &&
-        localStorage.setItem(SELECTED_EVENT_STORAGE_KEY, eventId)
+      if (date) localStorage.setItem(`${SELECTED_EVENT_STORAGE_KEY}:${eventId}:date`, date)
+      localStorage.setItem(SELECTED_EVENT_STORAGE_KEY, eventId)
     } catch {
       setEnqueueError('Cannot save event selection. Keep this tab open.')
     }
@@ -175,11 +183,19 @@ function Scanner({ uid }: { uid: string }) {
       await flashMsg('err', 'Pick an event first.')
       return false
     }
+    const captured = new Date()
+    const today = manilaDate(captured)
+    if (eventDate !== today) {
+      setFlash({ kind: 'err', text: eventDate
+        ? `Event date: ${eventDate}. Today: ${today} PHT. Select today's event before scanning.`
+        : 'Event date unavailable. Reconnect and select your event first.' })
+      return false
+    }
     const scanPayload = {
       student_id: studentId,
       event_id: selectedEvent,
       session_type: sessionType,
-      scan_time: new Date().toISOString(),
+      scan_time: captured.toISOString(),
       scanned_by: currentUserId,
       auth_user_id: uid,
       org_id: currentOrgId,
@@ -337,11 +353,11 @@ function Scanner({ uid }: { uid: string }) {
             >
               <option value="">-- Select Event --</option>
               {selectedEvent && !events.some(e => e.event_id === selectedEvent) && (
-                <option value={selectedEvent}>{selectedEvent} (saved event)</option>
+                <option value={selectedEvent}>{selectedEvent} {savedDate} (saved event)</option>
               )}
               {events.map((ev) => (
                 <option key={ev.event_id} value={ev.event_id}>
-                  {ev.event_name} - {ev.event_date}
+                  {ev.event_name} - {ev.event_date} PHT
                 </option>
               ))}
             </select>

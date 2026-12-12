@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
+import { manilaDate } from '../lib/attendanceDate'
 import type { AttendanceEvent } from '../lib/types'
 import { canCreateEvents } from '../lib/types'
 
@@ -36,7 +37,7 @@ interface EventForm {
 const BLANK_FORM: EventForm = {
   event_name: '',
   description: '',
-  event_date: new Date().toISOString().slice(0, 10),
+  event_date: '',
   venue: '',
   has_am_session: true,
   ...DEFAULT_TIMES,
@@ -131,7 +132,10 @@ export default function EventsPage() {
           <Link to="/officer" className="btn btn-ghost">← Officer Hub</Link>
           <Link to="/archive" className="btn btn-ghost">🗄️ Archive</Link>
           {canCreate && (
-            <button type="button" className="btn btn-primary" onClick={() => setShowForm(true)}>
+            <button type="button" className="btn btn-primary" onClick={() => {
+              if (!form.event_date) setField('event_date', manilaDate())
+              setShowForm(true)
+            }}>
               ＋ Create Event
             </button>
           )}
@@ -231,7 +235,7 @@ export default function EventsPage() {
                     />
                   </div>
                   <div className="form-group">
-                    <label htmlFor="eventDate">Event Date *</label>
+                    <label htmlFor="eventDate">Event Date (PHT) *</label>
                     <input
                       type="date"
                       id="eventDate"

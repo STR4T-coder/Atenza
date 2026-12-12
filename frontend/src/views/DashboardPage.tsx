@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
+import { manilaDate } from '../lib/attendanceDate'
 import {
   canAccessAdminPanel,
   canCreateEvents,
@@ -22,10 +23,6 @@ interface Stats {
 
 const EMPTY_STATS: Stats = { total: 0, present: 0, late: 0, incomplete: 0, absent: 0 }
 
-function todayIso() {
-  return new Date().toISOString().slice(0, 10)
-}
-
 /** Port of `templates/dashboard.html`. */
 export default function DashboardPage() {
   const { profile, roles } = useAuth()
@@ -45,7 +42,7 @@ export default function DashboardPage() {
   const canCreate = canCreateEvents(profile, roles)
 
   const upcoming = useMemo(() => {
-    const today = todayIso()
+    const today = manilaDate()
     return events
       .filter((event) => {
         const status = (event.status ?? 'upcoming').toLowerCase()
@@ -110,7 +107,7 @@ export default function DashboardPage() {
       try {
         const seen: string[] = JSON.parse(localStorage.getItem('digits_seen_events') || '[]')
         const hasUnseen = (eventsRes.data ?? []).some(
-          (e) => e.event_date >= todayIso() && !seen.includes(e.event_id)
+          (e) => e.event_date >= manilaDate() && !seen.includes(e.event_id)
         )
         if (hasUnseen) window.setTimeout(() => active && setPopupOpen(true), 600)
       } catch {

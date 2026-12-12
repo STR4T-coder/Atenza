@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { manilaDate } from './attendanceDate'
 
 export type ScanStatus = 'queued' | 'retryable' | 'needs_review'
 interface Capture {
@@ -20,7 +21,6 @@ export interface PendingScan extends Capture {
 
 const DB_NAME = `digits-offline:${import.meta.env.VITE_SUPABASE_URL}`
 const STORE = 'pending_scans'
-const manila = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Manila', dateStyle: 'short' })
 
 function owner(user: number | null, org: number | null, uid: string | null) {
   if (!user || !org || !uid || user < 1 || org < 1) throw Error('Sign in with an active officer profile first.')
@@ -87,7 +87,7 @@ export async function listPendingScans(user: number | null, org: number | null, 
 
 export async function enqueueScan(scan: Capture) {
   const key = [...owner(scan.scanned_by, scan.org_id, scan.auth_user_id), scan.student_id,
-    scan.event_id, scan.session_type, manila.format(new Date(scan.scan_time))]
+    scan.event_id, scan.session_type, manilaDate(new Date(scan.scan_time))]
   // The lookup and insert share a serialized readwrite transaction across tabs.
   const existing = await tx('readwrite', s => {
     const lookup = s.index('scan_key').getKey(key)

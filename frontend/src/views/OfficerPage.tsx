@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
+import { manilaDate } from '../lib/attendanceDate'
 import {
   canAccessAdminPanel,
   canCreateEvents,
@@ -40,7 +41,7 @@ interface EventForm {
 const BLANK_FORM: EventForm = {
   event_name: '',
   description: '',
-  event_date: new Date().toISOString().slice(0, 10),
+  event_date: '',
   venue: '',
   has_am_session: true,
   ...DEFAULT_TIMES,
@@ -113,7 +114,7 @@ async function downloadReport(report: SavedReport) {
       supabase
         .from('attendance')
         .select('id', { count: 'exact', head: true })
-        .eq('attendance_date', new Date().toISOString().slice(0, 10)),
+        .eq('attendance_date', manilaDate()),
       supabase.from('report_exports').select('*').order('created_at', { ascending: false }).limit(10),
     ])
     if (eventsRes.error) setFlash({ kind: 'err', text: eventsRes.error.message })
@@ -134,6 +135,11 @@ async function downloadReport(report: SavedReport) {
 
   function setField<K extends keyof EventForm>(key: K, value: EventForm[K]) {
     setForm((current) => ({ ...current, [key]: value }))
+  }
+
+  function openEventForm() {
+    if (!form.event_date) setField('event_date', manilaDate())
+    setModalOpen(true)
   }
 
   async function createEvent(event: React.FormEvent) {
@@ -275,7 +281,7 @@ async function downloadReport(report: SavedReport) {
         </div>
         <div className="header-actions">
           {canCreate && (
-            <button type="button" className="btn btn-primary btn-create-event" onClick={() => setModalOpen(true)}>
+            <button type="button" className="btn btn-primary btn-create-event" onClick={openEventForm}>
               ＋ Create Event
             </button>
           )}
@@ -415,7 +421,7 @@ async function downloadReport(report: SavedReport) {
               Create your first event to start taking attendance.
             </p>
             {canCreate ? (
-              <button type="button" className="btn btn-sm btn-primary" onClick={() => setModalOpen(true)}>
+              <button type="button" className="btn btn-sm btn-primary" onClick={openEventForm}>
                 ＋ Create Event
               </button>
             ) : (
@@ -535,7 +541,7 @@ async function downloadReport(report: SavedReport) {
                     />
                   </div>
                   <div className="form-group">
-                    <label htmlFor="eventDate">Event Date *</label>
+                    <label htmlFor="eventDate">Event Date (PHT) *</label>
                     <input
                       type="date"
                       id="eventDate"

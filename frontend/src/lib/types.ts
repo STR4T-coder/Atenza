@@ -22,6 +22,7 @@ export interface UserProfile {
   email_verification_token: string | null
   email_verified_at: string | null
   auth_user_id: string | null
+  org_id: number
   created_at: string | null
   updated_at: string | null
   roles?: string[]

@@ -20,9 +20,24 @@ jobs:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           VITE_API_BASE: ${{ secrets.VITE_API_BASE }}
-      - uses: cloudflare/pages-action@v1
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          projectName: digits-attendance
-          directory: frontend/dist
+      # cloudflare/pages-action@v1 is archived and can no longer be resolved by
+      # Actions, so deploy with Wrangler directly. The project is created on the
+      # first run; later runs tolerate the "already exists" error.
+      - name: Ensure Pages project exists
+        working-directory: frontend
+        run: |
+          set -o pipefail
+          if ! npx --yes wrangler@4 pages project create digits-attendance --production-branch main 2>&1 | tee /tmp/pages-create.log; then
+            grep -qi "already exist" /tmp/pages-create.log || { echo "Could not create the Pages project"; exit 1; }
+            echo "Pages project already exists — continuing."
+          fi
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Deploy to Cloudflare Pages
+        working-directory: frontend
+        run: npx --yes wrangler@4 pages deploy dist --project-name digits-attendance --branch main --commit-dirty=true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

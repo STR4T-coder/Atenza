@@ -305,7 +305,13 @@ body.sidebar-collapsed .sidebar { transform: translateX(-105%); pointer-events: 
 .sidebar .nav-link { display: flex; width: 100%; align-items: center; padding: 11px 12px; }
 .sidebar .nav-user { order: -2; margin-top: 12px; }
 .sidebar .nav-badge { order: -1; width: fit-content; margin: 2px 0; }
-.sidebar .nav-logout { margin-top: 10px; border-top: 2px dashed rgba(255,255,255,.22); padding-top: 16px; }
+.sidebar .nav-logout {
+  flex: none;
+  margin-top: 8px;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
 .sidebar-backdrop { display: none; }
 
 .nav-brand a {

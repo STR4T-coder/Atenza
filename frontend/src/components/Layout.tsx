@@ -401,11 +401,11 @@ export default function Layout({ children }: { children: ReactNode }) {
           {canAnnounce && (
             <NavLink to="/announcements" className="nav-link" style={{ display: 'none' }} aria-hidden="true" />
           )}
-          <button type="button" className="nav-link nav-logout" onClick={() => void logout()}>
-            Logout
-          </button>
         </div>
 
+        <button type="button" className="nav-link nav-logout" onClick={() => void logout()}>
+          Logout
+        </button>
         <button
           id="audioToggle"
           className="audio-dock"

@@ -86,8 +86,8 @@ function Queue({ uid }: { uid: string }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <section className="welcome-section">
         <div>
-          <div className="kicker">Offline-first</div>
-          <h1>{online ? '🌐 Back online' : '📴 You are offline'}</h1>
+          <div className="kicker">{online ? 'Online' : 'Offline'}</div>
+          <h1>Scan Reviews</h1>
           <p className="welcome-sub">
             {online
               ? 'Replay queued scans. Completed events require independent administrator review.'

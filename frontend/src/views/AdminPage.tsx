@@ -388,6 +388,7 @@ function AdminOverview({
         <div className="header-actions">
           <Link to="/archive" className="btn btn-ghost">🗄️ Archive</Link>
           <Link to="/admin/officers" className="btn btn-ghost">👔 Manage Officers</Link>
+          <Link to="/offline" className="btn btn-ghost">Scan Reviews</Link>
           <Link to="/officer" className="btn btn-primary">＋ Create Event</Link>
         </div>
       </section>

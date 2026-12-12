@@ -9,6 +9,11 @@ import '../index.css';
     <title>DIGITS Attendance</title>
   </head>
   <body>
+    {import.meta.env.PUBLIC_STAGING === 'true' && (
+      <div style="position:fixed;bottom:0;right:0;z-index:9999;background:#ffe593;color:#461421;padding:3px 10px;font:bold 12px sans-serif;pointer-events:none">
+        ATENZA STAGING · Test data only
+      </div>
+    )}
     <div id="root">
       <App client:only="react" />
     </div>

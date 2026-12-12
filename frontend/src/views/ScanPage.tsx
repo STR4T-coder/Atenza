@@ -23,8 +23,6 @@ const SESSION_LABELS: Record<string, string> = {
   pm_out: 'PM Time-out',
 }
 
-const SELECTED_EVENT_STORAGE_KEY = 'digits-scan-selected-event'
-
 export default function ScanPage() {
   const { profile } = useAuth()
   const [events, setEvents] = useState<AttendanceEvent[]>([])
@@ -44,6 +42,7 @@ export default function ScanPage() {
 
   const currentUserId = profile?.id ?? null
   const currentOrgId = profile?.org_id ?? null
+  const SELECTED_EVENT_STORAGE_KEY = `digits-scan-selected-event:${import.meta.env.VITE_SUPABASE_URL}:${currentOrgId}:${currentUserId}`
 
   async function refreshPending() {
     const [total, pending] = await Promise.all([

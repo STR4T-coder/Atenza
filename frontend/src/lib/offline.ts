@@ -19,7 +19,8 @@ export interface PendingScan {
   outcome_reason?: string       // human-readable reason for needs_review / failed
 }
 
-const DB_NAME = 'digits-offline'
+// IDs can repeat in a fresh project. Keep the original database intact for recovery.
+const DB_NAME = `digits-offline:${import.meta.env.VITE_SUPABASE_URL}`
 const STORE = 'pending_scans'
 // DB_VERSION 3: adds scanned_by, org_id, status, error_message, attempts plus
 // non-unique indexes on org_id and status so a shared device can filter the

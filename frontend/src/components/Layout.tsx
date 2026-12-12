@@ -357,6 +357,7 @@ export default function Layout({ children }: { children: ReactNode }) {
               <NavLink to="/archive" className="nav-link">Archive</NavLink>
             </>
           )}
+          {isOfficer && <NavLink to="/offline" className="nav-link">Scan reviews</NavLink>}
           <NavLink to="/sanctions" className="nav-link">Sanctions</NavLink>
           <NavLink to="/settings" className="nav-link">Settings</NavLink>
           {orgs.length > 1 && (

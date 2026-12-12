@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
+import ScanReviews from '../components/ScanReviews'
 import {
   flushPendingScans,
   listPendingScans,
@@ -36,6 +37,7 @@ function Queue({ uid }: { uid: string }) {
   const [online, setOnline] = useState(navigator.onLine)
   const [pending, setPending] = useState<PendingScan[]>([])
   const [flushing, setFlushing] = useState(false)
+  const [revision, setRevision] = useState(0)
   const [result, setResult] = useState<{
     kind: 'ok' | 'warn' | 'err'
     text: string
@@ -65,16 +67,17 @@ function Queue({ uid }: { uid: string }) {
     setFlushing(true)
     setResult(null)
     try {
-      const { synced, duplicate, needs_review, retryable } =
+      const { synced, duplicate, needs_review, dismissed, retryable } =
         await flushPendingScans(supabase, currentUserId, currentOrgId, uid)
       setResult({
-        kind: retryable || needs_review ? 'warn' : 'ok',
-        text: `Synced ${synced}, duplicates ${duplicate}, retry ${retryable}, local review ${needs_review}.`,
+        kind: retryable || needs_review || dismissed ? 'warn' : 'ok',
+        text: `Synced ${synced}, duplicates ${duplicate}, retry ${retryable}, sent for review ${needs_review}, dismissed ${dismissed}.`,
       })
     } catch (e) {
       setResult({ kind: 'err', text: `Replay interrupted: ${String(e)}` })
     } finally {
       await refresh()
+      setRevision(v => v + 1)
       setFlushing(false)
     }
   }
@@ -87,7 +90,7 @@ function Queue({ uid }: { uid: string }) {
           <h1>{online ? '🌐 Back online' : '📴 You are offline'}</h1>
           <p className="welcome-sub">
             {online
-              ? 'Replay queued scans. Closed-event scans stay on this device for review.'
+              ? 'Replay queued scans. Completed events require independent administrator review.'
               : 'The app shell is cached. You can still scan QR codes — they queue locally.'}
           </p>
         </div>
@@ -162,19 +165,20 @@ function Queue({ uid }: { uid: string }) {
               {flushing ? 'Replaying…' : '🔄 Replay now'}
             </button>
             <p className="small muted" style={{ marginTop: 8 }}>
-              Only confirmed scans and confirmed duplicates are removed. Keep this browser’s data until all local reviews are resolved.
+              Scans stay on this device until the server confirms a result or accepts them for review.
             </p>
           </>
         )}
       </section>
 
+      {online && currentOrgId && currentUserId && <ScanReviews org={currentOrgId} officer={currentUserId} revision={revision} />}
       <section className="events-section" style={{ background: 'var(--gold-soft)', borderColor: 'var(--gold-border)' }}>
         <h3 style={{ color: 'var(--maroon)', fontSize: 14, fontWeight: 800, marginBottom: 6 }}>How offline mode works</h3>
         <p className="small muted" style={{ margin: 0, lineHeight: 1.6 }}>
           📷 <strong>Scan QR</strong> still works — scans queue in IndexedDB with their original timestamp
           and the capturing officer's attribution.<br />
           🔄 <strong>Sync</strong> replays queued scans once you are back online. If the event has since been
-          completed, the scan stays on this device for review.<br />
+          completed, a different administrator must verify the capture before it counts.<br />
           🗄️ Duplicate scans are detected by student + event + session + date and reported as duplicates.
         </p>
       </section>

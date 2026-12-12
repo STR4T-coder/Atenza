@@ -107,7 +107,7 @@ async function finish(scan: PendingScan, status?: ScanStatus, message?: string) 
       const row = req.result as PendingScan | undefined
       if (!row || row.org_id !== scan.org_id || row.scanned_by !== scan.scanned_by || row.auth_user_id !== scan.auth_user_id) return
       if (!status) s.delete(scan.id)
-      else if (row.status !== 'needs_review') s.put({ ...row, status, attempts: row.attempts + 1, error_message: message })
+      else s.put({ ...row, status, attempts: row.attempts + 1, error_message: message })
     }
     return req
   })
@@ -115,12 +115,8 @@ async function finish(scan: PendingScan, status?: ScanStatus, message?: string) 
 
 export async function flushPendingScans(client: SupabaseClient, user: number | null, org: number | null, uid: string | null) {
   const scans = await listPendingScans(user, org, uid)
-  const result = { synced: 0, duplicate: 0, needs_review: 0, retryable: 0 }
+  const result = { synced: 0, duplicate: 0, needs_review: 0, dismissed: 0, retryable: 0 }
   for (const scan of scans) {
-    if (scan.status === 'needs_review') {
-      result.needs_review++
-      continue
-    }
     let reason = 'Missing server confirmation. Retry sync.'
     let outcome: keyof typeof result = 'retryable'
     try {
@@ -130,18 +126,17 @@ export async function flushPendingScans(client: SupabaseClient, user: number | n
       const { data, error } = await client.rpc('record_scan', {
         p_student_id: scan.student_id, p_event_id: scan.event_id,
         p_session_type: scan.session_type, p_scan_time: scan.scan_time,
+        p_client_scan_id: scan.id, p_org_id: scan.org_id, p_scanned_by: scan.scanned_by,
       }).setHeader('Authorization', `Bearer ${session.access_token}`)
-      if (!error && data?.status === 'ok' && data.session_type === scan.session_type) outcome = 'synced'
-      else if (error?.code === 'P0001' && error.message === `Already scanned for ${scan.session_type}`) outcome = 'duplicate'
-      else if (error?.message === 'Event closed') {
-        outcome = 'needs_review'
-        reason = 'Event closed. Saved on this device for administrator review; not uploaded.'
-      } else if (error) reason = error.message
+      if (error) reason = error.code === 'PGRST202' ? 'Server upgrade pending. Retry after migration 021.' : error.message
+      else if (data?.client_scan_id === scan.id && ['synced','duplicate','needs_review','dismissed'].includes(data.status)) {
+        outcome = data.status
+      }
     } catch (e) {
       reason = String(e)
     }
-    if (outcome === 'synced' || outcome === 'duplicate') await finish(scan)
-    else await finish(scan, outcome, reason)
+    if (outcome === 'retryable') await finish(scan, outcome, reason)
+    else await finish(scan)
     result[outcome]++
   }
   return result

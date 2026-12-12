@@ -70,8 +70,8 @@ function Scanner({ uid }: { uid: string }) {
         void flushPendingScans(supabase, currentUserId, currentOrgId, uid)
           .then(async (res) => {
             await refreshPending()
-            setFlash({ kind: res.retryable || res.needs_review ? 'err' : 'ok', text:
-              `Synced ${res.synced}, duplicates ${res.duplicate}, retry ${res.retryable}, local review ${res.needs_review}.` })
+            if (Object.values(res).some(Boolean)) setFlash({ kind: res.retryable || res.needs_review || res.dismissed ? 'err' : 'ok', text:
+              `Synced ${res.synced}, duplicates ${res.duplicate}, retry ${res.retryable}, sent for review ${res.needs_review}, dismissed ${res.dismissed}.` })
             // Replayed scans just landed on the server — pull them into the
             // feed so they appear without a manual page refresh.
             if ((res.synced + res.duplicate + res.needs_review) > 0 && selectedEvent) {

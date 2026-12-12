@@ -37,6 +37,7 @@ export default function DashboardPage() {
   const [error, setError] = useState<string | null>(null)
   const [popupOpen, setPopupOpen] = useState(false)
   const [dontShowAgain, setDontShowAgain] = useState(true)
+  const popupKey = profile ? `atenza:events-hidden:${profile.org_id}:${profile.id}` : null
 
   const canScan = canUseOfficerTools(profile, roles)
   const isAdminAccess = canAccessAdminPanel(profile, roles)
@@ -104,37 +105,48 @@ export default function DashboardPage() {
       }
       if (active) setLoading(false)
 
-      // One-time events popup: only when at least one upcoming event is unseen.
-      try {
-        const seen: string[] = JSON.parse(localStorage.getItem('digits_seen_events') || '[]')
-        const hasUnseen = (eventsRes.data ?? []).some(
-          (e) => e.event_date >= manilaDate() && !seen.includes(e.event_id)
-        )
-        if (hasUnseen) window.setTimeout(() => active && setPopupOpen(true), 600)
-      } catch {
-        // localStorage unavailable — skip the popup
-      }
     }
     void load()
     return () => {
       active = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile?.id])
+  }, [profile?.id, profile?.org_id])
 
-  function markEventsSeen() {
+  useEffect(() => {
+    setPopupOpen(false)
+    if (loading || !popupKey || !upcoming.length) return
+    const timer = window.setTimeout(() => {
+      try {
+        const hiddenDay = localStorage.getItem(popupKey)
+        if (hiddenDay === manilaDate()) return
+        // Older versions saved event IDs without a dismissal date.
+        if (hiddenDay === null) {
+          const seen = JSON.parse(localStorage.getItem('digits_seen_events') || '[]')
+          if (Array.isArray(seen) && upcoming.every(event => seen.includes(event.event_id))) {
+            localStorage.setItem(popupKey, manilaDate())
+            return
+          }
+        }
+        setPopupOpen(true)
+      } catch {
+        // Avoid nagging users if browser storage is unavailable.
+      }
+    }, 600)
+    return () => window.clearTimeout(timer)
+  }, [loading, popupKey, upcoming])
+
+  function savePopupChoice(hide: boolean) {
+    if (!popupKey) return
     try {
-      const seen: string[] = JSON.parse(localStorage.getItem('digits_seen_events') || '[]')
-      const set = new Set(seen)
-      for (const event of upcoming) set.add(event.event_id)
-      localStorage.setItem('digits_seen_events', JSON.stringify([...set]))
+      localStorage.setItem(popupKey, hide ? manilaDate() : '')
     } catch {
-      // ignore
+      // Closing the dialog must still work with storage disabled.
     }
   }
 
   function closePopup() {
-    if (dontShowAgain) markEventsSeen()
+    savePopupChoice(dontShowAgain)
     setPopupOpen(false)
   }
 
@@ -147,11 +159,6 @@ export default function DashboardPage() {
       .eq('user_id', profile.id)
       .eq('type', 'event')
       .eq('is_read', 0)
-  }
-
-  async function markSeenThenGo(href: string) {
-    markEventsSeen()
-    navigate(href)
   }
 
   const displayName = profile ? `${profile.first_name} ${profile.last_name}`.trim() : 'Student'
@@ -425,7 +432,7 @@ export default function DashboardPage() {
         )}
       </section>
 
-      {popupOpen && (
+      {popupOpen && upcoming.length > 0 && (
         <div
           id="eventsPopup"
           className="modal open"
@@ -471,7 +478,10 @@ export default function DashboardPage() {
                       <button
                         type="button"
                         className="btn btn-sm btn-primary"
-                        onClick={() => void markSeenThenGo(`/my-qr?event_id=${event.event_id}`)}
+                        onClick={() => {
+                          closePopup()
+                          navigate(`/my-qr?event_id=${event.event_id}`)
+                        }}
                       >
                         🎫 Generate QR
                       </button>
@@ -485,7 +495,10 @@ export default function DashboardPage() {
                   <input
                     type="checkbox"
                     checked={dontShowAgain}
-                    onChange={(event) => setDontShowAgain(event.target.checked)}
+                    onChange={(event) => {
+                      setDontShowAgain(event.target.checked)
+                      savePopupChoice(event.target.checked)
+                    }}
                   />{' '}
                   Don't show again today
                 </label>

@@ -4,6 +4,9 @@
    the ported React views can use the original class names and markup. */
 
 /* --- Scan screen (templates/scan_qr.html) --------------------------------- */
+.scan-queue-table .badge { white-space: nowrap !important; max-width: none; }
+.scan-queue-table td.scan-queue-reason { white-space: normal; overflow-wrap: anywhere; min-width: 12rem; }
+.scan-queue-table th, .scan-queue-table td { padding: 10px 8px; }
 .scan-container { max-width: 860px; margin: 0 auto; padding: 12px 0; }
 .scan-container h1 { color: var(--maroon-900); margin: 0; font-size: 22px; font-weight: 800; }
 .scan-container .scan-card { background: var(--surface); border-radius: 16px; padding: 22px; box-shadow: var(--shadow-sm); border: 1px solid var(--border); }

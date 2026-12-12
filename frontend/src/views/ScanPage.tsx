@@ -312,6 +312,7 @@ function Scanner({ uid }: { uid: string }) {
         }}
       >
         <span style={{ fontWeight: 700, color: 'var(--maroon)', fontSize: 13 }}>📴 Offline Queue</span>
+        <span className="small muted">{profile?.student_id} · Org #{currentOrgId} · This browser only</span>
         <span className="badge badge-muted">{pendingCount ?? '—'} queued</span>
         {needsReviewCount > 0 && (
           <span
@@ -325,7 +326,7 @@ function Scanner({ uid }: { uid: string }) {
         <span className="small muted" role="status" aria-live="polite">
           {pendingCount === null ? readError || 'Reading queue…' : pendingCount === 0
             ? online
-              ? 'No pending scans for your account'
+              ? 'No local scans pending'
               : 'Offline — no pending scans'
             : online
               ? `${pendingCount} scan(s) pending sync`
@@ -361,6 +362,7 @@ function Scanner({ uid }: { uid: string }) {
                 </option>
               ))}
             </select>
+            {!selectedEvent && <p className="small muted">Choose an event before scanning. Completed and cancelled events are hidden.</p>}
           </div>
           <div className="form-group">
             <label htmlFor="scan-session-type">Session Type</label>

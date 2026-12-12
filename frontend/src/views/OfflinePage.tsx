@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
+import { tableWrap } from '../lib/ui'
 import ScanReviews from '../components/ScanReviews'
 import {
   flushPendingScans,
@@ -88,6 +89,7 @@ function Queue({ uid }: { uid: string }) {
         <div>
           <div className="kicker">{online ? 'Online' : 'Offline'}</div>
           <h1>Scan Reviews</h1>
+          <p>Local queue · {profile?.student_id} · Org #{currentOrgId} · This browser only</p>
           <p className="welcome-sub">
             {online
               ? 'Replay queued scans. Completed events require independent administrator review.'
@@ -123,8 +125,8 @@ function Queue({ uid }: { uid: string }) {
           </div>
         ) : (
           <>
-            <div className="table-responsive" style={{ marginBottom: 12 }}>
-              <table className="admin-table">
+            <div className={`table-responsive ${tableWrap}`} style={{ marginBottom: 12 }}>
+              <table className="admin-table scan-queue-table">
                 <thead>
                   <tr>
                     <th>Student</th>
@@ -143,13 +145,13 @@ function Queue({ uid }: { uid: string }) {
                       <td>{p.session_type}</td>
                       <td className="small muted">{new Date(p.scan_time).toLocaleString('en-PH', {timeZone: 'Asia/Manila'})} PHT</td>
                       <td>
-                        <span className={`badge ${STATUS_VARIANT[p.status]}`} style={{ whiteSpace: 'nowrap' }} title={p.error_message || ''}>
+                        <span className={`badge ${STATUS_VARIANT[p.status]}`} title={p.error_message || ''}>
                           {p.error_message === 'Attendance only recorded on the event date' ? 'Check date' : STATUS_LABEL[p.status]}
                         </span>
                       </td>
-                      <td className="small muted">
+                      <td className="small muted scan-queue-reason">
                         {p.error_message === 'Attendance only recorded on the event date'
-                          ? 'Capture and event dates differ in Philippine time. Check the event date with an admin before replaying.'
+                          ? 'Scan and event dates differ (PHT). Confirm the event date with an admin before replaying.'
                           : p.error_message || '—'}
                       </td>
                     </tr>

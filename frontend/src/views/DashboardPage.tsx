@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
+import { studentEvents, type StudentEvent } from '../lib/studentEvents'
 import { Archive, CalendarDays, ChartNoAxesCombined, CircleCheck, CircleDashed, CircleX, Clock3, History, Megaphone, QrCode, ScanLine, Settings, ShieldCheck, UserRoundCog } from 'lucide-react'
 import { manilaDate, manilaTimestamp } from '../lib/attendanceDate'
 import {
@@ -9,7 +10,6 @@ import {
   canCreateEvents,
   FINANCE_ROLES,
   canUseOfficerTools,
-  type AttendanceEvent,
   type AttendanceRecord,
   type AttendanceSummary,
   type Notification,
@@ -30,7 +30,7 @@ export default function DashboardPage() {
   const { profile, roles } = useAuth()
   const navigate = useNavigate()
 
-  const [events, setEvents] = useState<AttendanceEvent[]>([])
+  const [events, setEvents] = useState<StudentEvent[]>([])
   const [stats, setStats] = useState<Stats>(EMPTY_STATS)
   const [recent, setRecent] = useState<AttendanceRecord[]>([])
   const [notifications, setNotifications] = useState<Notification[]>([])
@@ -60,18 +60,15 @@ export default function DashboardPage() {
     async function load() {
       setLoading(true)
       const [eventsRes, summaryRes, recentRes] = await Promise.all([
-        supabase
-          .from('events')
-          .select('*')
-          .order('event_date', { ascending: true })
-          .limit(200),
+        profile ? studentEvents(profile) : { data: [], count: 0, error: null },
         profile
-          ? supabase.from('attendance_summary').select('*').eq('student_id', profile.student_id)
+          ? supabase.from('attendance_summary').select('overall_status').eq('org_id', profile.org_id).eq('student_id', profile.student_id)
           : Promise.resolve({ data: [], error: null }),
         profile
           ? supabase
               .from('attendance')
-              .select('*')
+              .select('id,event_id,student_name,session_type,scan_time,status')
+              .eq('org_id', profile.org_id)
               .eq('student_id', profile.student_id)
               .order('scan_time', { ascending: false })
               .limit(10)
@@ -79,10 +76,10 @@ export default function DashboardPage() {
       ])
       if (!active) return
       if (eventsRes.error) setError(eventsRes.error.message)
-      setEvents((eventsRes.data ?? []) as AttendanceEvent[])
+      setEvents([...(eventsRes.data ?? [])].reverse())
 
       const summaries = (summaryRes.data ?? []) as AttendanceSummary[]
-      const next: Stats = { ...EMPTY_STATS, total: (eventsRes.data ?? []).length }
+      const next: Stats = { ...EMPTY_STATS, total: eventsRes.count ?? eventsRes.data?.length ?? 0 }
       for (const row of summaries) {
         const status = (row.overall_status ?? '').toLowerCase()
         if (status === 'present') next.present += 1
@@ -96,7 +93,8 @@ export default function DashboardPage() {
       if (profile) {
         const { data: notes } = await supabase
           .from('notifications')
-          .select('*')
+          .select('id,title,message')
+          .eq('org_id', profile.org_id)
           .eq('user_id', profile.id)
           .eq('type', 'event')
           .eq('is_read', 0)
@@ -160,6 +158,7 @@ export default function DashboardPage() {
       .eq('user_id', profile.id)
       .eq('type', 'event')
       .eq('is_read', 0)
+    window.dispatchEvent(new Event('atenza:notifications-read'))
   }
 
   const displayName = profile ? `${profile.first_name} ${profile.last_name}`.trim() : 'Student'

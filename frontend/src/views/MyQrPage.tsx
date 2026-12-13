@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { supabase } from '../lib/supabase'
-import type { AttendanceEvent } from '../lib/types'
+import { eventForQr, studentEvents, type StudentEvent } from '../lib/studentEvents'
 import { buildQrPayload, generateQrDataUrl } from '../lib/qr'
 
 /** Port of `templates/generate_qr.html`. */
@@ -11,45 +10,45 @@ export default function MyQrPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const eventId = searchParams.get('event_id') ?? ''
 
-  const [events, setEvents] = useState<AttendanceEvent[]>([])
-  const [event, setEvent] = useState<AttendanceEvent | null>(null)
+  const [events, setEvents] = useState<StudentEvent[]>([])
+  const [event, setEvent] = useState<StudentEvent | null>(null)
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    supabase
-      .from('events')
-      .select('*')
-      .order('event_date', { ascending: false })
-      .limit(50)
-      .then(({ data, error: loadError }) => {
-        if (loadError) setError(loadError.message)
-        else setEvents((data ?? []) as AttendanceEvent[])
-      })
-  }, [])
+    if (!profile) return
+    let active = true
+    setEvents([])
+    void studentEvents(profile).then(({ data, error: loadError }) => {
+      if (!active) return
+      if (loadError) setError(loadError.message)
+      else setEvents(data.slice(0, 50))
+    })
+    return () => { active = false }
+  }, [profile])
 
   useEffect(() => {
     setEvent(null)
     setQrDataUrl(null)
+    setError(null)
     if (!eventId || !profile) return
-    supabase
-      .from('events')
-      .select('*')
-      .eq('event_id', eventId)
-      .maybeSingle()
+    let active = true
+    void eventForQr(profile, eventId)
       .then(async ({ data, error: loadError }) => {
+        if (!active) return
         if (loadError || !data) {
           setError(loadError?.message ?? 'Event not found')
           return
         }
-        setEvent(data as AttendanceEvent)
+        setEvent(data)
         try {
-          const url = await generateQrDataUrl(JSON.stringify(buildQrPayload(profile, data as AttendanceEvent)))
-          setQrDataUrl(url)
+          const url = await generateQrDataUrl(JSON.stringify(buildQrPayload(profile, data)))
+          if (active) setQrDataUrl(url)
         } catch (e) {
-          setError(String(e))
+          if (active) setError(String(e))
         }
       })
+    return () => { active = false }
   }, [eventId, profile])
 
   const initials = profile ? `${profile.first_name?.[0] ?? ''}${profile.last_name?.[0] ?? ''}`.toUpperCase() : '?'
@@ -65,7 +64,7 @@ export default function MyQrPage() {
         <div className="student-info">
           <div className="student-avatar">
             {profile?.photo ? (
-              <img src={profile.photo} alt="Profile Photo" />
+              <img src={profile.photo} alt="Profile Photo" decoding="async" />
             ) : (
               <div className="avatar-placeholder" style={{ fontWeight: 800 }}>{initials}</div>
             )}

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
+import { invalidateStudentEvents } from '../lib/studentEvents'
 import { saveEventStatus } from '../lib/eventStatus'
 import { manilaDate } from '../lib/attendanceDate'
 import { CalendarDays, CircleCheck, Users, ChartNoAxesCombined, Lock, ScanLine, Megaphone, Settings, ShieldCheck } from 'lucide-react'
@@ -172,6 +173,7 @@ async function downloadReport(report: SavedReport) {
       await flashMsg('err', error.message)
       return
     }
+    invalidateStudentEvents()
     setForm({ ...BLANK_FORM })
     setModalOpen(false)
     await flashMsg('ok', 'Event created.')

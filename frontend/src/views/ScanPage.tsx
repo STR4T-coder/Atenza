@@ -40,7 +40,7 @@ function Scanner({ uid }: { uid: string }) {
   const [flash, setFlash] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const [manualId, setManualId] = useState('')
   const [busy, setBusy] = useState(false)
-  const [recent, setRecent] = useState<AttendanceRecord[]>([])
+  const [recent, setRecent] = useState<Pick<AttendanceRecord, 'id' | 'student_id' | 'student_name' | 'section' | 'session_type' | 'scan_time' | 'status'>[]>([])
   const [pendingCount, setPendingCount] = useState<number | null>(null)
   const [readError, setReadError] = useState('')
   const [online, setOnline] = useState(navigator.onLine)
@@ -154,7 +154,7 @@ function Scanner({ uid }: { uid: string }) {
     try {
       let query = supabase
         .from('attendance')
-        .select('*')
+        .select('id,student_id,student_name,section,session_type,scan_time,status')
         .eq('event_id', eventId)
       if (profile && !isAdmin(profile)) query = query.eq('scanned_by', profile.id)
       const { data, error } = await query

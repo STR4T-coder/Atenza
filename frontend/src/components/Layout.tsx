@@ -33,6 +33,10 @@ interface OrgOption {
   current: boolean
 }
 
+// Route changes remount this layout. Reuse only the current profile's display data.
+const badges = new WeakMap<object, { value: number; checked: number }>()
+const organizationLists = new WeakMap<object, { rows: OrgOption[]; expires: number }>()
+
 export default function Layout({ children }: { children: ReactNode }) {
   const { profile, roles, signOut, refreshProfile } = useAuth()
   const navigate = useNavigate()
@@ -56,26 +60,58 @@ export default function Layout({ children }: { children: ReactNode }) {
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const startedRef = useRef(false)
 
-  // -- unread notification badge (poll every 5s, same as legacy fragment-nav)
+  // Spread periodic requests out after a group signs in at the same time.
   useEffect(() => {
+    setUnread(0)
     if (!profile) return
     const pid = profile.id
+    const orgId = profile.org_id
     let active = true
-    async function count() {
-      const { count } = await supabase
-        .from('notifications')
-        .select('id', { count: 'exact', head: true })
-        .eq('user_id', pid)
-        .eq('is_read', 0)
-      if (active) setUnread(count ?? 0)
+    let busy = false
+    const badge = badges.get(profile) ?? { value: 0, checked: 0 }
+    badges.set(profile, badge)
+    setUnread(badge.value)
+    let timer: number | undefined
+    function schedule() {
+      window.clearTimeout(timer)
+      if (!active || document.hidden || !navigator.onLine || busy) return
+      const delay = Math.max(0, badge.checked + 60_000 - Date.now())
+      timer = window.setTimeout(count, delay + (badge.checked ? Math.random() * 5000 : 0))
     }
-    void count()
-    const t = setInterval(() => void count(), 5000)
+    async function count() {
+      if (!active || document.hidden || !navigator.onLine || busy) return
+      busy = true
+      const checked = Date.now()
+      try {
+        const { count, error } = await supabase.from('notifications')
+          .select('id', { count: 'exact', head: true })
+          .eq('org_id', orgId).eq('user_id', pid).eq('is_read', 0)
+        if (active) {
+          badge.checked = checked
+          if (!error) {
+            badge.value = count ?? 0
+            setUnread(badge.value)
+          }
+        }
+      } finally {
+        busy = false
+        schedule()
+      }
+    }
+    schedule()
+    document.addEventListener('visibilitychange', schedule)
+    window.addEventListener('online', schedule)
+    window.addEventListener('offline', schedule)
+    window.addEventListener('atenza:notifications-read', count)
     return () => {
       active = false
-      clearInterval(t)
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', schedule)
+      window.removeEventListener('online', schedule)
+      window.removeEventListener('offline', schedule)
+      window.removeEventListener('atenza:notifications-read', count)
     }
-  }, [profile?.id])
+  }, [profile])
 
   // -- organization switcher (legacy base.html only shows it for multi-org users)
   useEffect(() => {
@@ -86,16 +122,23 @@ export default function Layout({ children }: { children: ReactNode }) {
     }
     let active = true
     void (async () => {
-      const { data, error } = await supabase.rpc('list_my_organizations')
-      if (!active || error || !Array.isArray(data)) return
-      const rows = data as OrgOption[]
+      const cached = organizationLists.get(profile)
+      let rows: OrgOption[]
+      if (cached && cached.expires > Date.now()) {
+        rows = cached.rows
+      } else {
+        const { data, error } = await supabase.rpc('list_my_organizations')
+        if (!active || error || !Array.isArray(data)) return
+        rows = data as OrgOption[]
+        organizationLists.set(profile, { rows, expires: Date.now() + 60_000 })
+      }
       setOrgs(rows)
       setCurrentOrgId(rows.find((o) => o.current)?.id ?? rows[0]?.id ?? null)
     })()
     return () => {
       active = false
     }
-  }, [profile?.id])
+  }, [profile])
 
   async function switchOrg(orgId: number) {
     if (orgId === currentOrgId) return
@@ -294,7 +337,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         </div>
 
         <div className="sidebar-profile">
-          <span className="avatar">{profile?.photo ? <img src={profile.photo} alt="" /> : `${profile?.first_name?.[0] ?? ''}${profile?.last_name?.[0] ?? ''}`}</span>
+          <span className="avatar">{profile?.photo ? <img src={profile.photo} alt="" loading="lazy" decoding="async" /> : `${profile?.first_name?.[0] ?? ''}${profile?.last_name?.[0] ?? ''}`}</span>
           <div><strong>{fullName(profile)}</strong><small>{roles.join(', ') || accessLabel.toLowerCase()}</small></div>
         </div>
 

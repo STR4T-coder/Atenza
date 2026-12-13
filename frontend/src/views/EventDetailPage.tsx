@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
+import { invalidateStudentEvents } from '../lib/studentEvents'
 import { saveEventStatus } from '../lib/eventStatus'
 import { manilaTimestamp } from '../lib/attendanceDate'
 import type { AttendanceEvent, AttendanceRecord, AttendanceSummary } from '../lib/types'
@@ -181,7 +182,10 @@ export default function EventDetailPage() {
     const { error: e } = await supabase.rpc('delete_event', { p_event_id: eventId })
     setDeleting(false)
     if (e) setError(e.message)
-    else navigate('/archive')
+    else {
+      invalidateStudentEvents()
+      navigate('/archive')
+    }
   }
 
   if (error && !event) return <div className="flash-message flash-danger" role="alert">{error}</div>

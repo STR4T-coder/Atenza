@@ -99,9 +99,29 @@ export default function SettingsPage() {
       setProfileError('Photo must be under 2.5 MB.')
       return
     }
-    const reader = new FileReader()
-    reader.onload = () => setPhoto(String(reader.result ?? ''))
-    reader.readAsDataURL(file)
+    setSavingPhoto(true)
+    setProfileError(null)
+    const url = URL.createObjectURL(file)
+    try {
+      const image = new Image()
+      image.src = url
+      await image.decode()
+      const scale = Math.min(1, 384 / Math.max(image.naturalWidth, image.naturalHeight))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
+      const ctx = canvas.getContext('2d')
+      if (!ctx) throw new Error()
+      ctx.fillStyle = 'white'
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+      setPhoto(canvas.toDataURL('image/jpeg', 0.82))
+    } catch {
+      setProfileError('Cannot read this image. Please choose another photo.')
+    } finally {
+      URL.revokeObjectURL(url)
+      setSavingPhoto(false)
+    }
   }
 
   async function savePhoto(e: React.FormEvent) {
@@ -292,7 +312,7 @@ export default function SettingsPage() {
           <form className="settings-form" onSubmit={savePhoto}>
             <div className="form-group">
               <label htmlFor="photo">Choose Photo</label>
-              <input type="file" id="photo" accept="image/*" onChange={(e) => void pickPhoto(e)} />
+              <input type="file" id="photo" accept="image/*" disabled={savingPhoto} onChange={(e) => void pickPhoto(e)} />
             </div>
             <button type="submit" className="btn btn-primary" disabled={savingPhoto}>
               {savingPhoto ? 'Uploading…' : 'Upload Photo'}

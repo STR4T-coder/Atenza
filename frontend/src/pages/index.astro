@@ -23,6 +23,16 @@ import '../index.css';
       })
     </script>
     <link rel="icon" href="/atenza.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <script>
+      if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+        const register = () => navigator.serviceWorker.register('/sw.js').catch(() => {
+          console.warn('Offline app shell unavailable.')
+        })
+        if (document.readyState === 'complete') void register()
+        else window.addEventListener('load', register, { once: true })
+      }
+    </script>
     <title>Atenza · DIGITS Attendance</title>
   </head>
   <body>

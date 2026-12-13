@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
+import { invalidateStudentEvents } from '../lib/studentEvents'
 import { manilaDate } from '../lib/attendanceDate'
 import type { AttendanceEvent } from '../lib/types'
 import { canCreateEvents } from '../lib/types'
@@ -109,6 +110,7 @@ export default function EventsPage() {
       setError(e2.message)
       return
     }
+    invalidateStudentEvents()
     setForm({ ...BLANK_FORM })
     setShowForm(false)
     void load()

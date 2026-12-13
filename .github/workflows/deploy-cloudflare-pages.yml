@@ -2,7 +2,10 @@ name: Deploy frontend to Cloudflare Pages
 
 on:
   push:
-    branches: [main, feat/multi-tenant-org-scoping]
+    branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
   deploy:
@@ -15,11 +18,22 @@ jobs:
       - working-directory: frontend
         run: npm ci
       - working-directory: frontend
-        run: npm run build
+        run: |
+          node --input-type=module <<'JS'
+          const key = process.env.VITE_SUPABASE_ANON_KEY
+          if (!/^sb_publishable_[\w-]+$/.test(key)) throw Error('Expected a publishable key')
+          const res = await fetch(process.env.VITE_SUPABASE_URL + '/auth/v1/settings', {
+            headers: { apikey: key }, redirect: 'error'
+          })
+          if (!res.ok) throw Error(`Supabase Auth returned ${res.status}`)
+          JS
+          npm run build
+          npm run test
         env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-          VITE_API_BASE: ${{ secrets.VITE_API_BASE }}
+          # Both Pages sites currently use the owner's project and its matching Worker.
+          VITE_SUPABASE_URL: https://wtipcfahcisbbifqtowl.supabase.co
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
+          VITE_API_BASE: https://atenza-api-staging.russelmarasigan6.workers.dev
       # cloudflare/pages-action@v1 is archived and can no longer be resolved by
       # Actions, so deploy with Wrangler directly. The project is created on the
       # first run; later runs tolerate the "already exists" error.

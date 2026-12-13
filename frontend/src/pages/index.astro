@@ -1,5 +1,6 @@
 ---
 import App from '../App.tsx';
+import Honeycomb from '../components/Honeycomb.astro';
 import '../index.css';
 ---
 <html lang="en">
@@ -25,6 +26,7 @@ import '../index.css';
     <title>Atenza · DIGITS Attendance</title>
   </head>
   <body>
+    <Honeycomb />
     {import.meta.env.PUBLIC_STAGING === 'true' && (
       <div class="staging-label">
         ATENZA STAGING · Test data only

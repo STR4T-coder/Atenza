@@ -1,8 +1,12 @@
-DIGITS QR Attendance System
-A complete, offline-capable QR Code Attendance Management System for organizations with 1000+ members.
-==============================================================================
-==============================================================================
-📋 Table of Contents
+# Atenza — DIGITS QR Attendance System
+
+Atenza helps DIGITS students generate event QR codes and review their attendance and sanctions. Officers can scan offline and sync records when connectivity returns.
+
+## Future plans: LNU university-wide pilot
+
+**Current focus: DIGITS.** The [LNU university-wide MVP proposal](docs/LNU_UNIVERSITY_MVP.md) outlines how students could use one account across multiple organizations, each with its own officers, attendance records and sanction policies. The pilot is deferred.
+
+## Table of contents
 
 System Overview
 Features

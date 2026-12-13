@@ -125,7 +125,7 @@ export default function SanctionsPage() {
         </div>
         <div className="header-actions">
           <Link to="/" className="btn btn-ghost">← Dashboard</Link>
-          {manager && <Link to="/analytics" className="btn btn-ghost">Analytics</Link>}
+          {manager && <Link to="/analytics?view=sanctions" className="btn btn-ghost">Sanctions analytics</Link>}
         </div>
       </section>
 

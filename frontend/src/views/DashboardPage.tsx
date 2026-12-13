@@ -7,6 +7,7 @@ import { manilaDate, manilaTimestamp } from '../lib/attendanceDate'
 import {
   canAccessAdminPanel,
   canCreateEvents,
+  FINANCE_ROLES,
   canUseOfficerTools,
   type AttendanceEvent,
   type AttendanceRecord,
@@ -308,7 +309,7 @@ export default function DashboardPage() {
               <Link to="/analytics" className="action-card">
                 <span className="action-icon"><ChartNoAxesCombined /></span>
                 <span className="action-label">Analytics</span>
-                <span className="small muted">Attendance trends</span>
+                <span className="small muted">{roles.some(role => FINANCE_ROLES.includes(role)) ? 'Sanctions and collections' : 'Attendance trends'}</span>
               </Link>
               <Link to="/archive" className="action-card">
                 <span className="action-icon"><Archive /></span>

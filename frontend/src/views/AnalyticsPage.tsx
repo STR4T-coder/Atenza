@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
-import { canUseOfficerTools, isRepresentativeOnly } from '../lib/types'
+import { canManageSanctions, canUseOfficerTools, FINANCE_ROLES, isRepresentativeOnly } from '../lib/types'
+import { Link, useSearchParams } from 'react-router-dom'
+import SanctionAnalytics from './SanctionAnalytics'
 import { manilaDate } from '../lib/attendanceDate'
 import { tableWrap } from '../lib/ui'
 import { CalendarDays, CircleCheck, Clock3, Download, Printer, RefreshCw, ScanLine, TrendingUp } from 'lucide-react'
@@ -105,6 +107,22 @@ function downloadBlob(blob: Blob, filename: string) {
 }
 
 export default function AnalyticsPage() {
+  const { profile, roles } = useAuth()
+  const [params] = useSearchParams()
+  if (!profile || !canManageSanctions(profile, roles)) return <AttendanceAnalytics />
+  const finance = roles.some(role => FINANCE_ROLES.includes(role))
+  const view = params.get('view')
+  const sanctions = view === 'sanctions' || (view !== 'attendance' && finance)
+  return <>
+    <nav className="header-actions" aria-label="Analytics reports" style={{ marginBottom: 20 }}>
+      <Link className={`btn ${sanctions ? 'btn-primary' : ''}`} aria-current={sanctions ? 'page' : undefined} to="?view=sanctions">Sanctions</Link>
+      <Link className={`btn ${!sanctions ? 'btn-primary' : ''}`} aria-current={!sanctions ? 'page' : undefined} to="?view=attendance">Attendance</Link>
+    </nav>
+    {sanctions ? <SanctionAnalytics key={`${profile.id}:${profile.org_id}`} orgId={profile.org_id} /> : <AttendanceAnalytics />}
+  </>
+}
+
+function AttendanceAnalytics() {
   const { profile, roles } = useAuth()
   const [data, setData] = useState<AnalyticsData | null>(null)
   const [sessionEvents, setSessionEvents] = useState<{ has_am_session: number; has_pm_session: number }[]>([])

@@ -94,6 +94,11 @@
 .analytics-panel-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr)); gap:18px; margin-bottom:20px }
 .analytics-page .analytics-panel { margin:0 }
 .analytics-page .divider { width:100% }
+.finance-report .stat-value { margin:7px 0; overflow-wrap:anywhere }
+.finance-report progress { width:100%; height:10px; accent-color:var(--maroon) }
+.finance-report th[scope=row] { white-space:normal; overflow-wrap:anywhere; min-width:155px; color:var(--text); font-size:13px; background:transparent }
+.finance-report th small { display:block; font-weight:500; margin-top:4px }
+.finance-report td { white-space:nowrap }
 .analytics-panel-grid > :last-child { grid-column:1/-1 }
 .daily-line output { color:var(--maroon); font-weight:700; font-size:13px }
 .line-plot { position:relative; height:148px; margin:20px 18px 38px 38px; color:var(--maroon) }

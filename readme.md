@@ -1,336 +1,91 @@
-# Atenza — DIGITS QR Attendance System
+# Atenza — DIGITS QR Attendance
 
-Atenza helps DIGITS students generate event QR codes and review their attendance and sanctions. Officers can scan offline and sync records when connectivity returns.
+Atenza records attendance at DIGITS events. Students show an event QR code, officers scan it at arrival and departure, and the team reviews attendance before issuing sanctions.
 
-## Future plans: LNU university-wide pilot
+**[Open Atenza](https://digits-attendance.pages.dev/)** · [Event-day guide](#event-day-guide) · [Troubleshooting](#troubleshooting) · [Developer setup](#developer-setup)
 
-**Current focus: DIGITS.** The [LNU university-wide MVP proposal](docs/LNU_UNIVERSITY_MVP.md) outlines how students could use one account across multiple organizations, each with its own officers, attendance records and sanction policies. The pilot is deferred.
+## Event-day guide
 
-## Table of contents
+### Students
 
-System Overview
-Features
-User Ro
-Technical Stack
-Installation Guide
-Default Login Credentials
-System Workflow
-Database Structure
-API Endpoints
-Deployment Guide
-Troubleshooting
-Future Enhancements
-License
-==============================================================================
-==============================================================================
-System Overview
+1. Sign in and open **My QR code**. Choose the event you’re attending.
+2. Download the QR code before leaving Wi-Fi. Each event has a different code.
+3. Show the code when you arrive **and** when you leave. If the event has morning and afternoon sessions, repeat for each required session.
+4. Check **Recent attendance** on your dashboard. If a scan is missing, tell the scanning officer which event and session you attended.
 
-# The DIGITS QR Attendance System is a comprehensive attendance management solution designed for educational institutions and organizations. It leverages QR code technology for fast, secure, and reliable attendance tracking with full offline capability and role-based access control.
+### Scanning officers
 
-==============================================================================
-Key Highlights
+| When | What to do |
+| --- | --- |
+| Before the event | While online, sign in with your own account, open **Scan**, allow camera access and select the event. Check the event date in Philippine time. |
+| At the entrance | Select the correct AM or PM **Time-in** session. Check the result after each scan. |
+| At the exit | Switch to the matching **Time-out** session. Use the same event QR code. |
+| Before leaving | Check **Scan Reviews → Queued scans** on each device. Upload pending scans and flag anything that needs review. |
 
-✅ Offline-First - Works without internet connection
-✅ Role-Based Access - Admin, Officers, and Students
-✅ QR Code Technology - Fast and secure attendance
-✅ Photo Verification - Student photos embedded in QR codes
-✅ Real-Time Tracking - Instant attendance recording
-✅ Audit Trail - Complete logging of all actions
-✅ No External Dependencies - Self-contained SQLite database
-==============================================================================
-==============================================================================
-Features
+### If the connection drops
 
-🔐 Authentication & User Management
-Feature Description
-Student Registration Register with Student ID, Personal Info, and Photo
-Secure Login Student ID + Password (default: last name)
-Password Management Change password in settings
-Profile Management Update email and contact information
-Session Management Secure session handling with timeout
-Audit Logging Track all user actions (login, logout, scans, etc.)
+**Queued** means the scan is saved on that device. It does not yet confirm attendance on the server.
 
-👔 Officer Management (Admin Only)
-Feature Description
-Role Assignment Assign 11 different officer roles
-Full Access Roles President, VP, Secretary, Treasurer, Auditor, PIO
-Limited Access Roles Year Representative, Class Representative
-Permission Control Granular access based on role
-Role Management Add/Remove officer roles anytime
+1. Keep the scanner tab open. If you turn on **Offline Mode**, automatic uploads pause even after the connection returns.
+2. Reconnect using the same device, browser, officer account and organization. Open **Scan Reviews** and select **Replay now**.
+3. Check the result before clearing browser data or returning a shared device. A scan uploaded after an event closes needs review by a different administrator. Replay preserves the original scan time and officer.
 
-📅 Event Management
-Feature Description
-Event Creation Create events with custom details
-AM/PM Sessions Separate morning and afternoon sessions
-Time Configuration Set start and cutoff times for each session
-Late Detection Automatic late marking based on cutoff times
-Event Status Upcoming, Active, Completed, Cancelled
-Venue & Description Add event location and details
+### Administrators and finance officers
 
-🎫 QR Code System
-Feature Description
-Student QR Generation Generate event-specific QR codes
-Photo Embedding Student photo embedded in QR code
-Event Specific QR codes valid only for specific events
-Download Save QR codes as PNG images
-DIGITS Branding Maroon and Gold themed QR codes
-QR Scanning Camera-based QR code scanning
-Session Types AM In, AM Out, PM In, PM Out
-Duplicate Prevention Prevent multiple scans for same session
+Resolve pending scans and review incomplete attendance **before generating sanctions**. DIGITS charges **₱50 per missed or incomplete event**, including a time-in without a time-out.
 
-📊 Attendance Tracking
-Feature Description
-Real-Time Recording Instant attendance recording
-Status Determination Present, Late, Incomplete, Absent
-Session Tracking Separate AM and PM attendance
-Summary Generation Automatic attendance summary per event
-Officer Tracking Records which officer scanned
-Time Stamps Exact scan time recorded
+| Task | Where to go |
+| --- | --- |
+| Set up an event and its session times | **Officer hub → Create Event** |
+| Review late uploads | **Scan Reviews** |
+| Assign or remove officer roles | **Admin → Manage officers** |
+| Generate sanctions or record payment | **Sanctions** |
+| Compare assessed, collected and outstanding amounts by event | **Analytics → Sanctions** |
 
-📋 Dashboard & Reporting
-Feature Description
-Student Dashboard View stats, upcoming events, attendance history
-Officer Dashboard Event management, scanning, attendance view
-Admin Dashboard User statistics, officer management, event overview
-Role Badges Visual role indicators
-Statistics Cards Quick view of key metrics
-==============================================================================
-==============================================================================
-User Roles & Permissions
+Administrators, the President, Treasurers, Auditors and their finance deputies can manage sanctions. Students can view their own obligations under **Sanctions**.
 
-👤 Students
-✅ View Dashboard
-✅ Generate QR Codes
-✅ Download QR Codes
-✅ View Attendance History
-✅ View Upcoming Events
-✅ Update Profile
-✅ Change Password
-❌ Cannot Scan QR Codes
-❌ Cannot Create Events
-❌ Cannot Manage Officers
+## Troubleshooting
 
-👔 Officers - Full Access (President, VP, Secretary, Treasurer, Auditor, PIO)
-✅ Scan QR Codes (All students)
-✅ Manual Entry
-✅ Create Events
-✅ View All Attendance
-✅ View Event Reports
-✅ Role Badges
-❌ Cannot Manage Officers
-❌ Cannot Manage Users
+| Problem | First step |
+| --- | --- |
+| Camera won’t start | Allow camera access for Atenza in the browser. Officers can also use **Manual entry**. |
+| QR code is for another event | Compare the event selected on the scanner with the event shown under the student’s QR code. |
+| A scan is marked as a duplicate | Check the student, event and session in scan history. For departure, confirm the scanner is set to **Time-out**. |
+| Queued scans appear to be missing | Return to the original browser and officer account. Keep the site data intact while investigating. |
+| A team member cannot see a tool | Ask an administrator to verify their active role in the selected organization. |
 
-📋 Officers - Limited Access (Year Representative, Class Representative)
-✅ Scan QR Codes (Section/Year only)
-✅ View Attendance (Section/Year only)
-❌ Cannot Create Events
-❌ Cannot View Other Sections
+## Developer setup
 
-🛡️ Admin
-✅ Full System Access
-✅ Manage Users
-✅ Assign/Remove Officer Roles
-✅ Create/Manage Events
-✅ View All Data
-✅ System Statistics
-✅ Audit Logs
-==============================================================================
-==============================================================================
-Technical Stack
+> **[Staging](https://atenza-staging.pages.dev/) and production share the same Supabase database and API.** Use an isolated project and synthetic accounts for write tests, migrations and load tests.
 
-Frontend
-Technology Purpose
-Astro 5 Static app shell
-React 19 + TypeScript UI (single client:only island)
-Tailwind CSS v4 Pixel-art "game" styling
-Supabase JS Auth, PostgREST, RLS, RPCs
-vite-plugin-pwa Service worker + offline shell
-html5-qrcode QR scanning
+### Run the web app locally
 
-Backend
-Technology Purpose
-Hono (Cloudflare Workers) API: assets, scan proxy, admin account lifecycle
-Supabase PostgreSQL Database, Auth, RLS, SECURITY DEFINER RPCs
+Install Node.js 22 and npm. Ask the project maintainer for an isolated Supabase project with the Atenza schema, a publishable key and a test account. From the repository root, run these commands in PowerShell:
 
-Deploy
-Cloudflare Pages (frontend) + Cloudflare Workers (backend) via GitHub Actions.
-Legacy Flask (`app.py`, `templates/`, `requirements.txt`) is kept for reference only.
+```powershell
+cd frontend
+npm.cmd ci
+$env:VITE_SUPABASE_URL = 'https://YOUR-TEST-PROJECT.supabase.co'
+$env:VITE_SUPABASE_ANON_KEY = 'YOUR-PUBLISHABLE-KEY'
+npm.cmd run dev
+```
 
-Dependencies
-See `frontend/package.json` and `backend/package.json`.
-==============================================================================
-==============================================================================
-Project Structure
+Open [localhost:4321](http://localhost:4321). For features that require the Worker, set `VITE_API_BASE` to the matching test API before starting the frontend. Keep service-role keys out of all `VITE_` variables.
 
-Current stack lives in `frontend/` (Astro + React) and `backend/` (Hono).
-The legacy Flask tree below is shown for historical reference.
+### Find the code and run checks
 
-digits-attendance/
-├── app.py # Main application
-├── requirements.txt # Python dependencies
-├── check_db.py # Database utility
-├── data/ # Database directory
-│ └── digits_attendance.db
-├── static/ # Static files
-│ ├── css/
-│ │ └── style.css
-│ ├── js/
-│ │ └── script.js
-│ └── img/
-│ └── digits_logo.png
-└── templates/ # HTML templates
-├── base.html
-├── index.html
-├── register.html
-├── login.html
-├── dashboard.html
-├── settings.html
-├── admin.html
-├── admin_officers.html
-├── officer_dashboard.html
-├── scan_qr.html
-└── generate_qr.html
-==============================================================================
-==============================================================================
-Default Login Credentials
+| Area | Source | Checks from that folder |
+| --- | --- | --- |
+| Astro, React and TypeScript web app | [frontend](frontend/) | `npm.cmd run build` and `npm.cmd run test` |
+| Hono API on Cloudflare Workers | [backend](backend/) | `npm.cmd ci`, `npm.cmd run typecheck` and `npm.cmd run test` |
+| Supabase policies, attendance rules and indexes | [SQL migrations](frontend/supabase/migrations/) | Review the numbered SQL changes against the target schema before applying them. |
 
-Role Student ID Password
-Admin ADMIN001 <password not published — reset on first login>
-==============================================================================
-==============================================================================
-System Workflow
-Complete User Flow
+For scanner issues, start with the [offline queue](frontend/src/lib/offline.ts) and [scan reconciliation rules](frontend/supabase/migrations/021_scan_reconciliation.sql). The original Flask app is kept for reference.
 
-┌─────────────────────────────────────────────────────────────────────────────┐
-│ COMPLETE SYSTEM FLOW │
-├─────────────────────────────────────────────────────────────────────────────┤
-│ │
-│ 1. STUDENT REGISTRATION │
-│ └── Register with photo → Login → Dashboard │
-│ │
-│ 2. ADMIN (ADMIN001) │
-│ └── Login → Admin Panel │
-│ ├── Manage Officers (Assign roles) │
-│ ├── Create Events │
-│ └── View Statistics │
-│ │
-│ 3. OFFICER (Assigned by Admin) │
-│ └── Login → Officer Dashboard │
-│ ├── Create Events (Full Access) │
-│ ├── Scan QR Codes │
-│ └── Manual Entry │
-│ │
-│ 4. STUDENT (After Login) │
-│ └── Dashboard │
-│ ├── Generate QR for events │
-│ ├── View attendance history │
-│ └── View upcoming events │
-│ │
-│ 5. QR SCANNING │
-│ └── Officer scans QR → Attendance recorded → Summary updated │
-│ │
-└─────────────────────────────────────────────────────────────────────────────┘
-==============================================================================
-==============================================================================
-Attendance Status Logic
+### Deployment
 
-Scenario AM Status PM Status Overall
-Both sessions complete on time Present Present Present
-One session late Late Present Late
-One session incomplete Incomplete Present Incomplete
-No scans Absent Absent Absent
-==============================================================================
-==============================================================================
-Database Structure
+GitHub Actions publishes the web app to Cloudflare Pages from [staging](.github/workflows/staging-pages.yml) and [main](.github/workflows/deploy-cloudflare-pages.yml). Check the Worker’s Supabase target before deploying backend changes: the checked-in [Worker configuration](backend/wrangler.toml) points to a different project from the Pages workflows.
 
-Tables Overview
-users
-├── id (PK)
-├── student_id (UNIQUE)
-├── last_name, first_name, middle_initial
-├── section, year_level, gender
-├── date_of_birth, email, contact
-├── photo (Base64)
-├── password_hash
-├── is_verified, is_active, is_admin
-└── created_at, updated_at
+## Future plans
 
-officer_roles
-├── id (PK)
-├── user_id (FK → users)
-├── role (President, VP, Secretary, etc.)
-├── assigned_by (FK → users)
-├── assigned_at
-└── is_active
-
-events
-├── id (PK)
-├── event_id (UNIQUE)
-├── event_name, description
-├── event_date, venue
-├── has_am_session, am_timein_start, am_timein_cutoff
-├── am_timeout_start, am_timeout_cutoff
-├── has_pm_session, pm_timein_start, pm_timein_cutoff
-├── pm_timeout_start, pm_timeout_cutoff
-├── created_by (FK → users)
-└── status, created_at
-
-attendance
-├── id (PK)
-├── record_id (UNIQUE)
-├── student_id, student_name, section
-├── event_id (FK → events)
-├── session_type (am_in, am_out, pm_in, pm_out)
-├── scan_time
-├── scanned_by (FK → users)
-├── status (Present, Late, Incomplete, Absent)
-├── is_verified
-└── created_at
-
-attendance_summary
-├── id (PK)
-├── student_id, event_id
-├── am_status, pm_status, overall_status
-├── am_time_in, am_time_out
-├── pm_time_in, pm_time_out
-└── updated_at
-
-audit_logs
-├── id (PK)
-├── user_id (FK → users)
-├── action
-├── details
-├── ip_address
-└── created_at
-==============================================================================
-==============================================================================
-API Endpoints
-
-Public Routes
-Endpoint Method Description
-/ GET Landing page
-/register GET/POST Student registration
-/login GET/POST User login
-/logout GET User logout
-
-Protected Routes (Login Required)
-Endpoint Method Description
-/dashboard GET User dashboard
-/settings GET/POST User settings
-/generate-qr GET QR generation page
-/api/generate-qr POST Generate QR code
-/scan-qr GET QR scanning page
-/api/scan-qr POST Process QR scan
-
-Admin Routes
-Endpoint Method Description
-/admin GET Admin panel
-/admin/officers GET Manage officers
-/api/admin/assign-officer POST Assign officer role
-/api/admin/remove-officer POST Remove officer role
-/api/users GET Get all users
-
-Officer Routes
-Endpoint Method Description
-/officer/dashboard GET Officer dashboard
-/api/events POST Create event
+The current focus is DIGITS. The deferred [LNU university-wide pilot proposal](docs/LNU_UNIVERSITY_MVP.md) covers shared student accounts, multiple memberships and organization-specific sanctions.

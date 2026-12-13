@@ -24,8 +24,8 @@ interface Ev {
 }
 
 export default function SanctionsPage() {
-  const { profile } = useAuth()
-  const manager = canManageSanctions(profile, profile?.roles ?? [])
+  const { profile, roles } = useAuth()
+  const manager = canManageSanctions(profile, roles)
 
   const [sanctions, setSanctions] = useState<Sanction[]>([])
   const [events, setEvents] = useState<Ev[]>([])
@@ -118,14 +118,14 @@ export default function SanctionsPage() {
       <section className="welcome-section">
         <div>
           <div className="kicker">Finance</div>
-          <h1>⚖️ Sanctions</h1>
+          <h1>Sanctions</h1>
           <p className="welcome-sub">
             ₱50 penalty for every missed or incomplete event attendance
           </p>
         </div>
         <div className="header-actions">
           <Link to="/" className="btn btn-ghost">← Dashboard</Link>
-          {manager && <Link to="/analytics" className="btn btn-ghost">📊 Analytics</Link>}
+          {manager && <Link to="/analytics?view=sanctions" className="btn btn-ghost">Sanctions analytics</Link>}
         </div>
       </section>
 

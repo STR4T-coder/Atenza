@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import PublicLayout from '../components/PublicLayout'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
+import { Eye, EyeOff } from 'lucide-react'
 
 type Mode = 'signin' | 'forgot'
 
@@ -82,21 +83,13 @@ export default function LoginPage() {
 
   return (
     <PublicLayout>
-      <section className="auth-container auth-container-pixel" aria-labelledby="login-title">
-        <div className="auth-pixel-strip" aria-hidden="true" />
-        <span className="auth-pixel-star auth-pixel-star-1" aria-hidden="true" />
-        <span className="auth-pixel-star auth-pixel-star-2" aria-hidden="true" />
-        <span className="auth-pixel-star auth-pixel-star-3" aria-hidden="true" />
-        <span className="auth-pixel-star auth-pixel-star-4" aria-hidden="true" />
-        <span className="auth-pixel-star auth-pixel-star-5" aria-hidden="true" />
+      <section className="auth-container" aria-labelledby="login-title">
 
+        <aside className="campus login-art"><div className="kicker">DIGITS Organization</div><h2>Campus attendance,<br /><em>all in one place.</em></h2></aside>
         <div className="auth-card auth-card-pixel">
           <div className="auth-header auth-pixel-header">
-            <div className="auth-pixel-lock" aria-hidden="true">🔒</div>
-            <h1 id="login-title" className="auth-pixel-font auth-pixel-title">Login</h1>
-            <p>
-              Welcome back to <span className="auth-pixel-accent">DIGITS Attendance</span>
-            </p>
+            <h1 id="login-title">{mode === 'signin' ? 'Welcome back' : 'Reset your password'}</h1>
+            <p>{mode === 'signin' ? 'Sign in to your Atenza account.' : 'Enter the email you registered with.'}</p>
           </div>
 
           {error && <div className="flash-message flash-danger" role="alert">{error}</div>}
@@ -141,7 +134,7 @@ export default function LoginPage() {
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                     onClick={() => setShowPassword((value) => !value)}
                   >
-                    {showPassword ? '🙈' : '👁'}
+                    {showPassword ? <EyeOff /> : <Eye />}
                   </button>
                 </div>
               </div>
@@ -157,7 +150,7 @@ export default function LoginPage() {
 
               <div className="form-actions auth-pixel-actions">
                 <button type="submit" className="btn auth-pixel-submit" disabled={loading}>
-                  <span className="auth-pixel-font">{loading ? 'Signing in…' : 'Login'}</span>
+                  <span>{loading ? 'Signing in…' : 'Sign in'}</span>
                 </button>
                 <Link to="/register-email" className="auth-pixel-register">
                   Don't have an account? <span>Register</span>
@@ -212,11 +205,8 @@ export default function LoginPage() {
                   <span className="auth-pixel-font">Continue with Google</span>
                 </button>
                 <button type="button" className="auth-pixel-reset" onClick={() => setMode('forgot')}>
-                  <span className="auth-pixel-font">🔑 Forgot password? Reset it</span>
+                  <span>Forgot password?</span>
                 </button>
-                <p className="small muted auth-pixel-note">
-                  Reset is verified by Supabase Auth via email.
-                </p>
                 {googleError && <div className="flash-message flash-danger">{googleError}</div>}
               </div>
             </>

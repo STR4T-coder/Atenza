@@ -105,7 +105,7 @@ export default function AnnouncementsPage() {
       <section className="welcome-section">
         <div>
           <div className="kicker">Communications</div>
-          <h1>📢 Event Announcements</h1>
+          <h1>Event announcements</h1>
           <p className="welcome-sub">Push + in-app notifications • Maroon &amp; Gold</p>
         </div>
         <div className="header-actions">
@@ -162,7 +162,7 @@ export default function AnnouncementsPage() {
 
       <section className="events-section">
         <div className="section-header">
-          <h2>🔔 Your Notifications</h2>
+          <h2>Your notifications</h2>
           <button className="btn btn-sm btn-ghost" type="button" onClick={() => void markAllRead()}>
             Mark all read
           </button>
@@ -205,7 +205,7 @@ export default function AnnouncementsPage() {
         >
           <div className="modal-content">
             <div className="modal-head">
-              <h2>📢 New Announcement</h2>
+              <h2>New announcement</h2>
               <button className="close" type="button" onClick={() => setShowForm(false)} aria-label="Close">×</button>
             </div>
             <div className="modal-body">

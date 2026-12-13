@@ -214,7 +214,7 @@ export default function SuperAdminOrgPage() {
       <div className="admin-header">
         <div>
           <div className="kicker">Platform</div>
-          <h1>🏢 {org?.name ?? 'Organization'} <span className="muted small">({org?.slug ?? id})</span></h1>
+          <h1>{org?.name ?? 'Organization'} <span className="muted small">({org?.slug ?? id})</span></h1>
           <p className="welcome-sub">
             {org ? (
               <>

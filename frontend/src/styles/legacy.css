@@ -277,7 +277,9 @@ body:not(.app-authenticated) .navbar { left: 0; }
 body:not(.app-authenticated) .app-shell { margin-left: 0; }
 body.sidebar-collapsed .navbar { left: 0; }
 body.sidebar-collapsed .app-shell { margin-left: 0; }
-body.sidebar-collapsed .sidebar { transform: translateX(-105%); pointer-events: none; }
+@media (min-width: 769px) {
+  body.sidebar-collapsed .sidebar { transform: translateX(-105%); pointer-events: none; }
+}
 .nav-context { color: rgba(255,255,255,.92); font-family: var(--font-display); font-size: 11px; letter-spacing: .08em; }
 .nav-guest-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .sidebar {
@@ -303,9 +305,21 @@ body.sidebar-collapsed .sidebar { transform: translateX(-105%); pointer-events: 
 .sidebar-profile span:last-child { color: rgba(255,255,255,.6); font-family: var(--font-pixel); font-size: 14px; }
 .sidebar .nav-menu { display: grid; gap: 5px; overflow-y: auto; align-content: start; }
 .sidebar .nav-link { display: flex; width: 100%; align-items: center; padding: 11px 12px; }
+.sidebar .nav-link[aria-current="page"] { background: rgba(255,215,0,.14); box-shadow: inset 4px 0 var(--gold); }
+@media (max-height: 540px) {
+  .sidebar { overflow-y: auto; }
+  .sidebar > * { flex-shrink: 0; }
+  .sidebar .nav-menu { overflow: visible; }
+}
 .sidebar .nav-user { order: -2; margin-top: 12px; }
 .sidebar .nav-badge { order: -1; width: fit-content; margin: 2px 0; }
-.sidebar .nav-logout { margin-top: 10px; border-top: 2px dashed rgba(255,255,255,.22); padding-top: 16px; }
+.sidebar .nav-logout {
+  flex: none;
+  margin-top: 8px;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
 .sidebar-backdrop { display: none; }
 
 .nav-brand a {
@@ -1654,7 +1668,6 @@ body.page-is-loading > #pageLoadingScreen { visibility: visible; }
   .sidebar .audio-dock { margin-top: 8px; }
   .sidebar { width: min(290px, 88vw); transform: translateX(-105%); transition: transform .18s steps(3, end); }
   .sidebar.is-open { transform: translateX(0); }
-  body.sidebar-collapsed .sidebar { transform: translateX(-105%); }
   .sidebar-close { display: inline-grid; place-items: center; width: 30px; height: 30px; border: 2px solid var(--gold); background: var(--gold); color: var(--maroon-900); font-family: var(--font-display); font-size: 16px; cursor: pointer; }
   .sidebar-backdrop { position: fixed; inset: 0; z-index: 150; display: block; background: rgba(20,8,12,.72); }
   .sidebar-backdrop[hidden] { display: none; }

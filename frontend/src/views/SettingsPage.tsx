@@ -128,11 +128,11 @@ export default function SettingsPage() {
 
   return (
     <div className="settings-container">
-      <h1>⚙️ Settings</h1>
+      <h1>Settings</h1>
 
       <div className="settings-grid">
         <div className="settings-card">
-          <h2>🔐 Change Password</h2>
+          <h2>Change password</h2>
           {error && <div className="flash-message flash-danger" role="alert">{error}</div>}
           {message && <div className="flash-message flash-success" role="status">{message}</div>}
           <form className="settings-form" onSubmit={changePassword}>
@@ -216,7 +216,7 @@ export default function SettingsPage() {
         </div>
 
         <div className="settings-card">
-          <h2>👤 Update Profile</h2>
+          <h2>Update profile</h2>
           <p className="small muted" style={{ marginBottom: 12 }}>
             Changes save to your profile instantly. Email/contact are editable; ID/section require admin.
           </p>
@@ -252,7 +252,7 @@ export default function SettingsPage() {
         </div>
 
         <div className="settings-card">
-          <h2>🖼️ Profile Photo</h2>
+          <h2>Profile photo</h2>
           <p className="small muted" style={{ marginBottom: 12 }}>
             Upload a photo of yourself. Until then your initials are used.
           </p>
@@ -301,7 +301,7 @@ export default function SettingsPage() {
         </div>
 
         <div className="settings-card">
-          <h2>📋 Profile Information</h2>
+          <h2>Profile information</h2>
           <div className="profile-info">
             <div className="profile-row">
               <span className="profile-label">Student ID:</span>

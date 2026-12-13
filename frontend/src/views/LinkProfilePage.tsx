@@ -50,7 +50,7 @@ export default function LinkProfilePage() {
       <div className="auth-container">
         <div className="auth-card" style={{ maxWidth: 520 }}>
           <div className="auth-header">
-            <h1>🔗 Link your account</h1>
+            <h1>Link your account</h1>
             <p>Signed in as <strong>{authEmail}</strong></p>
           </div>
 

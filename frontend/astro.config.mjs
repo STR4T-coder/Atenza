@@ -31,16 +31,8 @@ export default defineConfig({
         workbox: {
           globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
           navigateFallback: '/index.html',
-          runtimeCaching: [
-            {
-              urlPattern: ({ url }) => url.origin === 'https://fhlnfuypgylfabfjjjmz.supabase.co',
-              handler: 'NetworkFirst',
-              options: {
-                cacheName: 'supabase-api',
-                networkTimeoutSeconds: 5,
-              },
-            },
-          ],
+          // Cache the shell only. Authenticated API responses must not be
+          // shared across projects or across users on the same device.
         },
       }),
     ]),

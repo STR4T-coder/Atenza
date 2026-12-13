@@ -4,6 +4,12 @@
    the ported React views can use the original class names and markup. */
 
 /* --- Scan screen (templates/scan_qr.html) --------------------------------- */
+.scan-mode { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 14px; }
+.scan-mode [role="status"] { flex: 1 1 230px; }
+.scan-mode [role="switch"][aria-checked="true"] { background: var(--gold) !important; color: var(--maroon-900) !important; }
+.scan-queue-table .badge { white-space: nowrap !important; max-width: none; }
+.scan-queue-table td.scan-queue-reason { white-space: normal; overflow-wrap: anywhere; min-width: 12rem; }
+.scan-queue-table th, .scan-queue-table td { padding: 10px 8px; }
 .scan-container { max-width: 860px; margin: 0 auto; padding: 12px 0; }
 .scan-container h1 { color: var(--maroon-900); margin: 0; font-size: 22px; font-weight: 800; }
 .scan-container .scan-card { background: var(--surface); border-radius: 16px; padding: 22px; box-shadow: var(--shadow-sm); border: 1px solid var(--border); }
@@ -83,22 +89,48 @@
 .picker-cta { margin-top: auto; font-size: 13px; font-weight: 800; color: var(--maroon); }
 
 /* --- Analytics screen (templates/analytics.html) -------------------------- */
-.analytics-panel-grid { display: grid; grid-template-columns: 1fr; gap: 14px; align-items: stretch; }
-.analytics-panel { min-height: 340px; display: flex; flex-direction: column; }
-.analytics-panel .stat-info { min-width: 0; width: 100%; overflow-wrap: anywhere; word-break: break-word; line-height: 1.3; }
-.ml-panel-box { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 12px; overflow-wrap: anywhere; word-break: break-word; }
-.bar-chart { display: flex; align-items: flex-end; gap: 4px; height: 190px; padding-top: 8px; }
-.bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0; }
-.bar-col .bar { width: 100%; background: linear-gradient(180deg, var(--maroon) 0%, var(--maroon-700) 100%); border: 1px solid var(--maroon-900); min-height: 2px; }
-.bar-col .bar-label { font-size: 9px; color: var(--muted); transform: rotate(-45deg); white-space: nowrap; }
-.hbar-chart { display: grid; gap: 8px; margin-top: 4px; }
-.hbar-row { display: grid; grid-template-columns: 7.5rem 1fr auto; align-items: center; gap: 8px; }
-.hbar-label { font-size: 12px; color: var(--maroon-900); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hbar-track { display: flex; height: 14px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+.analytics-page { container-type:inline-size; font-variant-numeric:tabular-nums }
+.analytics-page .stat-info { flex:1 1 90px; min-width:0; overflow-wrap:anywhere }
+.analytics-panel-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr)); gap:18px; margin-bottom:20px }
+.analytics-page .analytics-panel { margin:0 }
+.analytics-page .divider { width:100% }
+.finance-report .stat-value { margin:7px 0; overflow-wrap:anywhere }
+.finance-report progress { width:100%; height:10px; accent-color:var(--maroon) }
+.finance-report th[scope=row] { white-space:normal; overflow-wrap:anywhere; min-width:155px; color:var(--text); font-size:13px; background:transparent }
+.finance-report th small { display:block; font-weight:500; margin-top:4px }
+.finance-report td { white-space:nowrap }
+.analytics-panel-grid > :last-child { grid-column:1/-1 }
+.daily-line output { color:var(--maroon); font-weight:700; font-size:13px }
+.line-plot { position:relative; height:148px; margin:20px 18px 38px 38px; color:var(--maroon) }
+.line-plot svg { position:absolute; width:100%; height:100%; overflow:visible }
+.line-rule { position:absolute; width:100%; border-top:1px dashed var(--border-2) }
+.line-plot span { position:absolute; font-size:10px; color:var(--muted) }
+.line-rule span { right:calc(100% + 8px); translate:0 -50% }
+.line-plot button { position:absolute; height:100%; width:calc(100% / 13); translate:-50% 0 }
+.line-plot button span { left:50%; top:calc(100% + 9px); translate:-50% 0 }
+.line-plot i { position:absolute; left:50%; translate:-50% 50%; height:8px; width:8px; border:2px solid currentColor; background:var(--surface); border-radius:50% }
+.line-plot [aria-pressed=true] i { background:currentColor; box-shadow:0 0 0 5px var(--maroon-soft); z-index:1 }
+.status-split { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-evenly; gap:18px; margin:26px 0 10px }
+.status-pie { width:min(46%,185px); aspect-ratio:1; border-radius:50% }
+.status-split strong { font-size:19px }
+.status-split p { display:flex; align-items:center; gap:6px; font-size:13px; margin-top:14px }
+.status-split b { margin-left:auto; padding-left:6px }
+.hbar-chart { display:grid; gap:14px }
+.hbar-row { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr) auto; align-items:center; gap:12px }
+.hbar-label { font-size:12px; overflow-wrap:anywhere }
+.hbar-track { display:flex; height:10px; background:var(--surface-2); border-radius:6px; overflow:hidden }
+.analytics-panel i.hbar-fill { display:inline-block; width:9px; height:9px; border-radius:50% }
+.session-row { display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; margin:12px 0 }
+.session-row strong { color:var(--text); text-transform:capitalize }
 .hbar-fill { height: 100%; }
 .hbar-fill.present { background: var(--maroon); }
 .hbar-fill.late { background: var(--gold); }
-@media (max-width: 640px) { .hbar-row { grid-template-columns: 5rem 1fr auto; } }
+@container (max-width:780px) {
+  .analytics-page .stats-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .analytics-page .stat-info { flex:auto }
+  .analytics-page .header-actions { gap:6px }
+  .analytics-page .btn { padding-inline:10px; gap:5px }
+}
 
 /* --- Organization switcher (base.html multi-org select) -------------------- */
 .nav-org-switch select {

@@ -65,7 +65,7 @@ export default function ResetPasswordPage() {
       <div className="auth-container reset-page">
         <div className="auth-card" style={{ maxWidth: 520 }}>
           <div className="auth-header">
-            <h1>🔑 Reset Password</h1>
+            <h1>Reset password</h1>
             <p>Verify your email to set a new password.</p>
           </div>
 

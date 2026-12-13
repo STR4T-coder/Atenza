@@ -1,5 +1,6 @@
 import { Link, NavLink } from 'react-router-dom'
 import type { ReactNode } from 'react'
+import ThemeToggle from './ThemeToggle'
 
 /**
  * Guest chrome — the unauthenticated half of `templates/base.html`.
@@ -11,10 +12,11 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
     <>
       <nav className="navbar" aria-label="Primary">
         <div className="nav-container">
-          <div className="nav-context">DIGITS ATTENDANCE</div>
+          <GuestBrand />
           <div className="nav-guest-actions">
-            <NavLink to="/login" className="nav-link">Login</NavLink>
-            <NavLink to="/register-email" className="nav-link nav-register">Register</NavLink>
+            <ThemeToggle />
+            <NavLink to="/login" className="nav-link">Sign in</NavLink>
+            <NavLink to="/register-email" className="btn btn-primary">Register</NavLink>
           </div>
         </div>
       </nav>
@@ -36,9 +38,9 @@ export function GuestBrand() {
   return (
     <Link to="/" className="nav-brand" aria-label="DIGITS home">
       <span className="brand-logo" aria-hidden="true">
-        <img src="/img/digits-nav-logo.svg" alt="" />
+        <img src="/atenza.svg" alt="" />
       </span>
-      <span className="brand-text">DIGITS</span>
+      <span className="brand-text">Atenza</span>
     </Link>
   )
 }

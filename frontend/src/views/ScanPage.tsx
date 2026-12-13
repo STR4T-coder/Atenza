@@ -1,18 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Html5Qrcode } from 'html5-qrcode'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { SESSION_TYPES, isAdmin, type AttendanceEvent, type AttendanceRecord } from '../lib/types'
 import { parseQrPayload } from '../lib/qr'
+import { Camera, RefreshCw, Square } from 'lucide-react'
+import { manilaDate, manilaTimestamp } from '../lib/attendanceDate'
+import { useOfflineMode } from '../lib/useOfflineMode'
 import {
-  countPendingScans,
   enqueueScan,
   flushPendingScans,
   listPendingScans,
   onNetworkChange,
-  type PendingScan,
-  type ScanStatus,
 } from '../lib/offline'
 
 
@@ -23,19 +23,27 @@ const SESSION_LABELS: Record<string, string> = {
   pm_out: 'PM Time-out',
 }
 
-const SELECTED_EVENT_STORAGE_KEY = 'digits-scan-selected-event'
-
 export default function ScanPage() {
+  const { user, profile } = useAuth()
+  if (!user || user.id !== profile?.auth_user_id) return <p>Waiting for your officer profile…</p>
+  return <Scanner key={`${user.id}:${profile.org_id}:${profile.id}`} uid={user.id} />
+}
+
+function Scanner({ uid }: { uid: string }) {
   const { profile } = useAuth()
   const [events, setEvents] = useState<AttendanceEvent[]>([])
   const [selectedEvent, setSelectedEvent] = useState<string>('')
+  const [savedDate, setSavedDate] = useState('')
+  const eventDate = events.find(event => event.event_id === selectedEvent)?.event_date ?? savedDate
   const [sessionType, setSessionType] = useState<string>('am_in')
   const [scannerRunning, setScannerRunning] = useState(false)
   const [flash, setFlash] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const [manualId, setManualId] = useState('')
   const [busy, setBusy] = useState(false)
   const [recent, setRecent] = useState<AttendanceRecord[]>([])
-  const [pendingCount, setPendingCount] = useState(0)
+  const [pendingCount, setPendingCount] = useState<number | null>(null)
+  const [readError, setReadError] = useState('')
+  const [online, setOnline] = useState(navigator.onLine)
   const [needsReviewCount, setNeedsReviewCount] = useState(0)
   const [enqueueError, setEnqueueError] = useState<string | null>(null)
 
@@ -44,51 +52,69 @@ export default function ScanPage() {
 
   const currentUserId = profile?.id ?? null
   const currentOrgId = profile?.org_id ?? null
+  const { enabled: offlineMode, paused, toggle } = useOfflineMode(uid, currentOrgId, currentUserId)
+  const [modeError, setModeError] = useState('')
+  const SELECTED_EVENT_STORAGE_KEY = `digits-scan-selected-event:${import.meta.env.VITE_SUPABASE_URL}:${currentOrgId}:${currentUserId}`
 
   async function refreshPending() {
-    const [total, pending] = await Promise.all([
-      countPendingScans(currentOrgId),
-      listPendingScans(currentOrgId),
-    ])
-    setPendingCount(total)
-    setNeedsReviewCount(pending.filter((s) => s.status === 'needs_review' || s.status === 'retryable').length)
+    try {
+      const pending = await listPendingScans(currentUserId, currentOrgId, uid)
+      setPendingCount(pending.length)
+      setNeedsReviewCount(pending.filter(s => s.status !== 'queued').length)
+      setReadError('')
+    } catch (e) {
+      setPendingCount(null)
+      setNeedsReviewCount(0)
+      setReadError(`Queue unavailable: ${String(e)}`)
+    }
   }
 
   useEffect(() => {
-    // Restore the officer's previously chosen event so they can keep scanning
-    // offline after a reload without needing to re-pick it online.
-    const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(SELECTED_EVENT_STORAGE_KEY) : null
-    if (saved && !selectedEvent) setSelectedEvent(saved)
     void refreshPending()
     const unsub = onNetworkChange((online) => {
-      if (online) {
-        void flushPendingScans(supabase, currentUserId, currentOrgId)
+      setOnline(online)
+      if (online && !paused()) {
+        void flushPendingScans(supabase, currentUserId, currentOrgId, uid, paused)
           .then(async (res) => {
             await refreshPending()
+            if (Object.values(res).some(Boolean)) setFlash({ kind: res.retryable || res.needs_review || res.dismissed ? 'err' : 'ok', text:
+              `Synced ${res.synced}, duplicates ${res.duplicate}, retry ${res.retryable}, sent for review ${res.needs_review}, dismissed ${res.dismissed}.` })
             // Replayed scans just landed on the server — pull them into the
             // feed so they appear without a manual page refresh.
             if ((res.synced + res.duplicate + res.needs_review) > 0 && selectedEvent) {
               await loadRecent(selectedEvent)
             }
           })
-          .catch(() => undefined)
+          .catch(e => { setEnqueueError(`Sync interrupted: ${String(e)}`); void refreshPending() })
       }
     })
-    return unsub
+    window.addEventListener('focus', refreshPending)
+    return () => { unsub(); window.removeEventListener('focus', refreshPending) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedEvent, currentUserId, currentOrgId])
+  }, [selectedEvent, currentUserId, currentOrgId, paused])
 
   // Re-run the recent-feed load once the profile arrives so the
   // officer-scoped filter applies instead of briefly showing every scan.
   useEffect(() => {
-    if (profile && selectedEvent) void loadRecent(selectedEvent)
+    if (profile && selectedEvent && navigator.onLine) void loadRecent(selectedEvent)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile?.id, selectedEvent])
 
   useEffect(() => {
+    let saved = ''
+    try {
+      saved = localStorage.getItem(SELECTED_EVENT_STORAGE_KEY) ?? ''
+      if (saved) {
+        setSelectedEvent(saved)
+        setSavedDate(localStorage.getItem(`${SELECTED_EVENT_STORAGE_KEY}:${saved}:date`) ?? '')
+      }
+    } catch { setEnqueueError('Cannot restore your event. Select it online.') }
+    if (!navigator.onLine) return () => { void stopScanner() }
     supabase
       .from('events')
       .select('*')
+      .eq('org_id', currentOrgId)
+      .not('status', 'in', '(completed,cancelled)')
       .order('event_date', { ascending: false })
       .limit(50)
       .then(({ data, error }) => {
@@ -97,12 +123,7 @@ export default function ScanPage() {
           return
         }
         setEvents(data ?? [])
-        if (data?.length) {
-          if (!selectedEvent) {
-            setSelectedEvent(data[0].event_id)
-          }
-          void loadRecent(selectedEvent)
-        }
+        if (saved && !data?.some(e => e.event_id === saved)) void pickEvent('')
       })
     return () => {
       void stopScanner()
@@ -112,13 +133,15 @@ export default function ScanPage() {
 
   async function pickEvent(eventId: string) {
     setSelectedEvent(eventId)
+    const date = events.find(event => event.event_id === eventId)?.event_date ?? ''
+    setSavedDate(date)
     try {
-      typeof localStorage !== 'undefined' &&
-        localStorage.setItem(SELECTED_EVENT_STORAGE_KEY, eventId)
+      if (date) localStorage.setItem(`${SELECTED_EVENT_STORAGE_KEY}:${eventId}:date`, date)
+      localStorage.setItem(SELECTED_EVENT_STORAGE_KEY, eventId)
     } catch {
-      /* localStorage unavailable; event resets on reload */
+      setEnqueueError('Cannot save event selection. Keep this tab open.')
     }
-    await loadRecent(eventId)
+    setRecent([])
   }
 
   async function loadRecent(eventId: string) {
@@ -157,114 +180,62 @@ export default function ScanPage() {
     await performScan(payload.studentId)
   }
 
-  async function performScan(studentId: string) {
+  async function performScan(studentId: string): Promise<boolean> {
+    if (processingRef.current) return false
     setEnqueueError(null)
-    if (!selectedEvent) {
+    if (!selectedEvent || !currentUserId || !currentOrgId) {
       await flashMsg('err', 'Pick an event first.')
-      return
+      return false
+    }
+    const captured = new Date()
+    const today = manilaDate(captured)
+    if (eventDate !== today) {
+      setFlash({ kind: 'err', text: eventDate
+        ? `Event date: ${eventDate}. Today: ${today} PHT. Select today's event before scanning.`
+        : 'Event date unavailable. Reconnect and select your event first.' })
+      return false
     }
     const scanPayload = {
       student_id: studentId,
       event_id: selectedEvent,
-      section: '', // section unknown at scan time; reviewer sees student_id + event
       session_type: sessionType,
-      scan_time: new Date().toISOString(),
-      scanned_by: currentUserId ?? 0,
-      scanned_by_name: profile ? `${profile.first_name ?? ''} ${profile.last_name ?? ''}`.trim() || profile.student_id : '',
-      org_id: currentOrgId ?? 0,
-    }
-
-    if (!navigator.onLine) {
-      try {
-        const { duplicate } = await enqueueScan(scanPayload)
-        await refreshPending()
-        await flashMsg(
-          'ok',
-          duplicate
-            ? `${studentId} already queued for ${SESSION_LABELS[sessionType]} (offline).`
-            : `Queued ${studentId} for ${SESSION_LABELS[sessionType]} (offline).`
-        )
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
-        setEnqueueError(msg)
-        await flashMsg('err', `Could not save scan offline: ${msg}`)
-      }
-      return
+      scan_time: captured.toISOString(),
+      scanned_by: currentUserId,
+      auth_user_id: uid,
+      org_id: currentOrgId,
     }
 
     processingRef.current = true
     setBusy(true)
-    const { data, error } = await supabase.rpc('record_scan', {
-      p_student_id: studentId,
-      p_event_id: selectedEvent,
-      p_session_type: sessionType,
-    })
-    setBusy(false)
-    processingRef.current = false
-    if (error) {
-      // Lost connection mid-request — queue instead of losing the scan.
-      if (/fetch|network|Failed to fetch|load failed/i.test(error.message)) {
-        try {
-          const { duplicate } = await enqueueScan(scanPayload)
-          await refreshPending()
-          await flashMsg(
-            'ok',
-            duplicate
-              ? `${studentId} already queued for ${SESSION_LABELS[sessionType]} (reconnect to replay).`
-              : `Queued ${studentId} for ${SESSION_LABELS[sessionType]} (reconnect to replay).`
-          )
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err)
-          setEnqueueError(msg)
-          await flashMsg('err', `Could not save scan offline: ${msg}`)
+    try {
+      if (navigator.onLine && !paused()) {
+        const response = await Promise.resolve(supabase.rpc('record_scan', {
+          p_student_id: studentId, p_event_id: selectedEvent, p_session_type: sessionType,
+        })).catch(() => null)
+        if (response && !response.error && response.data?.status === 'ok') {
+          const res = response.data
+          void loadRecent(selectedEvent)
+          void flashMsg('ok', `✔ ${res.student_name ?? studentId} — ${res.attendance_status} (${SESSION_LABELS[sessionType]})`)
+          return true
         }
-        return
+        if (response?.error && response.status > 0 && response.status < 500 && ![408, 429].includes(response.status)) {
+          void flashMsg('err', response.error.message)
+          return false
+        }
       }
-      const alreadyMsgs = ['already scanned', 'duplicate']
-      const text = alreadyMsgs.some((m) => error.message.toLowerCase().includes(m))
-        ? `${studentId} already scanned for ${sessionType}.`
-        : error.message
-      await flashMsg('err', text)
-      return
+      const { duplicate } = await enqueueScan(scanPayload)
+      await refreshPending()
+      void flashMsg('ok', `${duplicate ? 'Already queued' : 'Queued'} ${studentId} for ${SESSION_LABELS[sessionType]}.`)
+      return true
+    } catch (err) {
+      setEnqueueError(`Could not save scan. Retry: ${String(err)}`)
+      setFlash({ kind: 'err', text: `${studentId} was not saved offline. Retry.` })
+      return false
+    } finally {
+      processingRef.current = false
+      setBusy(false)
     }
-    const res = data as { student_name?: string; attendance_status?: string; section?: string }
-    await loadRecent(selectedEvent)
-    await flashMsg(
-      'ok',
-      `✔ ${res.student_name ?? studentId} — ${res.attendance_status ?? 'Present'} (${SESSION_LABELS[sessionType]})`
-    )
   }
-
-  // The events effect below loads the recent feed on mount, which can land
-  // before AuthContext has resolved `profile`. Re-run once the profile arrives
-  // so the officer-scoped filter applies instead of briefly showing every scan.
-  useEffect(() => {
-    if (profile && selectedEvent) void loadRecent(selectedEvent)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile?.id])
-
-  useEffect(() => {
-    supabase
-      .from('events')
-      .select('*')
-      .order('event_date', { ascending: false })
-      .limit(50)
-      .then(({ data, error }) => {
-        if (error) {
-          setFlash({ kind: 'err', text: error.message })
-          return
-        }
-        setEvents(data ?? [])
-        if (data?.length) {
-          if (!selectedEvent) setSelectedEvent(data[0].event_id)
-          void loadRecent(data[0].event_id)
-        }
-      })
-    return () => {
-      void stopScanner()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 
   async function startScanner() {
     if (scannerRef.current) return
@@ -312,12 +283,11 @@ export default function ScanPage() {
     setFlash((f) => (f?.text === text ? null : f))
   }
 
-  const online = typeof navigator === 'undefined' ? true : navigator.onLine
 
   return (
     <div className="scan-container">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'end', flexWrap: 'wrap', gap: 12, marginBottom: 10 }}>
-        <h1 style={{ margin: 0 }}>📷 QR Scanner</h1>
+        <h1>QR scanner</h1>
         <span
           className="badge badge-muted"
           style={{
@@ -327,10 +297,26 @@ export default function ScanPage() {
             border: `1px solid ${online ? '#c3e6cb' : '#ffe69c'}`,
           }}
         >
-          ● {online ? 'Online' : 'Offline'}
+          ● Network: {online ? 'Online' : 'Offline'}
         </span>
       </div>
 
+      <div className="scan-mode">
+        <button type="button" role="switch" aria-checked={offlineMode} aria-label="Offline Mode"
+          aria-describedby="scan-mode-help" className="btn btn-secondary" disabled={busy}
+          onClick={() => {
+            try { toggle(); setModeError('') }
+            catch { setModeError('Cannot save the switch setting. Check browser storage permissions.') }
+          }}>
+          Offline Mode: {offlineMode ? 'ON' : 'OFF'}
+        </button>
+        <span id="scan-mode-help" role="status">
+          {offlineMode ? 'Saving scans on this device. Automatic sync paused. Use Review & Sync → Replay now to upload.'
+            : online ? 'New scans go directly to the server. Use Replay now for any saved scans.'
+            : 'No connection. Scans will queue and sync when this scanner reconnects.'}
+        </span>
+        {modeError && <span role="alert">{modeError}</span>}
+      </div>
       <div
         style={{
           display: 'flex',
@@ -345,21 +331,22 @@ export default function ScanPage() {
           boxShadow: 'var(--shadow-sm)',
         }}
       >
-        <span style={{ fontWeight: 700, color: 'var(--maroon)', fontSize: 13 }}>📴 Offline Queue</span>
-        <span className="badge badge-muted">{pendingCount} queued</span>
+        <span style={{ fontWeight: 700, color: 'var(--maroon)', fontSize: 13 }}>Offline queue</span>
+        <span className="small muted">{profile?.student_id} · Org #{currentOrgId} · This browser only</span>
+        <span className="badge badge-muted">{pendingCount ?? '—'} queued</span>
         {needsReviewCount > 0 && (
           <span
             className="badge badge-muted"
             style={{ background: '#fff3cd', color: '#7a5a00', borderColor: '#ffe69c' }}
-            title="Scans that need review (event closed or captured by another officer)"
+            title="Scans that need retry or review"
           >
             ⚠ {needsReviewCount} need action
           </span>
         )}
         <span className="small muted" role="status" aria-live="polite">
-          {pendingCount === 0
+          {pendingCount === null ? readError || 'Reading queue…' : pendingCount === 0
             ? online
-              ? 'All scans synced'
+              ? 'No local scans pending'
               : 'Offline — no pending scans'
             : online
               ? `${pendingCount} scan(s) pending sync`
@@ -367,11 +354,11 @@ export default function ScanPage() {
         </span>
         {enqueueError && (
           <span className="small muted" style={{ color: '#b3261e' }} title={enqueueError}>
-            ⚠ Queue error
+            ⚠ {enqueueError}
           </span>
         )}
         <div style={{ flex: 1 }} />
-        <Link className="btn btn-sm btn-ghost" to="/offline">🔄 Review &amp; sync</Link>
+        <Link className="btn btn-sm btn-ghost" to="/offline"><RefreshCw /> Review &amp; sync</Link>
       </div>
 
       <div className="scan-card">
@@ -380,22 +367,28 @@ export default function ScanPage() {
             <label htmlFor="scan-event">Select Event</label>
             <select
               id="scan-event"
+              disabled={scannerRunning || busy}
               className="form-control"
               value={selectedEvent}
               onChange={(e) => void pickEvent(e.target.value)}
             >
               <option value="">-- Select Event --</option>
+              {selectedEvent && !events.some(e => e.event_id === selectedEvent) && (
+                <option value={selectedEvent}>{selectedEvent} {savedDate} (saved event)</option>
+              )}
               {events.map((ev) => (
                 <option key={ev.event_id} value={ev.event_id}>
-                  {ev.event_name} - {ev.event_date}
+                  {ev.event_name} - {ev.event_date} PHT
                 </option>
               ))}
             </select>
+            {!selectedEvent && <p className="small muted">Choose an event before scanning. Completed and cancelled events are hidden.</p>}
           </div>
           <div className="form-group">
             <label htmlFor="scan-session-type">Session Type</label>
             <select
               id="scan-session-type"
+              disabled={scannerRunning || busy}
               className="form-control"
               value={sessionType}
               onChange={(e) => setSessionType(e.target.value)}
@@ -422,15 +415,15 @@ export default function ScanPage() {
 
         <div className="scan-actions">
           <button className="btn btn-primary" type="button" onClick={() => void startScanner()} disabled={scannerRunning}>
-            {scannerRunning ? '🔍 Scanning…' : '▶ Start Scanning'}
+            <Camera /> {scannerRunning ? 'Scanning…' : 'Start scanning'}
           </button>
           <button className="btn btn-secondary" type="button" onClick={() => void stopScanner()} disabled={!scannerRunning}>
-            ⏹ Stop
+            <Square /> Stop
           </button>
         </div>
 
         <div className="manual-entry">
-          <h3>✏️ Manual Entry</h3>
+          <h3>Manual entry</h3>
           <form
             onSubmit={async (e) => {
               e.preventDefault()
@@ -438,8 +431,7 @@ export default function ScanPage() {
                 await flashMsg('err', 'Manual entry must be a 7-digit student ID.')
                 return
               }
-              await performScan(manualId)
-              setManualId('')
+              if (await performScan(manualId)) setManualId('')
             }}
           >
             <div className="form-row">
@@ -461,7 +453,7 @@ export default function ScanPage() {
               </div>
             </div>
             <p className="small muted" style={{ marginTop: 6 }}>
-              Manual entry also queues offline and syncs later.
+              Manual entry follows the same Offline Mode setting as the camera.
             </p>
           </form>
         </div>
@@ -469,7 +461,7 @@ export default function ScanPage() {
 
       <div className="recent-scans">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
-          <h2 style={{ margin: 0 }}>📋 Scan History</h2>
+          <h2>Scan history</h2>
           <span className="small muted">Recording as {profile?.student_id}</span>
         </div>
         <div className="scan-list">
@@ -482,7 +474,7 @@ export default function ScanPage() {
                   <div className="student-name">{r.student_name || r.student_id}</div>
                   <div className="scan-details">
                     {r.section || ''} • {SESSION_LABELS[r.session_type] ?? r.session_type} •{' '}
-                    {r.scan_time?.replace('T', ' ').slice(0, 16)}
+                    {manilaTimestamp(r.scan_time)}
                   </div>
                 </div>
                 <span className={`scan-status ${(r.status ?? 'present').toLowerCase()}`}>{r.status}</span>
@@ -495,8 +487,7 @@ export default function ScanPage() {
       <div style={{ marginTop: 14, background: 'var(--gold-soft)', border: '1px solid var(--gold-border)', borderRadius: 12, padding: '12px 14px' }}>
         <p className="small" style={{ margin: 0, fontWeight: 700, color: 'var(--maroon)' }}>Offline guarantee</p>
         <p className="small muted" style={{ margin: '4px 0 0' }}>
-          Scans queue in the browser (IndexedDB) when offline and replay automatically with their
-          original timestamp once you reconnect. Review the queue on the{' '}
+          Sign in and select an event online first. Keep this tab open while offline. Saved scans retain their original capture time. Review the queue on the{' '}
           <Link to="/offline">Offline page</Link>.
         </p>
       </div>

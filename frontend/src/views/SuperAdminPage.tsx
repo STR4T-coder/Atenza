@@ -87,7 +87,7 @@ export default function SuperAdminPage() {
       <div className="admin-header">
         <div>
           <div className="kicker">Platform</div>
-          <h1>🛡️ Super Admin — Organizations</h1>
+          <h1>Organizations</h1>
           <p className="welcome-sub">Provision organizations, admins and members</p>
         </div>
         <div className="admin-header-actions">

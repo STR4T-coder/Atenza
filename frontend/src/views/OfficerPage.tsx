@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
+import { saveEventStatus } from '../lib/eventStatus'
+import { manilaDate } from '../lib/attendanceDate'
+import { CalendarDays, CircleCheck, Users, ChartNoAxesCombined, Lock, ScanLine, Megaphone, Settings, ShieldCheck } from 'lucide-react'
 import {
   canAccessAdminPanel,
   canCreateEvents,
@@ -40,7 +43,7 @@ interface EventForm {
 const BLANK_FORM: EventForm = {
   event_name: '',
   description: '',
-  event_date: new Date().toISOString().slice(0, 10),
+  event_date: '',
   venue: '',
   has_am_session: true,
   ...DEFAULT_TIMES,
@@ -113,7 +116,7 @@ async function downloadReport(report: SavedReport) {
       supabase
         .from('attendance')
         .select('id', { count: 'exact', head: true })
-        .eq('attendance_date', new Date().toISOString().slice(0, 10)),
+        .eq('attendance_date', manilaDate()),
       supabase.from('report_exports').select('*').order('created_at', { ascending: false }).limit(10),
     ])
     if (eventsRes.error) setFlash({ kind: 'err', text: eventsRes.error.message })
@@ -134,6 +137,11 @@ async function downloadReport(report: SavedReport) {
 
   function setField<K extends keyof EventForm>(key: K, value: EventForm[K]) {
     setForm((current) => ({ ...current, [key]: value }))
+  }
+
+  function openEventForm() {
+    if (!form.event_date) setField('event_date', manilaDate())
+    setModalOpen(true)
   }
 
   async function createEvent(event: React.FormEvent) {
@@ -172,10 +180,10 @@ async function downloadReport(report: SavedReport) {
 
   async function updateStatus(eventId: string, status: 'completed' | 'cancelled') {
     if (!window.confirm(`Mark ${eventId} as ${status}?`)) return
-    const { error } = await supabase.from('events').update({ status }).eq('event_id', eventId)
-    if (error) await flashMsg('err', error.message)
+    const error = await saveEventStatus(eventId, status)
+    if (error) await flashMsg('err', error)
     else {
-      await flashMsg('ok', `${eventId} marked ${status}.`)
+      await flashMsg('ok', `Server confirmed: ${eventId} is ${status}.`)
       await load()
     }
   }
@@ -266,20 +274,20 @@ async function downloadReport(report: SavedReport) {
     <div className="officer-dashboard">
       <section className="dashboard-header">
         <div>
-          <h1>👔 Officer Dashboard</h1>
+          <h1>Officer dashboard</h1>
           <p className="welcome-sub">
-            <span>🆔 {profile?.student_id ?? '—'}</span>
+            <span>{profile?.student_id ?? '—'}</span>
             <span style={{ opacity: 0.35 }}>•</span>
-            <span>🏷️ {profile?.section ?? '—'}</span>
+            <span>{profile?.section ?? '—'}</span>
           </p>
         </div>
         <div className="header-actions">
           {canCreate && (
-            <button type="button" className="btn btn-primary btn-create-event" onClick={() => setModalOpen(true)}>
+            <button type="button" className="btn btn-primary btn-create-event" onClick={openEventForm}>
               ＋ Create Event
             </button>
           )}
-          <Link to="/scan" className="btn btn-ghost">📷 Scan QR</Link>
+          <Link to="/scan" className="btn btn-ghost"><ScanLine /> Scan QR</Link>
         </div>
       </section>
 
@@ -291,28 +299,28 @@ async function downloadReport(report: SavedReport) {
 
       <section className="stats-grid" aria-label="Officer statistics">
         <div className="stat-card">
-          <div className="stat-icon">📅</div>
+          <div className="stat-icon"><CalendarDays /></div>
           <div className="stat-info">
             <span className="stat-value">{sortedEvents.length}</span>
             <span className="stat-label">Upcoming Events</span>
           </div>
         </div>
         <div className="stat-card">
-          <div className="stat-icon">✅</div>
+          <div className="stat-icon"><CircleCheck /></div>
           <div className="stat-info">
             <span className="stat-value">{todayAttendance}</span>
             <span className="stat-label">Today's Attendance</span>
           </div>
         </div>
         <div className="stat-card">
-          <div className="stat-icon">👥</div>
+          <div className="stat-icon"><Users /></div>
           <div className="stat-info">
             <span className="stat-value">{roles.length}</span>
             <span className="stat-label">My Roles</span>
           </div>
         </div>
         <div className="stat-card">
-          <div className="stat-icon">{fullAccess ? '📊' : '🔒'}</div>
+          <div className="stat-icon">{fullAccess ? <ChartNoAxesCombined /> : <Lock />}</div>
           <div className="stat-info">
             <span className="stat-value" style={{ fontSize: fullAccess ? undefined : 16 }}>
               {fullAccess ? sortedEvents.filter((event) => event.status === 'active').length : 'Limited'}
@@ -324,24 +332,24 @@ async function downloadReport(report: SavedReport) {
 
       <section className="quick-actions" aria-label="Officer quick actions">
         <div className="section-header">
-          <h2 className="section-title">⚡ Quick Actions</h2>
+          <h2 className="section-title">Quick actions</h2>
           <span className="small muted">Officer tools</span>
         </div>
         <div className="action-grid">
           <Link to="/scan" className="action-card">
-            <span className="action-icon">📷</span>
+            <span className="action-icon"><ScanLine /></span>
             <span className="action-label">Scan QR</span>
             <span className="small muted">AM / PM sessions</span>
           </Link>
           {fullAccess && (
             <>
               <Link to="/announcements" className="action-card">
-                <span className="action-icon">📢</span>
+                <span className="action-icon"><Megaphone /></span>
                 <span className="action-label">Announcements</span>
                 <span className="small muted">Notify students</span>
               </Link>
               <Link to="/analytics" className="action-card">
-                <span className="action-icon">📈</span>
+                <span className="action-icon"><ChartNoAxesCombined /></span>
                 <span className="action-label">Analytics</span>
                 <span className="small muted">Trends &amp; reports</span>
               </Link>
@@ -349,13 +357,13 @@ async function downloadReport(report: SavedReport) {
           )}
           {fullAccess && (
             <Link to="/admin" className="action-card">
-              <span className="action-icon">🛡️</span>
+              <span className="action-icon"><ShieldCheck /></span>
               <span className="action-label">Admin Panel</span>
               <span className="small muted">Users &amp; verification</span>
             </Link>
           )}
           <Link to="/settings" className="action-card">
-            <span className="action-icon">⚙️</span>
+            <span className="action-icon"><Settings /></span>
             <span className="action-label">Settings</span>
             <span className="small muted">Profile &amp; password</span>
           </Link>
@@ -364,7 +372,7 @@ async function downloadReport(report: SavedReport) {
 
       <section className="events-section" aria-label="Upcoming events">
         <div className="section-header">
-          <h2>📅 Upcoming Events</h2>
+          <h2>Upcoming events</h2>
           {sortedEvents.length > 0 && <span className="badge badge-muted">{sortedEvents.length} total</span>}
         </div>
         {!events ? (
@@ -415,7 +423,7 @@ async function downloadReport(report: SavedReport) {
               Create your first event to start taking attendance.
             </p>
             {canCreate ? (
-              <button type="button" className="btn btn-sm btn-primary" onClick={() => setModalOpen(true)}>
+              <button type="button" className="btn btn-sm btn-primary" onClick={openEventForm}>
                 ＋ Create Event
               </button>
             ) : (
@@ -427,7 +435,7 @@ async function downloadReport(report: SavedReport) {
 
       <section className="events-section" aria-label="Reports and sync">
         <div className="section-header">
-          <h2>📊 Reports &amp; Cloud Sync</h2>
+          <h2>Reports &amp; cloud sync</h2>
           <span className="small muted">Excel (surname A-Z) • PDF • Sheets</span>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -517,7 +525,7 @@ async function downloadReport(report: SavedReport) {
         >
           <div className="modal-content modal-large">
             <div className="modal-head">
-              <h2 id="createEventTitle">📅 Create New Event</h2>
+              <h2 id="createEventTitle">Create event</h2>
               <button type="button" className="close" aria-label="Close" onClick={() => setModalOpen(false)}>×</button>
             </div>
             <div className="modal-body">
@@ -535,7 +543,7 @@ async function downloadReport(report: SavedReport) {
                     />
                   </div>
                   <div className="form-group">
-                    <label htmlFor="eventDate">Event Date *</label>
+                    <label htmlFor="eventDate">Event Date (PHT) *</label>
                     <input
                       type="date"
                       id="eventDate"

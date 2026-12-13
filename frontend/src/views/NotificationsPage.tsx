@@ -38,7 +38,7 @@ export default function NotificationsPage() {
       <section className="welcome-section">
         <div>
           <div className="kicker">Inbox</div>
-          <h1>🔔 Notifications</h1>
+          <h1>Notifications</h1>
           <p className="welcome-sub">Announcement and attendance updates</p>
         </div>
         <div className="header-actions">

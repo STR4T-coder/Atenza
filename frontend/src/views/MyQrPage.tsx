@@ -57,7 +57,7 @@ export default function MyQrPage() {
 
   return (
     <div className="qr-generator-container">
-      <h1>🎫 Generate QR Code</h1>
+      <h1>My QR code</h1>
 
       {error && <div className="flash-message flash-danger" role="alert">{error}</div>}
 

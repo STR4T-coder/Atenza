@@ -12,7 +12,7 @@ export interface QrPayload {
 
 // Payload format mirrors the Python qrcode payload (photo omitted on purpose —
 // base64 photos exceed QR capacity and the scan flow never reads it).
-export function buildQrPayload(profile: UserProfile, event: AttendanceEvent): QrPayload {
+export function buildQrPayload(profile: UserProfile, event: Pick<AttendanceEvent, 'event_id' | 'event_name'>): QrPayload {
   return {
     studentId: profile.student_id,
     name: `${profile.last_name}, ${profile.first_name}`,

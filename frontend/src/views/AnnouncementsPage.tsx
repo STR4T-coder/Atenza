@@ -97,6 +97,7 @@ export default function AnnouncementsPage() {
   async function markAllRead() {
     if (!profile) return
     await supabase.from('notifications').update({ is_read: 1 }).eq('user_id', profile.id)
+    window.dispatchEvent(new Event('atenza:notifications-read'))
     setNotifs((prev) => prev.map((n) => ({ ...n, is_read: 1 })))
   }
 

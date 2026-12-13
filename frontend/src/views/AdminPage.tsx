@@ -24,7 +24,7 @@ const YEAR_ORDER: Record<string, number> = {
 
 function loadRecords(): Promise<RecordSet> {
   return Promise.all([
-    supabase.from('users').select('*').order('id', { ascending: true }),
+    supabase.from('users').select('id,student_id,first_name,last_name,middle_initial,section,year_level,is_active,is_admin,is_verified,email,created_at,email_verification_token').order('id', { ascending: true }),
     supabase.from('officer_roles').select('*'),
     supabase.from('events').select('*').order('event_date', { ascending: false }),
   ]).then(([usersRes, rolesRes, eventsRes]) => ({

@@ -1,19 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Html5Qrcode } from 'html5-qrcode'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { SESSION_TYPES, isAdmin, type AttendanceEvent, type AttendanceRecord } from '../lib/types'
-import { parseQrPayload } from '../lib/qr'
+import { createCameraFilter } from '../lib/qr'
+import ScanResult, { type ScanFeedback } from '../components/ScanResult'
 import { Camera, RefreshCw, Square } from 'lucide-react'
 import { manilaDate, manilaTimestamp } from '../lib/attendanceDate'
-import { useOfflineMode } from '../lib/useOfflineMode'
-import {
-  enqueueScan,
-  flushPendingScans,
-  listPendingScans,
-  onNetworkChange,
-} from '../lib/offline'
+import { useScanSync } from '../context/ScanSync'
+import type { ScannerIdentity } from '../lib/scannerIdentity'
+import { enqueueScan, listPendingScans, uploadScan } from '../lib/offline'
 
 
 const SESSION_LABELS: Record<string, string> = {
@@ -24,42 +21,42 @@ const SESSION_LABELS: Record<string, string> = {
 }
 
 export default function ScanPage() {
-  const { user, profile } = useAuth()
-  if (!user || user.id !== profile?.auth_user_id) return <p>Waiting for your officer profile…</p>
-  return <Scanner key={`${user.id}:${profile.org_id}:${profile.id}`} uid={user.id} />
+  const { scanner } = useAuth()
+  return scanner && <Scanner key={`${scanner.auth_user_id}:${scanner.org_id}:${scanner.id}`} owner={scanner} />
 }
 
-function Scanner({ uid }: { uid: string }) {
-  const { profile } = useAuth()
+function Scanner({ owner }: { owner: ScannerIdentity }) {
+  const { profile, profileUnavailable, refreshProfile } = useAuth()
+  const { auth_user_id: uid, id: currentUserId, org_id: currentOrgId } = owner
+  const { online, canSend, autoPaused: paused, toggle, offlineMode, onResult, revision, message: syncMessage } = useScanSync()
   const [events, setEvents] = useState<AttendanceEvent[]>([])
   const [selectedEvent, setSelectedEvent] = useState<string>('')
   const [savedDate, setSavedDate] = useState('')
   const eventDate = events.find(event => event.event_id === selectedEvent)?.event_date ?? savedDate
   const [sessionType, setSessionType] = useState<string>('am_in')
   const [scannerRunning, setScannerRunning] = useState(false)
-  const [flash, setFlash] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
+  const [feedback, setFeedback] = useState<ScanFeedback | null>(null)
+  const [historyError, setHistoryError] = useState('')
+  const [eventError, setEventError] = useState('')
   const [manualId, setManualId] = useState('')
   const [busy, setBusy] = useState(false)
   const [recent, setRecent] = useState<Pick<AttendanceRecord, 'id' | 'student_id' | 'student_name' | 'section' | 'session_type' | 'scan_time' | 'status'>[]>([])
   const [pendingCount, setPendingCount] = useState<number | null>(null)
   const [readError, setReadError] = useState('')
-  const [online, setOnline] = useState(navigator.onLine)
   const [needsReviewCount, setNeedsReviewCount] = useState(0)
   const [enqueueError, setEnqueueError] = useState<string | null>(null)
 
   const scannerRef = useRef<Html5Qrcode | null>(null)
   const processingRef = useRef(false)
 
-  const currentUserId = profile?.id ?? null
-  const currentOrgId = profile?.org_id ?? null
-  const { enabled: offlineMode, paused, toggle } = useOfflineMode(uid, currentOrgId, currentUserId)
+  const officerLabel = profile?.student_id ?? `Officer #${currentUserId}`
   const [modeError, setModeError] = useState('')
-  const SELECTED_EVENT_STORAGE_KEY = `digits-scan-selected-event:${import.meta.env.VITE_SUPABASE_URL}:${currentOrgId}:${currentUserId}`
+  const selectionKey = `digits-scan-selected-event:${import.meta.env.VITE_SUPABASE_URL}:${currentOrgId}:${currentUserId}:${uid}`
 
   async function refreshPending() {
     try {
       const pending = await listPendingScans(currentUserId, currentOrgId, uid)
-      setPendingCount(pending.length)
+      setPendingCount(pending.filter(s => s.status === 'queued' || s.status === 'retryable').length)
       setNeedsReviewCount(pending.filter(s => s.status !== 'queued').length)
       setReadError('')
     } catch (e) {
@@ -71,45 +68,37 @@ function Scanner({ uid }: { uid: string }) {
 
   useEffect(() => {
     void refreshPending()
-    const unsub = onNetworkChange((online) => {
-      setOnline(online)
-      if (online && !paused()) {
-        void flushPendingScans(supabase, currentUserId, currentOrgId, uid, paused)
-          .then(async (res) => {
-            await refreshPending()
-            if (Object.values(res).some(Boolean)) setFlash({ kind: res.retryable || res.needs_review || res.dismissed ? 'err' : 'ok', text:
-              `Synced ${res.synced}, duplicates ${res.duplicate}, retry ${res.retryable}, sent for review ${res.needs_review}, dismissed ${res.dismissed}.` })
-            // Replayed scans just landed on the server — pull them into the
-            // feed so they appear without a manual page refresh.
-            if ((res.synced + res.duplicate + res.needs_review) > 0 && selectedEvent) {
-              await loadRecent(selectedEvent)
-            }
-          })
-          .catch(e => { setEnqueueError(`Sync interrupted: ${String(e)}`); void refreshPending() })
-      }
-    })
     window.addEventListener('focus', refreshPending)
-    return () => { unsub(); window.removeEventListener('focus', refreshPending) }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedEvent, currentUserId, currentOrgId, paused])
-
-  // Re-run the recent-feed load once the profile arrives so the
-  // officer-scoped filter applies instead of briefly showing every scan.
-  useEffect(() => {
-    if (profile && selectedEvent && navigator.onLine) void loadRecent(selectedEvent)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile?.id, selectedEvent])
+    return () => window.removeEventListener('focus', refreshPending)
+  }, [revision])
 
   useEffect(() => {
-    let saved = ''
+    onResult.current = (id, outcome) => {
+      setFeedback(last => last?.id === id ? { ...outcome, id, detail: last.detail } : last)
+    }
+    return () => { onResult.current = null }
+  }, [onResult])
+
+  useEffect(() => {
+    if (canSend && selectedEvent) void loadRecent(selectedEvent)
+  }, [canSend, selectedEvent, revision])
+
+  useEffect(() => {
     try {
-      saved = localStorage.getItem(SELECTED_EVENT_STORAGE_KEY) ?? ''
+      const saved = localStorage.getItem(selectionKey)
       if (saved) {
         setSelectedEvent(saved)
-        setSavedDate(localStorage.getItem(`${SELECTED_EVENT_STORAGE_KEY}:${saved}:date`) ?? '')
+        setSavedDate(localStorage.getItem(`${selectionKey}:${saved}:date`) ?? '')
+        const session = localStorage.getItem(`${selectionKey}:session`)
+        if (SESSION_TYPES.some(type => type === session) && session) setSessionType(session)
       }
     } catch { setEnqueueError('Cannot restore your event. Select it online.') }
-    if (!navigator.onLine) return () => { void stopScanner() }
+    return () => { void stopScanner() }
+  }, [selectionKey])
+
+  useEffect(() => {
+    if (!canSend) return
+    let active = true
     supabase
       .from('events')
       .select('*')
@@ -118,26 +107,37 @@ function Scanner({ uid }: { uid: string }) {
       .order('event_date', { ascending: false })
       .limit(50)
       .then(({ data, error }) => {
+        if (!active) return
         if (error) {
-          setFlash({ kind: 'err', text: error.message })
+          setEventError(`Cannot load events. Reconnect and reload. ${error.message}`)
           return
         }
+        setEventError('')
         setEvents(data ?? [])
-        if (saved && !data?.some(e => e.event_id === saved)) void pickEvent('')
+        const selected = data?.find(e => e.event_id === selectedEvent)
+        if (selectedEvent && !selected) {
+          void stopScanner()
+          void pickEvent('')
+          setEventError('The saved event is no longer available. Choose another event.')
+        } else if (selected) {
+          setSavedDate(selected.event_date)
+          try { localStorage.setItem(`${selectionKey}:${selectedEvent}:date`, selected.event_date) }
+          catch { setEnqueueError('Cannot save the event date. Keep this tab open.') }
+        }
       })
-    return () => {
-      void stopScanner()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+    return () => { active = false }
+  }, [canSend, currentOrgId, selectedEvent, selectionKey])
 
   async function pickEvent(eventId: string) {
+    setFeedback(null)
+    setHistoryError('')
     setSelectedEvent(eventId)
     const date = events.find(event => event.event_id === eventId)?.event_date ?? ''
     setSavedDate(date)
     try {
-      if (date) localStorage.setItem(`${SELECTED_EVENT_STORAGE_KEY}:${eventId}:date`, date)
-      localStorage.setItem(SELECTED_EVENT_STORAGE_KEY, eventId)
+      if (date) localStorage.setItem(`${selectionKey}:${eventId}:date`, date)
+      localStorage.setItem(selectionKey, eventId)
+      localStorage.setItem(`${selectionKey}:session`, sessionType)
     } catch {
       setEnqueueError('Cannot save event selection. Keep this tab open.')
     }
@@ -145,52 +145,35 @@ function Scanner({ uid }: { uid: string }) {
   }
 
   async function loadRecent(eventId: string) {
-    // Last 20 scans for the chosen event. Non-admin officers see only their own
-    // scans (attendance.scanned_by = users.id, written by both the record_scan RPC
-    // and Flask session['user_id']); admins keep the full event feed.
-    // Never rejects: a network/RLS hiccup here must NOT surface as an unhandled
-    // promise rejection (the mount lane calls this fire-and-forget, so a throw
-    // would trip the dev overlay / failed render). Swallow into the flash lane.
     try {
       let query = supabase
         .from('attendance')
         .select('id,student_id,student_name,section,session_type,scan_time,status')
+        .eq('org_id', currentOrgId)
         .eq('event_id', eventId)
       if (profile && !isAdmin(profile)) query = query.eq('scanned_by', profile.id)
       const { data, error } = await query
         .order('scan_time', { ascending: false })
         .limit(20)
-      if (!error) setRecent(data ?? [])
-    } catch (e) {
-      await flashMsg('err', `Recent scans unavailable: ${String(e)}`)
+      if (error) throw error
+      setHistoryError('')
+      setRecent(data ?? [])
+    } catch {
+      setHistoryError('Scan history could not refresh. Check your connection.')
     }
-  }
-
-  async function handleDecode(decodedText: string) {
-    if (processingRef.current) return
-    const payload = parseQrPayload(decodedText)
-    if (!payload) {
-      await flashMsg('err', 'Not a DIGITS QR code.')
-      return
-    }
-    if (payload.eventId !== selectedEvent) {
-      await flashMsg('err', 'QR code is for a different event.')
-      return
-    }
-    await performScan(payload.studentId)
   }
 
   async function performScan(studentId: string): Promise<boolean> {
     if (processingRef.current) return false
     setEnqueueError(null)
     if (!selectedEvent || !currentUserId || !currentOrgId) {
-      await flashMsg('err', 'Pick an event first.')
+      setFeedback({ status: 'failed', detail: 'Select an event first.' })
       return false
     }
     const captured = new Date()
     const today = manilaDate(captured)
     if (eventDate !== today) {
-      setFlash({ kind: 'err', text: eventDate
+      setFeedback({ status: 'failed', detail: eventDate
         ? `Event date: ${eventDate}. Today: ${today} PHT. Select today's event before scanning.`
         : 'Event date unavailable. Reconnect and select your event first.' })
       return false
@@ -207,52 +190,69 @@ function Scanner({ uid }: { uid: string }) {
 
     processingRef.current = true
     setBusy(true)
+    const detail = `${studentId} · ${SESSION_LABELS[sessionType]}`
+    let savedId: string | undefined
     try {
-      if (navigator.onLine && !paused()) {
-        const response = await Promise.resolve(supabase.rpc('record_scan', {
-          p_student_id: studentId, p_event_id: selectedEvent, p_session_type: sessionType,
-        })).catch(() => null)
-        if (response && !response.error && response.data?.status === 'ok') {
-          const res = response.data
-          void loadRecent(selectedEvent)
-          void flashMsg('ok', `✔ ${res.student_name ?? studentId} — ${res.attendance_status} (${SESSION_LABELS[sessionType]})`)
-          return true
-        }
-        if (response?.error && response.status > 0 && response.status < 500 && ![408, 429].includes(response.status)) {
-          void flashMsg('err', response.error.message)
-          return false
-        }
+      const capture = await enqueueScan(scanPayload)
+      if (capture.duplicate) {
+        setFeedback({ status: 'alreadyQueued', detail, id: capture.id })
+        return true
       }
-      const { duplicate } = await enqueueScan(scanPayload)
-      await refreshPending()
-      void flashMsg('ok', `${duplicate ? 'Already queued' : 'Queued'} ${studentId} for ${SESSION_LABELS[sessionType]}.`)
-      return true
+      savedId = capture.row.id
+      const ticket = { id: savedId, detail }
+      if (!navigator.onLine || paused()) {
+        setFeedback({ ...ticket, status: 'queued' })
+        return true
+      }
+      setFeedback({ ...ticket, status: 'sending' })
+      const result = await uploadScan(supabase, capture.row, paused)
+      setFeedback(result ? { ...ticket, ...result } : { ...ticket, status: 'queued' })
+      if (result?.status === 'synced' || result?.status === 'duplicate') void loadRecent(selectedEvent)
+      return result?.status !== 'rejected'
     } catch (err) {
+      if (savedId) {
+        setFeedback({ id: savedId, status: 'uncertain', detail: `${detail}. Check Review & sync before rescanning.` })
+        return true
+      }
       setEnqueueError(`Could not save scan. Retry: ${String(err)}`)
-      setFlash({ kind: 'err', text: `${studentId} was not saved offline. Retry.` })
+      setFeedback({ status: 'failed', detail: `${detail}. Check device storage and try again.` })
       return false
     } finally {
+      void refreshPending()
       processingRef.current = false
       setBusy(false)
     }
   }
 
+  const captureRef = useRef(performScan)
+  useLayoutEffect(() => { captureRef.current = performScan })
+
   async function startScanner() {
-    if (scannerRef.current) return
+    if (scannerRef.current || !selectedEvent) return
     const scanner = new Html5Qrcode('qr-scanner')
+    const filter = createCameraFilter()
     scannerRef.current = scanner
+    setScannerRunning(true)
+    setFeedback(null)
     try {
       await scanner.start(
         { facingMode: 'environment' },
         { fps: 10, qrbox: { width: 250, height: 250 } },
-        (text) => void handleDecode(text),
-        () => {
-          /* ignore per-frame errors */
-        }
+        text => {
+          if (scannerRef.current !== scanner) return
+          const payload = filter(text, processingRef.current)
+          if (payload === undefined) return
+          if (!payload) setFeedback({ status: 'failed', detail: 'Use an attendance QR code.' })
+          else if (payload.eventId !== selectedEvent) setFeedback({ status: 'failed', detail: 'Show the QR code for the selected event.' })
+          else void captureRef.current(payload.studentId)
+        },
+        () => {}
       )
-      setScannerRunning(true)
-    } catch (e) {
-      setFlash({ kind: 'err', text: `Camera unavailable: ${String(e)}` })
+      if (scannerRef.current !== scanner && scanner.isScanning) await scanner.stop()
+    } catch {
+      if (scannerRef.current !== scanner) return
+      setFeedback({ status: 'unavailable', detail: 'Allow camera access or enter a student ID below.' })
+      setScannerRunning(false)
       scannerRef.current = null
     }
   }
@@ -276,13 +276,6 @@ function Scanner({ uid }: { uid: string }) {
     }
     setScannerRunning(false)
   }
-
-  async function flashMsg(kind: 'ok' | 'err', text: string) {
-    setFlash({ kind, text })
-    await new Promise((r) => setTimeout(r, 2600))
-    setFlash((f) => (f?.text === text ? null : f))
-  }
-
 
   return (
     <div className="scan-container">
@@ -312,9 +305,10 @@ function Scanner({ uid }: { uid: string }) {
         </button>
         <span id="scan-mode-help" role="status">
           {offlineMode ? 'Saving scans on this device. Automatic sync paused. Use Review & Sync → Replay now to upload.'
-            : online ? 'New scans go directly to the server. Use Replay now for any saved scans.'
-            : 'No connection. Scans will queue and sync when this scanner reconnects.'}
+            : canSend ? 'Scans save on this device first, then upload.'
+            : 'Saving locally. Sync resumes after your officer account is verified online.'}
         </span>
+        {online && profileUnavailable && <button type="button" className="btn btn-secondary" onClick={() => void refreshProfile()}>Retry verification</button>}
         {modeError && <span role="alert">{modeError}</span>}
       </div>
       <div
@@ -332,7 +326,7 @@ function Scanner({ uid }: { uid: string }) {
         }}
       >
         <span style={{ fontWeight: 700, color: 'var(--maroon)', fontSize: 13 }}>Offline queue</span>
-        <span className="small muted">{profile?.student_id} · Org #{currentOrgId} · This browser only</span>
+        <span className="small muted">{officerLabel} · Org #{currentOrgId} · This browser only</span>
         <span className="badge badge-muted">{pendingCount ?? '—'} queued</span>
         {needsReviewCount > 0 && (
           <span
@@ -346,7 +340,7 @@ function Scanner({ uid }: { uid: string }) {
         <span className="small muted" role="status" aria-live="polite">
           {pendingCount === null ? readError || 'Reading queue…' : pendingCount === 0
             ? online
-              ? 'No local scans pending'
+              ? 'No scans waiting to upload'
               : 'Offline — no pending scans'
             : online
               ? `${pendingCount} scan(s) pending sync`
@@ -359,6 +353,7 @@ function Scanner({ uid }: { uid: string }) {
         )}
         <div style={{ flex: 1 }} />
         <Link className="btn btn-sm btn-ghost" to="/offline"><RefreshCw /> Review &amp; sync</Link>
+        <span role="status" className="small muted">{syncMessage}</span>
       </div>
 
       <div className="scan-card">
@@ -382,6 +377,7 @@ function Scanner({ uid }: { uid: string }) {
                 </option>
               ))}
             </select>
+            {eventError && <p role="alert">{eventError}</p>}
             {!selectedEvent && <p className="small muted">Choose an event before scanning. Completed and cancelled events are hidden.</p>}
           </div>
           <div className="form-group">
@@ -391,7 +387,12 @@ function Scanner({ uid }: { uid: string }) {
               disabled={scannerRunning || busy}
               className="form-control"
               value={sessionType}
-              onChange={(e) => setSessionType(e.target.value)}
+              onChange={e => {
+                setSessionType(e.target.value)
+                setFeedback(null)
+                try { localStorage.setItem(`${selectionKey}:session`, e.target.value) }
+                catch { setEnqueueError('Cannot save session type. Check it after reloading.') }
+              }}
             >
               {SESSION_TYPES.map((s) => (
                 <option key={s} value={s}>
@@ -404,17 +405,13 @@ function Scanner({ uid }: { uid: string }) {
 
         <div className="scanner-container">
           <div id="qr-scanner" />
-          <div
-            className={`scan-result ${flash ? (flash.kind === 'ok' ? 'success' : 'error') : ''}`}
-            role="status"
-            aria-live="polite"
-          >
-            {flash?.text ?? ''}
-          </div>
+          <ScanResult feedback={feedback ?? (scannerRunning
+            ? { status: 'ready', detail: 'Hold one QR code in the frame.' }
+            : { status: 'idle', detail: selectedEvent ? 'Start scanning or enter a student ID.' : 'Choose an event first.' })} />
         </div>
 
         <div className="scan-actions">
-          <button className="btn btn-primary" type="button" onClick={() => void startScanner()} disabled={scannerRunning}>
+          <button className="btn btn-primary" type="button" onClick={() => void startScanner()} disabled={!selectedEvent || scannerRunning || busy}>
             <Camera /> {scannerRunning ? 'Scanning…' : 'Start scanning'}
           </button>
           <button className="btn btn-secondary" type="button" onClick={() => void stopScanner()} disabled={!scannerRunning}>
@@ -428,7 +425,7 @@ function Scanner({ uid }: { uid: string }) {
             onSubmit={async (e) => {
               e.preventDefault()
               if (!/^\d{7}$/.test(manualId)) {
-                await flashMsg('err', 'Manual entry must be a 7-digit student ID.')
+                setFeedback({ status: 'failed', detail: 'Enter a 7-digit student ID.' })
                 return
               }
               if (await performScan(manualId)) setManualId('')
@@ -436,12 +433,13 @@ function Scanner({ uid }: { uid: string }) {
           >
             <div className="form-row">
               <div className="form-group">
+                <label htmlFor="manualStudentId">Student ID (7 digits)</label>
                 <input
                   type="text"
+                  inputMode="numeric"
                   id="manualStudentId"
                   value={manualId}
                   onChange={(e) => setManualId(e.target.value.replace(/\D/g, '').slice(0, 7))}
-                  placeholder="Student ID (7 digits)"
                   required
                   pattern="\d{7}"
                 />
@@ -462,11 +460,12 @@ function Scanner({ uid }: { uid: string }) {
       <div className="recent-scans">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
           <h2>Scan history</h2>
-          <span className="small muted">Recording as {profile?.student_id}</span>
+          <span className="small muted">Recording as {officerLabel}</span>
         </div>
         <div className="scan-list">
-          {recent.length === 0 ? (
-            <p className="empty-state">No scans recorded for this event yet.</p>
+          {historyError && <p role="status">{historyError}</p>}
+          {!historyError && recent.length === 0 ? (
+            <p className="empty-state">{canSend ? 'No scans recorded for this event yet.' : 'Reconnect to see recorded attendance. Local scans are in Review & sync.'}</p>
           ) : (
             recent.map((r) => (
               <div className="scan-item" key={r.id}>
@@ -487,7 +486,7 @@ function Scanner({ uid }: { uid: string }) {
       <div style={{ marginTop: 14, background: 'var(--gold-soft)', border: '1px solid var(--gold-border)', borderRadius: 12, padding: '12px 14px' }}>
         <p className="small" style={{ margin: 0, fontWeight: 700, color: 'var(--maroon)' }}>Offline guarantee</p>
         <p className="small muted" style={{ margin: '4px 0 0' }}>
-          Sign in and select an event online first. Keep this tab open while offline. Saved scans retain their original capture time. Review the queue on the{' '}
+          Sign in and select an event online first. Use the same account and browser to resume. Saved scans retain their original capture time. Review the queue on the{' '}
           <Link to="/offline">Offline page</Link>.
         </p>
       </div>

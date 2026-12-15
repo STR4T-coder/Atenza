@@ -1,7 +1,8 @@
 import { Suspense, lazy } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
-import RouteGuard, { AdminGuard, OfficerGuard } from './components/RouteGuard'
+import { ScanSyncProvider } from './context/ScanSync'
+import RouteGuard, { AdminGuard, OfficerGuard, ProfileUnavailable } from './components/RouteGuard'
 import Layout from './components/Layout'
 import RouteTitle from './components/RouteTitle'
 
@@ -35,8 +36,9 @@ const DashboardPickerPage = lazy(() => import('./views/DashboardPickerPage'))
  * signed-in users — same behaviour as the Flask `index()` view.
  */
 function HomeRoute() {
-  const { profile, loading } = useAuth()
+  const { profile, loading, profileUnavailable } = useAuth()
   if (loading) return <div className="spinner" />
+  if (profileUnavailable) return <ProfileUnavailable />
   if (!profile) return <LandingPage />
   return (
     <RouteGuard>
@@ -50,6 +52,7 @@ function HomeRoute() {
 function App() {
   return (
     <AuthProvider>
+      <ScanSyncProvider>
       <BrowserRouter>
         <RouteTitle />
         <Suspense fallback={<div className="spinner" />}>
@@ -184,11 +187,11 @@ function App() {
           <Route
             path="/offline"
             element={
-              <RouteGuard>
+              <OfficerGuard>
                 <Layout>
                   <OfflinePage />
                 </Layout>
-              </RouteGuard>
+              </OfficerGuard>
             }
           />
           <Route
@@ -255,6 +258,7 @@ function App() {
         </Routes>
         </Suspense>
       </BrowserRouter>
+      </ScanSyncProvider>
     </AuthProvider>
   )
 }

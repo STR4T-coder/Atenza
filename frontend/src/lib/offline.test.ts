@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { enqueueScan, listPendingScans, flushPendingScans } from './offline'
+import { enqueueScan, listPendingScans, flushPendingScans, uploadScan, readLegacyScans, recoverLegacyScan } from './offline'
 
 const scan = { org_id: 1, scanned_by: 2, auth_user_id: 'officer', student_id: '1234567',
   event_id: 'demo', session_type: 'am_in', scan_time: '2026-12-11T23:59:00Z' }
@@ -13,6 +13,78 @@ const replay = () => flushPendingScans(client, 2, 1, 'officer')
 
 beforeEach(() => { vi.stubGlobal('indexedDB', new IDBFactory()) })
 afterEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); vi.unstubAllGlobals() })
+
+it('keeps the same committed capture across interrupted direct upload and replay', async () => {
+  const capture = await enqueueScan(scan)
+  if (capture.duplicate) throw Error('Unexpected duplicate')
+  expect(await list()).toEqual([capture.row])
+  response.mockRejectedValueOnce(Error('connection dropped'))
+  expect((await uploadScan(client, capture.row))?.status).toBe('retryable')
+  response.mockResolvedValueOnce({ data: { client_scan_id: capture.row.id, status: 'synced' } })
+  expect((await replay()).synced).toBe(1)
+  expect(rpc.mock.calls[0]).toEqual(rpc.mock.calls[1])
+  expect(await list()).toEqual([])
+})
+
+it('shares a pending direct upload with replay instead of sending the capture twice', async () => {
+  await enqueueScan(scan)
+  const [row] = await list()
+  let release!: () => void
+  const waiting = new Promise<void>(resolve => { release = resolve })
+  response.mockImplementation(async () => {
+    await waiting
+    return { data: { client_scan_id: row.id, status: 'synced' } }
+  })
+  const direct = uploadScan(client, row)
+  const replayed = vi.fn()
+  const batch = flushPendingScans(client, 2, 1, 'officer', undefined, replayed)
+  await list()
+  release()
+  await Promise.all([direct, batch])
+  expect(rpc).toHaveBeenCalledTimes(1)
+  expect(replayed).toHaveBeenCalledWith(row, expect.objectContaining({ status: 'synced' }))
+  expect(await list()).toEqual([])
+  response.mockReset()
+})
+
+it('holds rule rejections outside bulk replay and permits a new capture or individual retry', async () => {
+  await enqueueScan(scan)
+  response.mockResolvedValueOnce({ error: { code: 'P0001', message: 'Session has not started yet' } })
+  expect((await replay()).rejected).toBe(1)
+  const [held] = await list()
+  expect(held.status).toBe('rejected')
+  await replay()
+  expect(rpc).toHaveBeenCalledTimes(1)
+  const later = { ...scan, scan_time: '2026-12-12T00:15:00Z' }
+  expect((await enqueueScan(later)).duplicate).toBe(false)
+  response.mockResolvedValueOnce({ data: { client_scan_id: held.id, status: 'duplicate' } })
+  await uploadScan(client, held)
+  expect(await list()).toMatchObject([later])
+})
+
+it('requires verified admin recovery and restores legacy captures once to the original officer', async () => {
+  const old = { ...scan, auth_user_id: undefined, id: crypto.randomUUID(), status: 'queued' }
+  await new Promise<void>((resolve, reject) => {
+    const req = indexedDB.open('digits-offline', 3)
+    req.onupgradeneeded = () => req.result.createObjectStore('pending_scans', { keyPath: 'id' }).add(old)
+    req.onerror = () => reject(req.error)
+    req.onsuccess = () => { req.result.close(); resolve() }
+  })
+  const [row] = await readLegacyScans(1)
+  expect(await readLegacyScans(2)).toEqual([])
+  expect(await list()).toEqual([])
+  const query = { eq: vi.fn().mockReturnThis(), single: async () => ({ data: { auth_user_id: 'officer' } }) }
+  const admin = { rpc: vi.fn().mockResolvedValueOnce({ data: false }).mockResolvedValue({ data: true }),
+    from: () => ({ select: () => query }) } as unknown as SupabaseClient
+  await expect(recoverLegacyScan(admin, row, 1)).rejects.toThrow('Administrator')
+  await recoverLegacyScan(admin, row, 1)
+  expect(await list()).toMatchObject([{ ...scan, id: old.id }])
+  expect(await readLegacyScans(1)).toEqual([])
+  response.mockResolvedValueOnce({ data: { client_scan_id: old.id, status: 'synced' } })
+  await replay()
+  await expect(recoverLegacyScan(admin, row, 1)).rejects.toThrow()
+  expect(await list()).toEqual([])
+})
 
 it('pauses automatic replay even during a session refresh but permits deliberate replay', async () => {
   await enqueueScan(scan)

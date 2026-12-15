@@ -55,7 +55,7 @@
 
   .sidebar-backdrop,.modal.open,.qr-result { animation:veil-in 180ms ease-out }
   .modal-content { animation:dialog-in 240ms var(--settle) }
-  .flash-message,.scan-result { animation:rise-in 160ms ease-out }
+  .flash-message { animation:rise-in 160ms ease-out }
   .theme-toggle > span { animation:sun-moon 320ms var(--settle) }
   @media (max-width:900px) {
     .sidebar.is-open { animation:drawer-in 240ms var(--settle) }
@@ -72,7 +72,7 @@
 }
 
 @media (prefers-reduced-motion:reduce) {
-  body :is(.scan-item,.qr-result,.spinner) { animation:none }
+  body :is(.qr-result,.spinner) { animation:none }
   body :is(.btn,.year-tab,.auth-pixel-reset,.close,.action-card,.quick-link,.picker-card) { transition:none }
   .picker-card:hover { transform:none }
 }

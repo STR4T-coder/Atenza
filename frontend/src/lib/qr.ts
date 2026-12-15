@@ -47,3 +47,22 @@ export function parseQrPayload(text: string): QrPayload | null {
   }
   return null
 }
+
+// One filter per camera run. Repeated frames extend the quiet period, even
+// during an upload. A different student never has to wait for that period.
+export function createCameraFilter() {
+  let lastKey = ''
+  let lastSeen = -Infinity
+  return (text: string, busy: boolean, now = performance.now()): QrPayload | null | undefined => {
+    const payload = parseQrPayload(text)
+    const key = payload ? JSON.stringify([payload.eventId, payload.studentId]) : `invalid:${text}`
+    if (key === lastKey && (busy || now - lastSeen < 1200)) {
+      lastSeen = now
+      return undefined
+    }
+    if (busy) return undefined
+    lastKey = key
+    lastSeen = now
+    return payload
+  }
+}

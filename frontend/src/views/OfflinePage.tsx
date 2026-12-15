@@ -3,13 +3,17 @@ import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { tableWrap } from '../lib/ui'
-import { useOfflineMode } from '../lib/useOfflineMode'
+import { useScanSync } from '../context/ScanSync'
+import type { ScannerIdentity } from '../lib/scannerIdentity'
 import { manilaTimestamp } from '../lib/attendanceDate'
 import ScanReviews from '../components/ScanReviews'
 import {
-  flushPendingScans,
   listPendingScans,
-  onNetworkChange,
+  legacyProject,
+  readLegacyScans,
+  recoverLegacyScan,
+  uploadScan,
+  type LegacyScan,
   type PendingScan,
   type ScanStatus,
 } from '../lib/offline'
@@ -18,38 +22,45 @@ const STATUS_LABEL: Record<ScanStatus, string> = {
   queued: 'Queued',
   retryable: 'Retryable',
   needs_review: 'Needs review',
+  rejected: 'Not recorded',
 }
 
 const STATUS_VARIANT: Record<ScanStatus, string> = {
   queued: 'badge-muted',
   retryable: 'badge-warning',
   needs_review: 'badge-warning',
+  rejected: 'badge-warning',
 }
 
 export default function OfflinePage() {
-  const { user, profile, roles } = useAuth()
-  if (!user || profile?.auth_user_id !== user.id || (!profile.is_admin && !roles.length)) {
-    return <p>Sign in with your officer account to review scans.</p>
-  }
-  return <Queue key={`${user.id}:${profile.org_id}:${profile.id}`} uid={user.id} />
+  const { scanner } = useAuth()
+  return scanner && <Queue key={`${scanner.auth_user_id}:${scanner.org_id}:${scanner.id}`} owner={scanner} />
 }
 
-function Queue({ uid }: { uid: string }) {
-  const { profile } = useAuth()
+function Queue({ owner }: { owner: ScannerIdentity }) {
+  const { profile, profileUnavailable, refreshProfile } = useAuth()
+  const { auth_user_id: uid, id: currentUserId, org_id: currentOrgId } = owner
+  const { online, canSend, offlineMode, syncing, message, revision, replay } = useScanSync()
   const { hash, key } = useLocation()
   const [readError, setReadError] = useState('Reading queue…')
-  const [online, setOnline] = useState(navigator.onLine)
   const [pending, setPending] = useState<PendingScan[]>([])
-  const [flushing, setFlushing] = useState(false)
-  const [revision, setRevision] = useState(0)
+  const [legacy, setLegacy] = useState<LegacyScan[]>([])
+  const [legacyError, setLegacyError] = useState('')
+  const replayable = pending.filter(p => p.status === 'queued' || p.status === 'retryable').length
+  const [working, setWorking] = useState(false)
+  const flushing = working || syncing
+  const [reviewRevision, setReviewRevision] = useState(0)
   const [result, setResult] = useState<{
     kind: 'ok' | 'warn' | 'err'
     text: string
   } | null>(null)
 
-  const currentUserId = profile?.id ?? null
-  const currentOrgId = profile?.org_id ?? null
-  const { enabled: offlineMode } = useOfflineMode(uid, currentOrgId, currentUserId)
+  useEffect(() => {
+    if (!legacyProject || !currentOrgId || !canSend) return
+    void readLegacyScans(currentOrgId).then(setLegacy).catch(() => {
+      setLegacyError('Could not check this browser for older scans. Keep browser data and contact an administrator.')
+    })
+  }, [currentOrgId, canSend])
 
   const refresh = useCallback(async () => {
     try {
@@ -60,37 +71,48 @@ function Queue({ uid }: { uid: string }) {
 
   useEffect(() => {
     void refresh()
-    const unsub = onNetworkChange((o) => {
-      setOnline(o)
-      if (o) void refresh()
-    })
     window.addEventListener('focus', refresh)
-    return () => { unsub(); window.removeEventListener('focus', refresh) }
-  }, [refresh])
+    return () => window.removeEventListener('focus', refresh)
+  }, [refresh, revision])
 
   // The sidebar targets server reviews; the scanner's Review & Sync link
   // opens the local queue instead. Re-selecting the active link works too.
   useEffect(() => {
-    const target = hash === '#reviews' && online ? 'reviews' : 'queued-scans'
+    const target = hash === '#reviews' && canSend ? 'reviews' : 'queued-scans'
     document.getElementById(target)?.scrollIntoView({ block: 'start' })
-  }, [hash, key, online])
+  }, [hash, key, canSend])
 
-  async function replay() {
-    setFlushing(true)
+  async function recover(row: LegacyScan) {
+    if (!currentOrgId || !window.confirm(`Have you checked the original officer #${row.scanned_by} and attendance history for ${row.student_id}? Restore this scan to that officer’s queue?`)) return
+    setWorking(true)
+    setLegacyError('')
+    try {
+      await recoverLegacyScan(supabase, row, currentOrgId)
+      setLegacy(old => old.filter(item => item.id !== row.id))
+      setResult({ kind: 'ok', text: `Restored ${row.student_id}. Officer #${row.scanned_by} must sign in on this browser and replay the scan.` })
+      await refresh()
+    } catch (error) {
+      setLegacyError(`Original scan retained. Check for an existing queued scan. ${String(error)}`)
+    } finally {
+      setWorking(false)
+    }
+  }
+
+  async function retryRejected(rejected: PendingScan) {
+    setWorking(true)
     setResult(null)
     try {
-      const { synced, duplicate, needs_review, dismissed, retryable } =
-        await flushPendingScans(supabase, currentUserId, currentOrgId, uid)
-      setResult({
-        kind: retryable || needs_review || dismissed ? 'warn' : 'ok',
-        text: `Synced ${synced}, duplicates ${duplicate}, retry ${retryable}, sent for review ${needs_review}, dismissed ${dismissed}.`,
-      })
+      const receipt = await uploadScan(supabase, rejected)
+      if (receipt) setResult('reason' in receipt
+        ? { kind: 'warn', text: `Still held for review: ${receipt.reason}` }
+        : { kind: receipt.status === 'synced' || receipt.status === 'duplicate' ? 'ok' : 'warn',
+            text: `${rejected.student_id}: ${receipt.status.replace('_', ' ')}.` })
     } catch (e) {
       setResult({ kind: 'err', text: `Replay interrupted: ${String(e)}` })
     } finally {
       await refresh()
-      setRevision(v => v + 1)
-      setFlushing(false)
+      setReviewRevision(v => v + 1)
+      setWorking(false)
     }
   }
 
@@ -100,13 +122,14 @@ function Queue({ uid }: { uid: string }) {
         <div>
           <div className="kicker">{online ? 'Online' : 'Offline'}</div>
           <h1>Scan Reviews</h1>
-          <p>Local queue · {profile?.student_id} · Org #{currentOrgId} · This browser only</p>
+          <p>Local queue · {profile?.student_id ?? `Officer #${currentUserId}`} · Org #{currentOrgId} · This browser only</p>
           {offlineMode && <p className="badge badge-warning">Offline Mode ON · Automatic sync paused. Replay now uploads saved scans when connected.</p>}
           <p className="welcome-sub">
-            {online
+            {canSend
               ? 'Replay queued scans. Completed events require independent administrator review.'
-              : 'The app shell is cached. You can still scan QR codes — they queue locally.'}
+              : 'Local scans are available. Uploads require an online officer check.'}
           </p>
+          {online && profileUnavailable && <button className="btn btn-secondary" onClick={() => void refreshProfile()}>Retry verification</button>}
         </div>
         <div className="header-actions">
           <Link to="/scan" className="btn btn-primary">Go to Scanner</Link>
@@ -117,9 +140,24 @@ function Queue({ uid }: { uid: string }) {
       <section id="queued-scans" className="events-section" style={{ scrollMarginTop: 90 }}>
         <div className="section-header">
           <h2>Queued scans</h2>
-          <span className="badge badge-muted">{readError ? '—' : pending.length} pending</span>
+          <span className="badge badge-muted">{readError ? '—' : replayable} pending</span>
         </div>
 
+        {legacyError && <p role="alert">{legacyError}</p>}
+        {legacy.length > 0 && <div className="flash-message flash-warning">
+          <strong>Older scans found on this device</strong>
+          <p>These scans have no verified login. Keep this browser’s data and have an administrator check the original officer and attendance history before recovery.</p>
+          {!!profile?.is_admin && <details>
+            <summary>Review {legacy.length} older scans for this organization</summary>
+            <ul>{legacy.map(row => <li key={row.id}>
+              Officer #{row.scanned_by} · {row.student_id} · {row.event_id} · {row.session_type} · {manilaTimestamp(row.scan_time)}{' '}
+              <button type="button" className="btn btn-sm btn-secondary" disabled={!canSend || flushing}
+                onClick={() => void recover(row)}>Restore to officer queue</button>
+            </li>)}</ul>
+          </details>}
+        </div>}
+
+        <div role="status">{syncing ? 'Checking saved scans…' : message}</div>
         {result && (
           <div
             className={`flash-message flash-${result.kind === 'ok' ? 'success' : result.kind === 'err' ? 'danger' : 'warning'}`}
@@ -165,6 +203,11 @@ function Queue({ uid }: { uid: string }) {
                         {p.error_message === 'Attendance only recorded on the event date'
                           ? 'Scan and event dates differ (PHT). Confirm the event date with an admin before replaying.'
                           : p.error_message || '—'}
+                        {p.status === 'rejected' && <div>
+                          Correct the issue before retrying, or scan again for a new capture time.
+                          <button type="button" className="btn btn-sm btn-secondary" disabled={flushing || !canSend}
+                            onClick={() => void retryRejected(p)}>Retry original scan</button>
+                        </div>}
                       </td>
                     </tr>
                   ))}
@@ -174,20 +217,20 @@ function Queue({ uid }: { uid: string }) {
             <button
               className="btn btn-primary"
               type="button"
-              onClick={() => void replay()}
-              disabled={flushing || !online}
+              onClick={() => { setResult(null); void replay(true) }}
+              disabled={flushing || !canSend || !replayable}
               aria-busy={flushing}
             >
               {flushing ? 'Replaying…' : '🔄 Replay now'}
             </button>
             <p className="small muted" style={{ marginTop: 8 }}>
-              Scans stay on this device until the server confirms a result or accepts them for review.
+              Replay skips rejected scans. They stay on this device for individual review.
             </p>
           </>
         )}
       </section>
 
-      {online && currentOrgId && currentUserId && <ScanReviews key={key} org={currentOrgId} officer={currentUserId} revision={revision} />}
+      {canSend && <ScanReviews key={key} org={currentOrgId} officer={currentUserId} revision={revision + reviewRevision} />}
       <section className="events-section" style={{ background: 'var(--gold-soft)', borderColor: 'var(--gold-border)' }}>
         <h3 style={{ color: 'var(--maroon)', fontSize: 14, fontWeight: 800, marginBottom: 6 }}>How offline mode works</h3>
         <p className="small muted" style={{ margin: 0, lineHeight: 1.6 }}>

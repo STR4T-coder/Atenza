@@ -16,7 +16,7 @@ type Mode = 'signin' | 'forgot'
  * is the original one — `styles/legacy.css` supplies every rule.
  */
 export default function LoginPage() {
-  const { signIn, googleSignIn, recovery } = useAuth()
+  const { signIn, googleSignIn, recovery, session } = useAuth()
   const navigate = useNavigate()
   const [mode, setMode] = useState<Mode>('signin')
   const [email, setEmail] = useState('')
@@ -31,7 +31,8 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (recovery) navigate('/reset-password', { replace: true })
-  }, [recovery, navigate])
+    else if (session) navigate('/', { replace: true })
+  }, [recovery, session, navigate])
 
   async function signin(e: React.FormEvent) {
     e.preventDefault()

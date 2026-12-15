@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { useNavigate, Link, Navigate } from 'react-router-dom'
 import PublicLayout from '../components/PublicLayout'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
@@ -9,15 +9,14 @@ type Step = 'credentials' | 'profile' | 'done'
 
 /** Port of `templates/register_email.html` + `templates/register.html`. */
 export default function RegisterPage() {
-  const { signUp, refreshProfile } = useAuth()
+  const { signUp, refreshProfile, session, profile, profileUnavailable, loading: checking, signOut } = useAuth()
   const navigate = useNavigate()
 
-  const [step, setStep] = useState<Step>('credentials')
+  const [confirmationSent, setConfirmationSent] = useState(false)
+  const step: Step = session ? 'profile' : confirmationSent ? 'done' : 'credentials'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
-  const [pendingUserId, setPendingUserId] = useState<string | null>(null)
-  const [needsConfirmation, setNeedsConfirmation] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [info, setInfo] = useState<string | null>(null)
@@ -49,9 +48,7 @@ export default function RegisterPage() {
       setError(res.error)
       return
     }
-    setPendingUserId(res.userId)
-    setNeedsConfirmation(res.needsConfirmation)
-    setStep('profile')
+    setConfirmationSent(res.needsConfirmation)
   }
 
   async function submitProfile(e: React.FormEvent) {
@@ -62,10 +59,11 @@ export default function RegisterPage() {
       setError('Student ID must be 7 digits (e.g., 2402417).')
       return
     }
-    if (!pendingUserId) {
-      setError('Missing auth identity. Please start over.')
+    if (!session?.user.email) {
+      setError('Confirm your email and sign in to finish registration.')
       return
     }
+    const accountEmail = session.user.email.toLowerCase()
     setLoading(true)
 
     // Check the student ID is unique on the local side. A pre-imported profile
@@ -90,43 +88,40 @@ export default function RegisterPage() {
       section,
       year_level: year,
       gender,
-      email: email.toLowerCase(),
+      email: accountEmail,
       contact: contact.trim() || null,
       password_hash: null,
-      is_verified: needsConfirmation ? 0 : 1,
+      is_verified: 1,
       is_active: 1,
       is_admin: 0,
-      auth_user_id: pendingUserId,
+      auth_user_id: session.user.id,
       created_at: new Date().toISOString(),
     })
+    if (insertError && insertError.code !== '23505') {
+      setLoading(false)
+      setError(insertError.code === '42501' ? 'Profile not saved. Sign in again and retry. If this continues, contact a DIGITS administrator.' : insertError.message)
+      return
+    }
     if (insertError) {
       // Duplicate student_id from a bulk import → claim that profile instead.
       const { error: claimError } = await supabase.rpc('claim_profile', {
         p_student_id: studentId,
-        p_email: email.toLowerCase(),
+        p_email: accountEmail,
       })
       setLoading(false)
       if (claimError) {
-        setError(`Failed to save profile: ${insertError.message}`)
+        setError(`Failed to link profile: ${claimError.message}`)
         return
       }
     }
     setLoading(false)
-    if (insertError && !needsConfirmation) {
-      await refreshProfile()
-      navigate('/')
-      return
-    }
-
-    if (needsConfirmation) {
-      setStep('done')
-    } else {
-      await refreshProfile()
-      navigate('/')
-    }
+    await refreshProfile()
+    navigate('/')
   }
 
   const sections = YEAR_SECTIONS[year] ?? []
+  if (checking) return <p role="status">Checking account…</p>
+  if (profile || profileUnavailable) return <Navigate to="/" replace />
 
   if (step === 'done') {
     return (
@@ -138,8 +133,7 @@ export default function RegisterPage() {
               <p>One more step to activate your account</p>
             </div>
             <div className="flash-message flash-success" role="status">
-              Account created! Supabase sent a confirmation link to <strong>{email}</strong>. Click
-              it, then sign in.
+              Check <strong>{email}</strong> for a confirmation link. Confirm your email, then sign in to complete your student profile.
             </div>
             <Link className="btn btn-primary btn-block" to="/login" style={{ marginTop: 14 }}>
               Go to sign in
@@ -219,10 +213,10 @@ export default function RegisterPage() {
               <div className="form-section">
                 <h3>Account Email</h3>
                 <div className="form-group">
-                  <div className="static-email" aria-label="Confirmed account email">{email}</div>
+                  <div className="static-email" aria-label="Confirmed account email">{session?.user.email}</div>
                   <small>
-                    <button type="button" className="btn btn-link" onClick={() => setStep('credentials')}>
-                      Change email
+                    <button type="button" className="btn btn-link" disabled={loading} onClick={() => void signOut()}>
+                      Sign out
                     </button>
                   </small>
                 </div>

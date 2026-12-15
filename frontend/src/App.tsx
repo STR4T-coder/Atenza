@@ -36,9 +36,10 @@ const DashboardPickerPage = lazy(() => import('./views/DashboardPickerPage'))
  * signed-in users — same behaviour as the Flask `index()` view.
  */
 function HomeRoute() {
-  const { profile, loading, profileUnavailable } = useAuth()
+  const { profile, loading, profileUnavailable, user } = useAuth()
   if (loading) return <div className="spinner" />
   if (profileUnavailable) return <ProfileUnavailable />
+  if (!profile && user?.app_metadata.provider === 'email') return <Navigate to="/register" replace />
   if (!profile) return <LandingPage />
   return (
     <RouteGuard>

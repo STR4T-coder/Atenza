@@ -21,6 +21,7 @@ qr_codes/
 frontend/node_modules/
 frontend/dist/
 frontend/supabase/fresh/atenza-init.sql
+frontend/supabase/**/*.local.sql
 
 # Hono API (Cloudflare Worker)
 backend/node_modules/

@@ -1,8 +1,10 @@
 # Atenza — DIGITS QR Attendance
 
+**Open Atenza:** <https://digits-attendance.pages.dev/>
+
 Atenza records attendance at DIGITS events. Students show an event QR code, officers scan it at arrival and departure, and the team reviews attendance before issuing sanctions.
 
-**[Open Atenza](https://digits-attendance.pages.dev/)** · [Event-day guide](#event-day-guide) · [Troubleshooting](#troubleshooting) · [Developer setup](#developer-setup)
+[Event-day guide](#event-day-guide) · [Troubleshooting](#troubleshooting) · [Developer setup](#developer-setup)
 
 ## Event-day guide
 
@@ -56,7 +58,7 @@ Administrators, the President, Treasurers, Auditors and their finance deputies c
 
 ## Developer setup
 
-> **[Staging](https://atenza-staging.pages.dev/) and production share the same Supabase database and API.** Use an isolated project and synthetic accounts for write tests, migrations and load tests.
+> **Treat the existing [staging](https://atenza-staging.pages.dev/) site as production until the cutover below is verified.** Restrict access during the transition. Use only synthetic accounts in an isolated project for write tests.
 
 ### Run the web app locally
 
@@ -84,7 +86,18 @@ For scanner issues, start with the [offline queue](frontend/src/lib/offline.ts) 
 
 ### Deployment
 
-GitHub Actions publishes the web app to Cloudflare Pages from [staging](.github/workflows/staging-pages.yml) and [main](.github/workflows/deploy-cloudflare-pages.yml). Check the Worker’s Supabase target before deploying backend changes: the checked-in [Worker configuration](backend/wrangler.toml) points to a different project from the Pages workflows.
+### Cloudflare environment cutover
+
+Create protected GitHub environments `production` (main only) and `staging` (staging only). Configure `CLOUDFLARE_ACCOUNT_ID` in each. Use distinct Cloudflare tokens with Pages or Workers permissions limited to their task. Remove the previous shared token once cutover is verified.
+
+| Environment | Pages project → Worker | Environment secrets |
+| --- | --- | --- |
+| production | `digits-attendance` → `atenza-api` | `PRODUCTION_PAGES_TOKEN`, `PRODUCTION_WORKER_TOKEN`, `PRODUCTION_SUPABASE_ANON_KEY` |
+| staging | `atenza-staging` → `atenza-api-test` | `STAGING_PAGES_TOKEN`, `STAGING_WORKER_TOKEN`, `STAGING_SUPABASE_ANON_KEY` |
+
+1. Provision a **new** test Supabase project and set the staging environment variable `STAGING_SUPABASE_URL` to its HTTPS project URL without a trailing slash. Replace the old staging publishable key. Use separate Auth redirect allowlists. Production stays on `wtipcfahcisbbifqtowl`.
+2. Set each Worker's `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` directly on its matching Worker. Never put privileged keys in Pages. Verify the Worker URL and bindings before allowing Pages deployment. Use the existing Pages projects; CI does not create them.
+3. Test staging first. Verify migrations 021–025 before switching production Pages. Keep `atenza-api-staging` pointed at its original project until existing clients migrate, then retire it and revoke obsolete credentials. Remove or protect historical staging previews still targeting production.
 
 ## Future plans
 

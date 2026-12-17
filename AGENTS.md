@@ -9,13 +9,13 @@
 - Worker runtime secrets: `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, optional `ANDROID_SHA256_CERT_FINGERPRINT` (set with `wrangler secret put`); `SUPABASE_URL`/`ANDROID_PACKAGE_NAME` live in `backend/wrangler.toml`.
 - Frontend key files: `frontend/src/lib/{supabase,api,types,qr,csv,offline,ui}.ts`, `context/AuthContext.tsx`, `views/*` (React pages), `components/{Layout,RouteGuard,RouteTitle,SignInCard}.tsx`.
 - **Styling (Tailwind v4)**: `@tailwindcss/vite`, imported from `frontend/src/index.css`. Preflight is deliberately OFF; `utilities.css` is imported UNLAYERED (unlayered author CSS beats `@layer`, which previously killed `p-*`/`m-*`/`font-*`). Reuse presets in `frontend/src/lib/ui.ts`; never compose utilities setting the same property. Colour roles: `brand` fill only, `brand-hover` hover fill, `brand-soft` text/links only. `muted` = `#94a3b8`. Every `<table>` must be wrapped in the `tableWrap` preset (<=760px rule pins `min-width: 34rem`; without a scrolling ancestor columns are clipped by `overflow-x: hidden`).
-- DB source of truth: `frontend/supabase/migrations/`. Supabase project: `https://fhlnfuypgylfabfjjjmz.supabase.co` (`fhlnfuypgylfabfjjjmz`). `frontend/.env.local` and root `.env` (gitignored) hold `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ACCESS_TOKEN`, `DATABASE_URL`.
+- DB source of truth: `frontend/supabase/migrations/`. Canonical Supabase project: `https://wtipcfahcisbbifqtowl.supabase.co`. Use matching keys and keep privileged credentials out of frontend configuration.
 
 ## Setup & Run (Windows)
 ```powershell
 cd frontend
 npm.cmd install
-$env:VITE_SUPABASE_URL="https://fhlnfuypgylfabfjjjmz.supabase.co"
+$env:VITE_SUPABASE_URL="https://wtipcfahcisbbifqtowl.supabase.co"
 $env:VITE_SUPABASE_ANON_KEY="<anon key from root .env>"
 npm.cmd run dev        # http://localhost:4321
 npm.cmd run build      # astro build (emits sw.js + manifest)
@@ -39,8 +39,8 @@ npm.cmd run deploy     # wrangler deploy
 
 ## Default Credentials & Auth
 - Admin: Supabase Auth user `admin@digits.edu.ph` (default password is NOT published — reset it on first login via the Supabase Dashboard or `seed-admin.mjs`), linked to `public.users` id 772, `student_id ADMIN001`, `is_admin=1`.
-- Registration validates a 7-digit numeric `student_id`, matches `year_level`/`section`, stores the photo as a base64 data URI, then inserts via `bulk_import_profiles`/`claim_profile` or a plain insert. New sign-ups call `admin.create_user(email_confirm=True)` - free tier does not email (rate-limited) but still creates the Auth identity.
-- **Google OAuth shipped but provider not enabled in Dashboard**: `/login` "Continue with Google" -> `AuthContext.googleSignIn()` (`signInWithOAuth` redirect) -> `RouteGuard` bounces `profile===null` to `/link-profile` -> `LinkProfilePage` posts `link_google_identity(p_student_id, p_email)` -> `/`. Activating requires a Google Cloud OAuth client ID (authorized JS origin `https://fhlnfuypgylfabfjjjmz.supabase.co`, redirect URI `.../auth/v1/callback`) in Authentication -> Providers. RPC rules: unauthenticated/JWT-email-mismatch/unconfirmed-email refused; profile must be unclaimed or caller's; email must equal profile email or share its domain; one identity holds exactly one profile.
+- Registration requires confirmed email. Migration 024 provides `register_student` for atomic creation or exact email matching. For missing addresses, administrators must verify identity and assign the address before linking.
+- Google OAuth callback: `https://wtipcfahcisbbifqtowl.supabase.co/auth/v1/callback`. Linking requires a confirmed exact email match.
 - Session state lives in the Supabase JWT; `loadProfile()` refreshes `profile` + `roles` on mount and on every auth event. Right-nav unread badge polls `/notifications` every 5s.
 - Route guards: `RouteGuard` (login) + `AdminGuard` (`/admin`, gated by `canAccessAdminPanel`).
 
@@ -71,8 +71,7 @@ npm.cmd run deploy     # wrangler deploy
 - 14 tables: `users`, `officer_roles` (UNIQUE user_id+role), `events` (`event_id` `EVT-YYYYMMDD-XXXXXX`), `attendance` (`record_id` UNIQUE `ATT-...`), `attendance_summary` (UNIQUE student_id+event_id), `announcements`, `notifications`, `audit_logs`, `report_exports`, `sanctions`, plus `attendance_sync_attempts`, `duplicate_scan_reviews`, `organizations`, `memberships`.
 - **Schema/RPC changes**: add or edit a numbered file under `frontend/supabase/migrations/` and apply against the Supabase DB. Inventory: `001` RLS + core RPCs; `002` admin/bulk/claim + Deputy PIO; `003`; `004` announcements; `005` analytics; `006` Google link; `007` admin-tier `current_is_admin`; `008` one active role per user; `009_attendance_scan_unique` + `009_scan_local_timezone` (two files share 009, both applied); `010` offline sync ledger + duplicate review; `011` `scanned_by NOT NULL`; `012` admin `delete_all_members`/`delete_all_roles`; `013` `delete_event`; `014` org foundations; `015` memberships; `016_org_scoped_rls` isolation boundary; `016b_org_scope_rpcs` RPC org-scoping; `017` provisioning; `018` event gate restricted to admin tier; `019` sanctions (50-peso penalty for missed/incomplete attendance). No migration runner - migrations must be idempotent and hand-applied.
 - Function bodies use `$$` (safe via `psql -f`; never pass dollar-quoting through `psql -c` on Windows PowerShell).
-- DB admin (Windows, psycopg2 is AppControl-blocked): `C:\Program Files\PostgreSQL\18\bin\psql.exe -h aws-0-ap-southeast-1.pooler.supabase.com -p 5432 -U postgres.fhlnfuypgylfabfjjjmz -d postgres` with `PGPASSWORD` from root `.env`. Write SQL to a temp file and use `psql -f` (avoid `-c` with `$`/backticks).
-- Local Postgres service `postgresql-x64-18` (`digits_attendance`) is not the canonical DB. Supabase project `fhlnfuypgylfabfjjjmz` is canonical. Free projects pause after ~1 week of inactivity - keep warm.
+- Use connection details from the canonical project's dashboard. Local PostgreSQL is for isolated tests only.
 - Legacy Flask `init_db()` is out of scope for schema. Edit migrations and apply them.
 
 ## Android APK (TWA at repo root)

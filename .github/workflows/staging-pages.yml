@@ -43,7 +43,9 @@ jobs:
           if (!res.ok) throw Error(`Staging Auth returned ${res.status}`)
           JS
           npm run build
-          printf '/*\n  X-Robots-Tag: noindex, nofollow\n' >> dist/_headers
+          sed -i '1a\  X-Robots-Tag: noindex, nofollow' dist/_headers
+          test "$(grep -Fxc '/*' dist/_headers)" = 1
+          grep -q 'Content-Security-Policy:.*sha256-' dist/_headers
       - run: npm run test
       - working-directory: backend
         run: npm ci --ignore-scripts

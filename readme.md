@@ -86,6 +86,14 @@ For scanner issues, start with the [offline queue](frontend/src/lib/offline.ts) 
 
 ### Deployment
 
+### Release through staging
+
+1. Push the release candidate to `staging`. In GitHub Actions, wait for **CI** to pass, including the Worker and Pages deployments. Pull requests run checks only.
+2. Check sign-in, scanning, offline replay and report printing with synthetic accounts on staging.
+3. Promote the same files to `main`. CI repeats the checks and requires a successful staging run for the current staging tip. A merge commit is fine if its file tree matches staging exactly.
+
+If staging has moved, test the new candidate before promoting it. If the staging run was still in progress, wait for success and rerun the failed release check on `main`. The Worker deploys before Pages; a Pages failure does not roll the Worker back.
+
 ### Cloudflare environment cutover
 
 Create protected GitHub environments `production` (main only) and `staging` (staging only). Configure `CLOUDFLARE_ACCOUNT_ID` in each. Use distinct Cloudflare tokens with Pages or Workers permissions limited to their task. Remove the previous shared token once cutover is verified.

@@ -1,7 +1,6 @@
 name: Atenza staging frontend
 on:
-  push:
-    branches: [staging]
+  workflow_call:
 
 permissions:
   contents: read
@@ -11,6 +10,7 @@ concurrency:
 
 jobs:
   staging:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
     environment: staging
     runs-on: ubuntu-latest
     defaults:

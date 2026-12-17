@@ -1,18 +1,14 @@
 name: Deploy API to Cloudflare Workers
 
 on:
-  push:
-    branches: [main, staging]
-    paths:
-      - 'backend/**'
-      - '.github/workflows/deploy-cloudflare-worker.yml'
-      - '.github/scripts/check-staging.sh'
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
   deploy:
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging')
     environment: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
     runs-on: ubuntu-latest
     defaults:
@@ -28,8 +24,6 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm run test
       # Runtime secrets (SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY,
       # ANDROID_SHA256_CERT_FINGERPRINT) must be set once with
       # `wrangler secret put <NAME>` or in the Cloudflare dashboard.

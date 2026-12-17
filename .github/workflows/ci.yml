@@ -2,8 +2,15 @@ name: CI
 
 on:
   push:
-    branches: [main, feat/multi-tenant-org-scoping]
+    branches: [main, staging, feat/multi-tenant-org-scoping]
   pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: atenza-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   frontend:
@@ -20,6 +27,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run lint
+      - run: npx --no-install tsc --noEmit
       - run: npm run test
       - run: npm run build
 
@@ -49,3 +57,52 @@ jobs:
           python-version: '3.11'
       - run: pip install -r requirements.txt
       - run: python -m py_compile app.py
+
+  release-check:
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging')
+    needs: [frontend, backend, python]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Verify branch tip and staging promotion
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          tip=$(gh api "$repo/commits/$GITHUB_REF_NAME" --jq .sha)
+          if [[ "$tip" != "$GITHUB_SHA" ]]; then
+            echo '::error::A newer commit superseded this release.'
+            exit 1
+          fi
+          if [[ "$GITHUB_REF_NAME" == main ]]; then
+            staging=$(gh api "$repo/commits/staging" --jq .sha)
+            # Merge commits may have different IDs but must contain the exact tested files.
+            main_tree=$(gh api "$repo/git/commits/$GITHUB_SHA" --jq .tree.sha)
+            staging_tree=$(gh api "$repo/git/commits/$staging" --jq .tree.sha)
+            if [[ "$main_tree" != "$staging_tree" ]]; then
+              echo '::error::Production differs from staging. Deploy the same files to staging first.'
+              exit 1
+            fi
+            status=$(gh api "$repo/actions/workflows/ci.yml/runs?branch=staging&event=push&head_sha=$staging&per_page=1" --jq '.workflow_runs[0].conclusion // "missing or incomplete"')
+            if [[ "$status" != success ]]; then
+              echo "::error::Staging CI for $staging is $status. Finish staging and rerun this job."
+              exit 1
+            fi
+          fi
+
+  worker:
+    needs: release-check
+    uses: ./.github/workflows/deploy-cloudflare-worker.yml
+
+  staging-pages:
+    if: github.ref == 'refs/heads/staging'
+    needs: worker
+    uses: ./.github/workflows/staging-pages.yml
+
+  production-pages:
+    if: github.ref == 'refs/heads/main'
+    needs: worker
+    uses: ./.github/workflows/deploy-cloudflare-pages.yml

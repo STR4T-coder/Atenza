@@ -262,8 +262,9 @@ async function downloadReport(report: SavedReport) {
         <h1>DIGITS Attendance Report ${eventId ? `— ${escapeHtml(eventId)}` : ''}</h1>
         <table><thead><tr><th>Date</th><th>Timestamp</th><th>Name</th><th>Section</th><th>Event</th><th>Session</th><th>Status</th></tr></thead>
         <tbody>${body || '<tr><td colspan="7">No attendance rows.</td></tr>'}</tbody></table>
-        <script>window.onload=function(){window.print()}</script></body></html>`)
+        </body></html>`)
       win.document.close()
+      win.print()
     } catch (error) {
       await flashMsg('err', error instanceof Error ? error.message : String(error))
     } finally {

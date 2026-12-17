@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -eu
-if [[ ! ${VITE_SUPABASE_URL:-} =~ ^https://[a-z0-9]{20}\.supabase\.co$ || ${VITE_SUPABASE_URL:-} == https://wtipcfahcisbbifqtowl.supabase.co || ${VITE_SUPABASE_URL:-} == https://fhlnfuypgylfabfjjjmz.supabase.co ]]; then
-  echo 'Set STAGING_SUPABASE_URL to a separate test project.' >&2
+if [[ ${VITE_SUPABASE_URL:-} != 'https://dvnsnsfcltfoysfslxnu.supabase.co' ]]; then
+  echo 'STAGING_SUPABASE_URL must match the approved Atenza staging project.' >&2
   exit 1
 fi

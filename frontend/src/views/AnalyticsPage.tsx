@@ -199,8 +199,9 @@ function AttendanceAnalytics() {
       <p>Total scans: ${totalScans} • Present: ${totalPresent}</p>
       <table><thead><tr><th>Event</th><th>ID</th><th>Date</th><th>Scans</th><th>Present</th><th>Late</th></tr></thead>
       <tbody>${body || '<tr><td colspan="6">No events.</td></tr>'}</tbody></table>
-      <script>window.onload=function(){window.print()}</script></body></html>`)
+      </body></html>`)
     win.document.close()
+    win.print()
   }
 
   if (representative || error?.includes('Class Representatives'))

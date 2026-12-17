@@ -128,8 +128,9 @@ export default function ArchivePage() {
         <h1>DIGITS Attendance — ${escapeHtml(eventName)}</h1>
         <table><thead><tr><th>Date</th><th>Timestamp</th><th>Name</th><th>Section</th><th>Session</th><th>Status</th></tr></thead>
         <tbody>${body || '<tr><td colspan="6">No attendance rows.</td></tr>'}</tbody></table>
-        <script>window.onload=function(){window.print()}</script></body></html>`)
+        </body></html>`)
       win.document.close()
+      win.print()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {

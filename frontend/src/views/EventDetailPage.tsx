@@ -158,8 +158,9 @@ export default function EventDetailPage() {
       <p>${escapeHtml(eventId ?? '')} • ${escapeHtml(event?.event_date ?? '')}</p>
       <table><thead><tr><th>Student ID</th><th>Name</th><th>Section</th><th>AM</th><th>PM</th><th>Overall</th></tr></thead>
       <tbody>${body || '<tr><td colspan="6">No attendance rows.</td></tr>'}</tbody></table>
-      <script>window.onload=function(){window.print()}</script></body></html>`)
+      </body></html>`)
     win.document.close()
+    win.print()
   }
 
   async function setStatus(status: string) {

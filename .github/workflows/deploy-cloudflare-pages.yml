@@ -9,9 +9,12 @@ permissions:
 
 jobs:
   deploy:
+    environment: production
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -30,28 +33,14 @@ jobs:
           npm run build
           npm run test
         env:
-          # Both Pages sites currently use the owner's project and its matching Worker.
           VITE_SUPABASE_URL: https://wtipcfahcisbbifqtowl.supabase.co
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
-          VITE_API_BASE: https://atenza-api-staging.russelmarasigan6.workers.dev
-      # cloudflare/pages-action@v1 is archived and can no longer be resolved by
-      # Actions, so deploy with Wrangler directly. The project is created on the
-      # first run; later runs tolerate the "already exists" error.
-      - name: Ensure Pages project exists
-        working-directory: frontend
-        run: |
-          set -o pipefail
-          if ! npx --yes wrangler@4 pages project create digits-attendance --production-branch main 2>&1 | tee /tmp/pages-create.log; then
-            grep -qi "already exist" /tmp/pages-create.log || { echo "Could not create the Pages project"; exit 1; }
-            echo "Pages project already exists — continuing."
-          fi
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.PRODUCTION_SUPABASE_ANON_KEY }}
+          VITE_API_BASE: https://atenza-api.russelmarasigan6.workers.dev
+      - working-directory: backend
+        run: npm ci --ignore-scripts
       - name: Deploy to Cloudflare Pages
         working-directory: frontend
-        run: npx --yes wrangler@4 pages deploy dist --project-name digits-attendance --branch main --commit-dirty=true
+        run: ../backend/node_modules/.bin/wrangler pages deploy dist --project-name digits-attendance --branch main --commit-dirty=true
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PRODUCTION_PAGES_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import Modal from '../components/Modal'
 import { apiConfigured, apiRequest } from '../lib/api'
 import { supabase } from '../lib/supabase'
 import { Activity, CalendarDays, ChartNoAxesCombined, FileDown, FileUp, Megaphone, ShieldCheck, UserRoundCog, Users } from 'lucide-react'
@@ -200,7 +201,7 @@ export default function AdminPage({ initialTab = 'overview' }: { initialTab?: Vi
   }, [records])
 
   const body = !records ? (
-    <div className="spinner" />
+    <div className="loading-page" role="status">Loading admin panel…</div>
   ) : view === 'officers' ? (
     <AdminOfficers
       records={records}
@@ -920,10 +921,12 @@ function AdminOfficers({
       </div>
 
       {modalUser && (
-        <div className="modal open" style={{ display: 'block' }} role="dialog" aria-modal="true" aria-labelledby="roleModalTitle">
+        <Modal titleId="roleModalTitle" dismiss={closeModal}>
           <div className="modal-content">
-            <button type="button" className="close" aria-label="Close" onClick={closeModal}>×</button>
-            <h2 id="roleModalTitle">{modalCurrentRole ? 'Change Officer Role' : 'Assign Officer Role'}</h2>
+            <div className="modal-head">
+              <h2 id="roleModalTitle">{modalCurrentRole ? 'Change officer role' : 'Assign officer role'}</h2>
+              <button type="button" className="close" aria-label="Close" onClick={closeModal}>×</button>
+            </div>
             <div className="modal-body">
               <p><strong>User:</strong> {modalUser.last_name}, {modalUser.first_name}</p>
               <p><strong>Student ID:</strong> {modalUser.student_id}</p>
@@ -952,7 +955,7 @@ function AdminOfficers({
               </div>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   )

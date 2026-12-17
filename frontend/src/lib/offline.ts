@@ -24,7 +24,9 @@ const STORE = 'pending_scans'
 const RECOVERED = 'recovered_ids'
 
 // The original database predates project scoping and authenticated capture IDs.
-export const legacyProject = import.meta.env.VITE_SUPABASE_URL?.replace(/\/+$/, '') === 'https://fhlnfuypgylfabfjjjmz.supabase.co'
+const project = import.meta.env.VITE_SUPABASE_URL?.replace(/\/+$/, '')
+export const crossProject = project === 'https://wtipcfahcisbbifqtowl.supabase.co'
+export const legacyProject = crossProject || project === 'https://fhlnfuypgylfabfjjjmz.supabase.co'
 export type LegacyScan = Omit<PendingScan, 'auth_user_id' | 'status'>
 
 export async function readLegacyScans(org: number): Promise<LegacyScan[]> {
@@ -126,17 +128,19 @@ function captureKey(scan: Capture) {
     scan.event_id, scan.session_type, manilaDate(new Date(scan.scan_time))]
 }
 
-export async function recoverLegacyScan(client: SupabaseClient, row: LegacyScan, org: number) {
+export async function recoverLegacyScan(client: SupabaseClient, row: LegacyScan, org: number, officerStudentId?: string) {
   if (row.org_id !== org || !row.scanned_by || !row.id || !row.student_id || !row.event_id || !row.session_type ||
     !/(?:Z|[+-]\d\d:\d\d)$/.test(row.scan_time)) throw Error('Incomplete original capture. Keep for manual review.')
   const admin = await client.rpc('current_is_admin')
   if (admin.error || admin.data !== true) throw Error('Administrator verification required.')
-  const { data, error } = await client.from('users').select('auth_user_id')
-    .eq('org_id', org).eq('id', row.scanned_by).eq('is_active', 1).single()
+  if (crossProject && !officerStudentId?.trim()) throw Error('Verify the original officer’s student ID first.')
+  const query = client.from('users').select('id,auth_user_id').eq('org_id', org).eq('is_active', 1)
+  const { data, error } = await (officerStudentId
+    ? query.eq('student_id', officerStudentId.trim()) : query.eq('id', row.scanned_by)).single()
   if (error || !data?.auth_user_id) throw Error('Cannot verify the original officer. Keep for manual review.')
   const capture: PendingScan = {
     id: row.id, student_id: row.student_id, event_id: row.event_id, session_type: row.session_type,
-    org_id: org, scanned_by: row.scanned_by, auth_user_id: data.auth_user_id,
+    org_id: org, scanned_by: data.id, auth_user_id: data.auth_user_id,
     scan_time: row.scan_time, queued_at: row.queued_at ?? row.scan_time, attempts: row.attempts ?? 0, status: 'queued',
   }
   const scan_key = captureKey(capture)
@@ -145,6 +149,7 @@ export async function recoverLegacyScan(client: SupabaseClient, row: LegacyScan,
     s.transaction.objectStore(RECOVERED).add(true, row.id)
     return s.add({ ...capture, scan_key })
   }, true)
+  return capture.scanned_by
 }
 
 export async function enqueueScan(scan: Capture) {
@@ -185,6 +190,18 @@ export type Outcome = { status: Receipt; student?: string; mark?: string }
 
 // A focus/reconnect replay can encounter a just-committed scan still uploading.
 const uploads = new Map<string, Promise<Outcome | null>>()
+const batches = new Set<string>()
+
+export async function coordinateReplay(scope: string, run: () => ReturnType<typeof flushPendingScans>) {
+  if (batches.has(scope)) return
+  batches.add(scope)
+  try {
+    const locks = globalThis.navigator?.locks
+    return await (locks ? locks.request(`atenza:sync:${DB_NAME}:${scope}`, run) : run())
+  } finally {
+    batches.delete(scope)
+  }
+}
 
 export function uploadScan(client: SupabaseClient, scan: PendingScan, paused?: () => boolean): Promise<Outcome | null> {
   const key = JSON.stringify([scan.auth_user_id, scan.org_id, scan.scanned_by, scan.id])
@@ -207,9 +224,9 @@ async function sendScan(client: SupabaseClient, scan: PendingScan, paused?: () =
       p_client_scan_id: scan.id, p_org_id: scan.org_id, p_scanned_by: scan.scanned_by,
     }).setHeader('Authorization', `Bearer ${session.access_token}`)
     if (error) {
-      // Migration 021 uses RAISE EXCEPTION (P0001) for scan rule violations.
+      // 025: AT401 requires review; clock skew and unknown errors stay retryable.
       outcome = {
-        status: error.code === 'P0001' && error.message !== 'Future capture time' ? 'rejected' : 'retryable',
+        status: error.code === 'AT401' ? 'rejected' : 'retryable',
         reason: error.code === 'PGRST202' ? 'Server upgrade pending. Retry after migration 021.' : error.message,
       }
     } else if (data?.client_scan_id === scan.id && ['synced','duplicate','needs_review','dismissed'].includes(data.status)) {

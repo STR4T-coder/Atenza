@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import Modal from '../components/Modal'
 import { supabase } from '../lib/supabase'
 import { invalidateStudentEvents } from '../lib/studentEvents'
 import { manilaDate } from '../lib/attendanceDate'
@@ -205,18 +206,8 @@ export default function EventsPage() {
         )}
       </section>
 
-      {canCreate && (
-        <div
-          id="createEventModal"
-          className={`modal${showForm ? ' open' : ''}`}
-          aria-hidden={!showForm}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="createEventTitle"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowForm(false)
-          }}
-        >
+      {canCreate && showForm && (
+        <Modal id="createEventModal" titleId="createEventTitle" dismiss={() => setShowForm(false)}>
           <div className="modal-content modal-large">
             <div className="modal-head">
               <h2 id="createEventTitle">Create event</h2>
@@ -351,7 +342,7 @@ export default function EventsPage() {
               </form>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   )

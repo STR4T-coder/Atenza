@@ -57,7 +57,7 @@ export default function LinkProfilePage() {
           <div className="form-section">
             <p className="small muted">
               Enter the student ID for the DIGITS profile you want to attach. Your school email must
-              match the one on file (or you can claim an unclaimed imported profile).
+              match the one on file. If it’s missing, ask a DIGITS administrator to verify and add it first.
             </p>
           </div>
 

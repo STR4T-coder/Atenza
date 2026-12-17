@@ -11,6 +11,7 @@ concurrency:
 
 jobs:
   staging:
+    environment: staging
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -27,11 +28,12 @@ jobs:
       - run: npx tsc --noEmit
       - name: Validate staging publishable key and build
         env:
-          VITE_SUPABASE_URL: https://wtipcfahcisbbifqtowl.supabase.co
+          VITE_SUPABASE_URL: ${{ vars.STAGING_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
           PUBLIC_STAGING: 'true'
-          VITE_API_BASE: https://atenza-api-staging.russelmarasigan6.workers.dev
+          VITE_API_BASE: https://atenza-api-test.russelmarasigan6.workers.dev
         run: |
+          bash ../.github/scripts/check-staging.sh
           node --input-type=module <<'JS'
           const key = process.env.VITE_SUPABASE_ANON_KEY
           if (!/^sb_publishable_[\w-]+$/.test(key)) throw Error('Expected a staging publishable key')
@@ -43,12 +45,10 @@ jobs:
           npm run build
           printf '/*\n  X-Robots-Tag: noindex, nofollow\n' >> dist/_headers
       - run: npm run test
+      - working-directory: backend
+        run: npm ci --ignore-scripts
       - name: Publish staging site
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.STAGING_PAGES_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          if ! npx --yes wrangler@4 pages project create atenza-staging --production-branch staging > "$RUNNER_TEMP/create.log" 2>&1; then
-            grep -qi 'already exist' "$RUNNER_TEMP/create.log" || { cat "$RUNNER_TEMP/create.log"; exit 1; }
-          fi
-          npx --yes wrangler@4 pages deploy dist --project-name atenza-staging --branch staging
+        run: ../backend/node_modules/.bin/wrangler pages deploy dist --project-name atenza-staging --branch staging

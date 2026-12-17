@@ -4,8 +4,10 @@
    the ported React views can use the original class names and markup. */
 
 /* --- Scan screen (templates/scan_qr.html) --------------------------------- */
-.scan-mode { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 14px; }
-.scan-mode [role="status"] { flex: 1 1 230px; }
+.scan-mode, .queue-totals { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.scan-mode { margin: 10px 0 14px; }
+.scan-mode [role="status"] { flex: 1 1 180px; overflow-wrap: anywhere; }
+.scan-mode strong { color: var(--text); }
 .scan-mode [role="switch"][aria-checked="true"] { background: var(--gold) !important; color: var(--maroon-900) !important; }
 .scan-queue-table .badge { white-space: nowrap !important; max-width: none; }
 .scan-queue-table td.scan-queue-reason { white-space: normal; overflow-wrap: anywhere; min-width: 12rem; }
@@ -22,6 +24,19 @@
 .scan-result { display: grid; align-content: center; gap: 4px; min-height: 84px; padding: 12px; text-align: center; font-size: 14px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .scan-result strong { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 16px; }
 .scan-result svg { flex-shrink: 0; }
+.scan-countdown { padding: 7px; min-height: 1.5em; text-align: center; background: #231c25; color: #ffce91; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.scan-countdown:empty { display: none; }
+@media (max-width: 760px) {
+  #queued-scans .section-header { flex-wrap: wrap; gap: 8px; }
+  #queued-scans .scan-queue-table, #queued-scans .scan-queue-table tbody { display: block; min-width: 0; width: 100%; }
+  .scan-queue-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .scan-queue-table tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  #queued-scans .scan-queue-table td { display: block; min-width: 0; padding: 5px 0; white-space: normal; overflow-wrap: anywhere; border: 0; font-size: 14px; }
+  #queued-scans .scan-queue-table td[data-label] { display: grid; grid-template-columns: 5rem minmax(0,1fr); justify-items: start; }
+  .scan-queue-table td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: 13px; }
+  .scan-queue-reason button { margin-top: 8px; width: 100%; min-height: 44px; }
+  .scan-container .scan-card { padding: 12px; }
+}
 .scan-result.idle { background: #352e38; color: #fff; }
 .scan-result.success { background: #d4edda; color: #155724; }
 .scan-result.error { background: #f8d7da; color: #721c24; }

@@ -49,7 +49,6 @@ export default function LoginPage() {
       setError(err)
     } else {
       setUnconfirmedEmail(null)
-      navigate('/')
     }
   }
 

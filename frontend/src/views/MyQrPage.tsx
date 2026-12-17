@@ -108,7 +108,7 @@ export default function MyQrPage() {
                 {qrDataUrl ? (
                   <img id="qrImage" src={qrDataUrl} alt="QR Code" />
                 ) : (
-                  <span className="spinner" />
+                  <span role="status">Generating QR code…</span>
                 )}
               </div>
               <div className="qr-info">

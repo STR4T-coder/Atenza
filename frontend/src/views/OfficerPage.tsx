@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import Modal from '../components/Modal'
 import { supabase } from '../lib/supabase'
 import { invalidateStudentEvents } from '../lib/studentEvents'
 import { saveEventStatus } from '../lib/eventStatus'
@@ -378,7 +379,7 @@ async function downloadReport(report: SavedReport) {
           {sortedEvents.length > 0 && <span className="badge badge-muted">{sortedEvents.length} total</span>}
         </div>
         {!events ? (
-          <span className="spinner" />
+          <span role="status">Loading attendance…</span>
         ) : sortedEvents.length ? (
           <div className="events-list">
             {sortedEvents.map((event) => (
@@ -450,13 +451,14 @@ async function downloadReport(report: SavedReport) {
           <Link to="/analytics" className="btn btn-sm btn-ghost">📈 Analytics &amp; ML</Link>
         </div>
         <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <label htmlFor="reportEventSelect">Event for report</label>
           <select
             id="reportEventSelect"
             value={reportEvent}
             onChange={(event) => setReportEvent(event.target.value)}
-            style={{ padding: '8px 12px', border: '1.5px solid var(--border-2)', borderRadius: 999, fontSize: 13, minWidth: 220 }}
+            style={{ flex: '1 1 220px', minWidth: 0 }}
           >
-            <option value="">— Select event for filtered export —</option>
+            <option value="">All events</option>
             {sortedEvents.map((event) => (
               <option key={event.event_id} value={event.event_id}>
                 {event.event_name} — {event.event_date}
@@ -517,14 +519,7 @@ async function downloadReport(report: SavedReport) {
       </section>
 
       {modalOpen && (
-        <div
-          className="modal open"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="createEventTitle"
-          style={{ display: 'grid' }}
-          onClick={(event) => event.target === event.currentTarget && setModalOpen(false)}
-        >
+        <Modal titleId="createEventTitle" dismiss={() => setModalOpen(false)}>
           <div className="modal-content modal-large">
             <div className="modal-head">
               <h2 id="createEventTitle">Create event</h2>
@@ -651,7 +646,7 @@ async function downloadReport(report: SavedReport) {
               </form>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   )

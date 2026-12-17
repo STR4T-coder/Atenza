@@ -2,7 +2,7 @@ import { Suspense, lazy } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { ScanSyncProvider } from './context/ScanSync'
-import RouteGuard, { AdminGuard, OfficerGuard, ProfileUnavailable } from './components/RouteGuard'
+import RouteGuard, { AdminGuard, LoadingPage, OfficerGuard, ProfileUnavailable } from './components/RouteGuard'
 import Layout from './components/Layout'
 import RouteTitle from './components/RouteTitle'
 
@@ -37,7 +37,7 @@ const DashboardPickerPage = lazy(() => import('./views/DashboardPickerPage'))
  */
 function HomeRoute() {
   const { profile, loading, profileUnavailable, user } = useAuth()
-  if (loading) return <div className="spinner" />
+  if (loading) { return <LoadingPage /> }
   if (profileUnavailable) return <ProfileUnavailable />
   if (!profile && user?.app_metadata.provider === 'email') return <Navigate to="/register" replace />
   if (!profile) return <LandingPage />
@@ -56,7 +56,7 @@ function App() {
       <ScanSyncProvider>
       <BrowserRouter>
         <RouteTitle />
-        <Suspense fallback={<div className="spinner" />}>
+        <Suspense fallback={<LoadingPage />}>
         <Routes>
           <Route path="/" element={<HomeRoute />} />
           <Route path="/login" element={<LoginPage />} />

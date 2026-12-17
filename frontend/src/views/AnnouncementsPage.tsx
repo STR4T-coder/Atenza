@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
+import Modal from '../components/Modal'
 import { supabase } from '../lib/supabase'
 import { canPostAnnouncements } from '../lib/types'
 import type { Announcement, Notification } from '../lib/types'
@@ -193,20 +194,11 @@ export default function AnnouncementsPage() {
         </div>
       </section>
 
-      {canPost && (
-        <div
-          id="annModal"
-          className={`modal${showForm ? ' open' : ''}`}
-          aria-hidden={!showForm}
-          role="dialog"
-          aria-modal="true"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowForm(false)
-          }}
-        >
+      {canPost && showForm && (
+        <Modal id="annModal" titleId="announcementTitle" dismiss={() => setShowForm(false)}>
           <div className="modal-content">
             <div className="modal-head">
-              <h2>New announcement</h2>
+              <h2 id="announcementTitle">New announcement</h2>
               <button className="close" type="button" onClick={() => setShowForm(false)} aria-label="Close">×</button>
             </div>
             <div className="modal-body">
@@ -264,7 +256,7 @@ export default function AnnouncementsPage() {
               </form>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   )

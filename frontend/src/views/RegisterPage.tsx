@@ -7,7 +7,6 @@ import { YEAR_SECTIONS } from '../lib/types'
 
 type Step = 'credentials' | 'profile' | 'done'
 
-/** Port of `templates/register_email.html` + `templates/register.html`. */
 export default function RegisterPage() {
   const { signUp, refreshProfile, session, profile, profileUnavailable, loading: checking, signOut } = useAuth()
   const navigate = useNavigate()
@@ -19,7 +18,6 @@ export default function RegisterPage() {
   const [confirm, setConfirm] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [info, setInfo] = useState<string | null>(null)
 
   const [studentId, setStudentId] = useState('')
   const [lastName, setLastName] = useState('')
@@ -32,7 +30,6 @@ export default function RegisterPage() {
 
   async function submitCredentials() {
     setError(null)
-    setInfo(null)
     if (password.length < 6) {
       setError('Password must be at least 6 characters.')
       return
@@ -54,7 +51,6 @@ export default function RegisterPage() {
   async function submitProfile(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
-    setInfo(null)
     if (!/^\d{7}$/.test(studentId)) {
       setError('Student ID must be 7 digits (e.g., 2402417).')
       return
@@ -63,60 +59,24 @@ export default function RegisterPage() {
       setError('Confirm your email and sign in to finish registration.')
       return
     }
-    const accountEmail = session.user.email.toLowerCase()
     setLoading(true)
-
-    // Check the student ID is unique on the local side. A pre-imported profile
-    // that still has no Supabase login (auth_user_id NULL) is fine — we claim it
-    // via claim_profile below instead of inserting a duplicate.
-    const { data: existing } = await supabase
-      .from('users')
-      .select('id, auth_user_id')
-      .eq('student_id', studentId)
-      .maybeSingle()
-    if (existing && existing.auth_user_id) {
-      setLoading(false)
-      setError('That student ID is already registered. Please login instead.')
-      return
-    }
-
-    const { error: insertError } = await supabase.from('users').insert({
-      student_id: studentId,
-      last_name: lastName.trim(),
-      first_name: firstName.trim(),
-      middle_initial: middleInitial.trim().toUpperCase() || null,
-      section,
-      year_level: year,
-      gender,
-      email: accountEmail,
-      contact: contact.trim() || null,
-      password_hash: null,
-      is_verified: 1,
-      is_active: 1,
-      is_admin: 0,
-      auth_user_id: session.user.id,
-      created_at: new Date().toISOString(),
-    })
-    if (insertError && insertError.code !== '23505') {
-      setLoading(false)
-      setError(insertError.code === '42501' ? 'Profile not saved. Sign in again and retry. If this continues, contact a DIGITS administrator.' : insertError.message)
-      return
-    }
-    if (insertError) {
-      // Duplicate student_id from a bulk import → claim that profile instead.
-      const { error: claimError } = await supabase.rpc('claim_profile', {
-        p_student_id: studentId,
-        p_email: accountEmail,
+    try {
+      const { error } = await supabase.rpc('register_student', {
+        p_student_id: studentId, p_details: {
+          last_name: lastName.trim(), first_name: firstName.trim(),
+          middle_initial: middleInitial.trim().toUpperCase() || null,
+          section, year_level: year, gender, contact: contact.trim() || null,
+        },
       })
-      setLoading(false)
-      if (claimError) {
-        setError(`Failed to link profile: ${claimError.message}`)
+      if (error) {
+        setError(error.code === 'P0001' ? error.message : 'Could not confirm registration. Retry or contact a DIGITS administrator.')
         return
       }
+      await refreshProfile()
+      navigate('/', { replace: true })
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
-    await refreshProfile()
-    navigate('/')
   }
 
   const sections = YEAR_SECTIONS[year] ?? []
@@ -154,7 +114,6 @@ export default function RegisterPage() {
           </div>
 
           {error && <div className="flash-message flash-danger" role="alert">{error}</div>}
-          {info && <div className="flash-message flash-success" role="status">{info}</div>}
 
           {step === 'credentials' ? (
             <div className="auth-form">
@@ -215,7 +174,7 @@ export default function RegisterPage() {
                 <div className="form-group">
                   <div className="static-email" aria-label="Confirmed account email">{session?.user.email}</div>
                   <small>
-                    <button type="button" className="btn btn-link" disabled={loading} onClick={() => void signOut()}>
+                    <button type="button" className="btn btn-link" disabled={loading} onClick={() => void signOut().then(setError)}>
                       Sign out
                     </button>
                   </small>

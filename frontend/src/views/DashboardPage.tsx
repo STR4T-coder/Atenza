@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import Modal from '../components/Modal'
 import { supabase } from '../lib/supabase'
 import { studentEvents, type StudentEvent } from '../lib/studentEvents'
 import { Archive, CalendarDays, ChartNoAxesCombined, CircleCheck, CircleDashed, CircleX, Clock3, History, Megaphone, QrCode, ScanLine, Settings, ShieldCheck, UserRoundCog } from 'lucide-react'
@@ -35,7 +36,8 @@ export default function DashboardPage() {
   const [recent, setRecent] = useState<AttendanceRecord[]>([])
   const [notifications, setNotifications] = useState<Notification[]>([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [failed, setFailed] = useState({ events: false, summary: false, recent: false })
+  const [attempt, setAttempt] = useState(0)
   const [popupOpen, setPopupOpen] = useState(false)
   const [dontShowAgain, setDontShowAgain] = useState(true)
   const popupKey = profile ? `atenza:events-hidden:${profile.org_id}:${profile.id}` : null
@@ -75,7 +77,7 @@ export default function DashboardPage() {
           : Promise.resolve({ data: [], error: null }),
       ])
       if (!active) return
-      if (eventsRes.error) setError(eventsRes.error.message)
+      setFailed({ events: !!eventsRes.error, summary: !!summaryRes.error, recent: !!recentRes.error })
       setEvents([...(eventsRes.data ?? [])].reverse())
 
       const summaries = (summaryRes.data ?? []) as AttendanceSummary[]
@@ -110,7 +112,7 @@ export default function DashboardPage() {
       active = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile?.id, profile?.org_id])
+  }, [profile?.id, profile?.org_id, attempt])
 
   useEffect(() => {
     setPopupOpen(false)
@@ -193,7 +195,10 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {error && <div className="flash-message flash-danger" role="alert">{error}</div>}
+      {!loading && Object.values(failed).some(Boolean) && <div className="flash-message flash-warning" role="alert">
+        Some dashboard data is unavailable. Check your connection.{' '}
+        <button type="button" className="btn btn-sm" onClick={() => setAttempt(n => n + 1)}>Retry</button>
+      </div>}
 
       <section className="welcome-section campus">
         <div style={{ flex: 1, minWidth: 220 }}>
@@ -223,40 +228,40 @@ export default function DashboardPage() {
         </div>
       </section>
 
-      <section aria-label="Attendance statistics">
+      <section aria-label="Attendance statistics" aria-busy={loading}>
         <div className="stats-grid">
           <div className="stat-card">
             <div className="stat-icon"><CalendarDays /></div>
             <div className="stat-info">
-              <span className="stat-value">{stats.total}</span>
+              <span className="stat-value">{loading || failed.events ? '—' : stats.total}</span>
               <span className="stat-label">Total Events</span>
             </div>
           </div>
           <div className="stat-card stat-present">
             <div className="stat-icon"><CircleCheck /></div>
             <div className="stat-info">
-              <span className="stat-value">{stats.present}</span>
+              <span className="stat-value">{loading || failed.summary ? '—' : stats.present}</span>
               <span className="stat-label">Present</span>
             </div>
           </div>
           <div className="stat-card stat-late">
             <div className="stat-icon"><Clock3 /></div>
             <div className="stat-info">
-              <span className="stat-value">{stats.late}</span>
+              <span className="stat-value">{loading || failed.summary ? '—' : stats.late}</span>
               <span className="stat-label">Late</span>
             </div>
           </div>
           <div className="stat-card stat-incomplete">
             <div className="stat-icon"><CircleDashed /></div>
             <div className="stat-info">
-              <span className="stat-value">{stats.incomplete}</span>
+              <span className="stat-value">{loading || failed.summary ? '—' : stats.incomplete}</span>
               <span className="stat-label">Incomplete</span>
             </div>
           </div>
           <div className="stat-card stat-absent">
             <div className="stat-icon"><CircleX /></div>
             <div className="stat-info">
-              <span className="stat-value">{stats.absent}</span>
+              <span className="stat-value">{loading || failed.summary ? '—' : stats.absent}</span>
               <span className="stat-label">Absent</span>
             </div>
           </div>
@@ -337,7 +342,9 @@ export default function DashboardPage() {
           </div>
         </div>
         {loading ? (
-          <div className="empty-state"><span className="spinner" /></div>
+          <div className="empty-state" role="status">Loading events…</div>
+        ) : failed.events ? (
+          <p className="empty-state">Upcoming events are unavailable.</p>
         ) : upcoming.length ? (
           <div className="events-list" id="eventsList">
             {upcoming.map((event) => (
@@ -388,7 +395,9 @@ export default function DashboardPage() {
           <h2>Recent attendance</h2>
           <span className="small muted">Latest scans for your ID</span>
         </div>
-        {recent.length ? (
+        {loading ? <p role="status">Loading attendance…</p> : failed.recent ? (
+          <p className="empty-state">Attendance history is unavailable.</p>
+        ) : recent.length ? (
           <div className="table-responsive" style={{ border: 'none', boxShadow: 'none', padding: 0 }}>
             <table className="admin-table" style={{ minWidth: 520 }}>
               <thead>
@@ -433,15 +442,7 @@ export default function DashboardPage() {
       </section>
 
       {popupOpen && upcoming.length > 0 && (
-        <div
-          id="eventsPopup"
-          className="modal open"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="popupTitle"
-          style={{ display: 'grid' }}
-          onClick={(event) => event.target === event.currentTarget && closePopup()}
-        >
+        <Modal id="eventsPopup" titleId="popupTitle" dismiss={closePopup}>
           <div className="modal-content modal-large">
             <div className="modal-head">
               <h2 id="popupTitle">📣 New Events — Generate Your QR</h2>
@@ -507,7 +508,7 @@ export default function DashboardPage() {
               </div>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   )

@@ -2,19 +2,26 @@ name: Deploy API to Cloudflare Workers
 
 on:
   push:
-    branches: [main]
+    branches: [main, staging]
     paths:
       - 'backend/**'
       - '.github/workflows/deploy-cloudflare-worker.yml'
+      - '.github/scripts/check-staging.sh'
+
+permissions:
+  contents: read
 
 jobs:
   deploy:
+    environment: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -26,7 +33,16 @@ jobs:
       # Runtime secrets (SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY,
       # ANDROID_SHA256_CERT_FINGERPRINT) must be set once with
       # `wrangler secret put <NAME>` or in the Cloudflare dashboard.
-      - run: npx wrangler deploy
+      - if: github.ref_name == 'main'
+        run: ./node_modules/.bin/wrangler deploy
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PRODUCTION_WORKER_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - if: github.ref_name == 'staging'
+        run: |
+          bash ../.github/scripts/check-staging.sh
+          ./node_modules/.bin/wrangler deploy --env staging --var "SUPABASE_URL:$VITE_SUPABASE_URL"
+        env:
+          VITE_SUPABASE_URL: ${{ vars.STAGING_SUPABASE_URL }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.STAGING_WORKER_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

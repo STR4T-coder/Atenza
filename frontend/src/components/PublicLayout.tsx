@@ -2,14 +2,10 @@ import { Link, NavLink } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import ThemeToggle from './ThemeToggle'
 
-/**
- * Guest chrome — the unauthenticated half of `templates/base.html`.
- * Renders the HUD navbar with Login/Register and the same footer as the app
- * shell, without the sidebar/music dock.
- */
 export default function PublicLayout({ children }: { children: ReactNode }) {
   return (
     <>
+      <a className="skip-link" href="#main">Skip to main content</a>
       <nav className="navbar" aria-label="Primary">
         <div className="nav-container">
           <GuestBrand />
@@ -21,7 +17,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
         </div>
       </nav>
       <div className="app-shell">
-        <main id="main" className="main-content">
+        <main id="main" tabIndex={-1} className="main-content">
           {children}
         </main>
         <footer className="footer">
@@ -36,7 +32,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
 
 export function GuestBrand() {
   return (
-    <Link to="/" className="nav-brand" aria-label="DIGITS home">
+    <Link to="/" className="nav-brand" aria-label="Atenza home">
       <span className="brand-logo" aria-hidden="true">
         <img src="/atenza.svg" alt="" />
       </span>

@@ -3,12 +3,16 @@ import type { ReactNode } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { canAccessAdminPanel } from '../lib/types'
 
+export function LoadingPage() {
+  return <div className="loading-page" role="status"><span className="spinner" aria-hidden="true" />Loading…</div>
+}
+
 export function ProfileUnavailable() {
   const { scanner, refreshProfile } = useAuth()
   if (scanner) return <Navigate to="/scan" replace />
   return <main className="empty-state">
     <p role="status">Cannot verify your profile. Reconnect to continue. Saved scans stay on this device.</p>
-    <button className="btn btn-primary" onClick={() => void refreshProfile()}>Retry</button>
+    <button type="button" className="btn btn-primary" onClick={() => void refreshProfile()}>Retry</button>
   </main>
 }
 
@@ -17,12 +21,7 @@ export default function RouteGuard({ children }: { children: ReactNode }) {
   const location = useLocation()
 
   if (loading) {
-    return (
-      <div className="mt-12 text-center">
-        {/* .spinner stays a legacy class until Stage 5 — 10 pages still use it. */}
-        <span className="spinner" />
-      </div>
-    )
+    return <LoadingPage />
   }
   if (!session) {
     return <Navigate to="/login" state={{ from: location }} replace />
@@ -38,11 +37,7 @@ export default function RouteGuard({ children }: { children: ReactNode }) {
 export function AdminGuard({ children }: { children: ReactNode }) {
   const { profile, roles, session, loading } = useAuth()
   if (loading) {
-    return (
-      <div className="mt-12 text-center">
-        <span className="spinner" />
-      </div>
-    )
+    return <LoadingPage />
   }
   if (!session) return <Navigate to="/login" replace />
   if (!canAccessAdminPanel(profile, roles)) return <Navigate to="/" replace />
@@ -52,11 +47,7 @@ export function AdminGuard({ children }: { children: ReactNode }) {
 export function OfficerGuard({ children }: { children: ReactNode }) {
   const { scanner, session, loading, profileUnavailable } = useAuth()
   if (loading) {
-    return (
-      <div className="mt-12 text-center">
-        <span className="spinner" />
-      </div>
-    )
+    return <LoadingPage />
   }
   if (!session) return <Navigate to="/login" replace />
   if (!scanner && profileUnavailable) return <ProfileUnavailable />

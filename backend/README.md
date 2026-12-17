@@ -25,7 +25,7 @@ documented in migration `010` still holds.
   caller's token.
 - `SUPABASE_SERVICE_ROLE_KEY` is used only inside the Worker (user lookup +
   Auth identity deletion) and never returned to the client.
-- CORS allows localhost dev ports, `*.pages.dev`, and anything in `ALLOWED_ORIGINS`.
+- CORS allows only exact `ALLOWED_ORIGINS` entries. Set local origins explicitly in `.dev.vars`; production and staging each allow only their own Pages site.
   Since requests are JWT-authenticated, CORS is a browser convenience, not the
   security boundary.
 

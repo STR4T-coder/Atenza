@@ -1,6 +1,7 @@
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { attendanceQueue } from '../features/attendance/delivery'
 import { enqueueScan, listPendingScans, flushPendingScans, uploadScan, readLegacyScans, recoverLegacyScan } from './offline'
 
 const scan = { org_id: 1, scanned_by: 2, auth_user_id: 'officer', student_id: '1234567',
@@ -13,6 +14,24 @@ const replay = () => flushPendingScans(client, 2, 1, 'officer')
 
 beforeEach(() => { vi.stubGlobal('indexedDB', new IDBFactory()) })
 afterEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); vi.unstubAllGlobals() })
+
+it('keeps captures local while paused, permits manual replay and rejects another officer’s retry', async () => {
+  const result = vi.fn()
+  const saved = vi.fn()
+  const queue = attendanceQueue(client, { id: 2, org_id: 1, auth_user_id: 'officer' }, {
+    blocked: () => false, paused: () => true, changed: vi.fn(), result,
+  })
+  await queue.capture(scan, saved)
+  const [row] = await list()
+  expect(saved).toHaveBeenCalledWith(row.id, 'queued')
+  await queue.replay(false, vi.fn())
+  await expect(queue.retry({ ...row, scanned_by: 3, status: 'rejected' })).rejects.toThrow()
+  expect(rpc).not.toHaveBeenCalled()
+  response.mockResolvedValueOnce({ data: { client_scan_id: row.id, status: 'synced' } })
+  await queue.replay(true, vi.fn())
+  expect(result).toHaveBeenCalledWith(row.id, expect.objectContaining({ status: 'synced' }))
+  expect(await list()).toEqual([])
+})
 
 it('keeps the same committed capture across interrupted direct upload and replay', async () => {
   const capture = await enqueueScan(scan)
@@ -49,7 +68,7 @@ it('shares a pending direct upload with replay instead of sending the capture tw
 
 it('holds rule rejections outside bulk replay and permits a new capture or individual retry', async () => {
   await enqueueScan(scan)
-  response.mockResolvedValueOnce({ error: { code: 'P0001', message: 'Session has not started yet' } })
+  response.mockResolvedValueOnce({ error: { code: 'AT401', message: 'Session has not started yet' } })
   expect((await replay()).rejected).toBe(1)
   const [held] = await list()
   expect(held.status).toBe('rejected')
@@ -73,16 +92,16 @@ it('requires verified admin recovery and restores legacy captures once to the or
   const [row] = await readLegacyScans(1)
   expect(await readLegacyScans(2)).toEqual([])
   expect(await list()).toEqual([])
-  const query = { eq: vi.fn().mockReturnThis(), single: async () => ({ data: { auth_user_id: 'officer' } }) }
+  const query = { eq: vi.fn().mockReturnThis(), single: async () => ({ data: { id: 2, auth_user_id: 'officer' } }) }
   const admin = { rpc: vi.fn().mockResolvedValueOnce({ data: false }).mockResolvedValue({ data: true }),
     from: () => ({ select: () => query }) } as unknown as SupabaseClient
   await expect(recoverLegacyScan(admin, row, 1)).rejects.toThrow('Administrator')
-  await recoverLegacyScan(admin, row, 1)
+  await recoverLegacyScan(admin, row, 1, '9999002')
   expect(await list()).toMatchObject([{ ...scan, id: old.id }])
   expect(await readLegacyScans(1)).toEqual([])
   response.mockResolvedValueOnce({ data: { client_scan_id: old.id, status: 'synced' } })
   await replay()
-  await expect(recoverLegacyScan(admin, row, 1)).rejects.toThrow()
+  await expect(recoverLegacyScan(admin, row, 1, '9999002')).rejects.toThrow()
   expect(await list()).toEqual([])
 })
 

@@ -1,6 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { ReactNode } from 'react'
 import { useAuth } from './AuthContext'
-import { flushPendingScans, onNetworkChange, replaySummary, type Outcome } from '../lib/offline'
+import { onNetworkChange, replaySummary } from '../lib/offline'
+import { attendanceQueue } from '../features/attendance/delivery'
+import type { DeliveryResult } from '../features/attendance/delivery'
 import { supabase } from '../lib/supabase'
 import { useOfflineMode } from '../lib/useOfflineMode'
 
@@ -16,45 +19,61 @@ function useQueueSync() {
   const canSend = online && scanVerified && !loading && !recovery && !!uid
   const scope = `${uid}:${org}:${officer}`
   const active = useRef('')
-  const running = useRef(new Set<string>())
-  const onResult = useRef<((id: string, result: Outcome) => void) | null>(null)
+  const onResult = useRef<((id: string, result: DeliveryResult) => void) | null>(null)
+  const [queueRevision, setQueueRevision] = useState(0)
   const [syncing, setSyncing] = useState(false)
   const [revision, setRevision] = useState(0)
   const [message, setMessage] = useState('')
 
   useLayoutEffect(() => {
     active.current = canSend ? scope : ''
-    setSyncing(running.current.has(scope))
+    setSyncing(false)
     setMessage('')
     return () => { active.current = '' }
   }, [scope, canSend])
 
   // The camera callback outlives the render that registered it.
   const blocked = useCallback(() => active.current !== scope || !navigator.onLine, [scope])
-  const autoPaused = useCallback(() => blocked() || paused(), [blocked, paused])
+  const getQueue = useCallback(() => {
+    if (!uid || !org || !officer) {
+      return null
+    }
+    return attendanceQueue(supabase, { id: officer, org_id: org, auth_user_id: uid }, {
+      blocked, paused,
+      changed: () => setQueueRevision(v => v + 1),
+      result: (id, outcome) => {
+        if (active.current && active.current !== scope) {
+          return
+        }
+        onResult.current?.(id, outcome)
+        if (outcome.status === 'synced' || outcome.status === 'duplicate' || outcome.status === 'needs_review') {
+          setRevision(v => v + 1)
+        }
+      },
+    })
+  }, [uid, org, officer, scope, blocked, paused])
   const replay = useCallback(async (manual = false) => {
-    const stop = manual ? blocked : autoPaused
-    if (stop() || running.current.has(scope)) return
-    running.current.add(scope)
-    setSyncing(true)
+    const queue = getQueue()
+    if (!queue) {
+      return
+    }
+    let started = false
     try {
-      const run = () => flushPendingScans(supabase, officer, org, uid, stop, (row, result) => {
-        if (!blocked()) onResult.current?.(row.id, result)
+      const summary = await queue.replay(manual, () => {
+        started = true
+        if (!blocked()) {
+          setSyncing(true)
+        }
       })
-      const summary = navigator.locks
-        ? await navigator.locks.request(`atenza:sync:${import.meta.env.VITE_SUPABASE_URL}:${scope}`, run)
-        : await run()
-      if (!blocked() && (manual || Object.values(summary).some(Boolean))) setMessage(replaySummary(summary))
+      if (summary && !blocked() && (manual || Object.values(summary).some(Boolean))) setMessage(replaySummary(summary))
     } catch (error) {
       if (!blocked()) setMessage(`Sync interrupted. Retry in Review & sync. ${String(error)}`)
     } finally {
-      running.current.delete(scope)
-      if (active.current === scope || !active.current) {
+      if (started && active.current === scope) {
         setSyncing(false)
-        setRevision(v => v + 1)
       }
     }
-  }, [scope, uid, org, officer, autoPaused, blocked])
+  }, [scope, getQueue, blocked])
 
   useEffect(() => {
     if (!canSend || enabled) return
@@ -68,7 +87,7 @@ function useQueueSync() {
     }
   }, [canSend, enabled, replay])
 
-  return { online, canSend, autoPaused, offlineMode: enabled, toggle, syncing, revision, message, onResult, replay }
+  return { online, canSend, getQueue, queueRevision, offlineMode: enabled, toggle, syncing, revision, message, onResult, replay }
 }
 
 const ScanSync = createContext<ReturnType<typeof useQueueSync> | null>(null)

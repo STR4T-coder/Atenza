@@ -64,6 +64,13 @@ export async function getAuthUser(env: Env, token: string): Promise<AuthUser | n
   return { id: data.id, email: data.email }
 }
 
+// Supabase's new secret keys are API keys, not bearer JWTs.
+function serviceHeaders(env: Env): Record<string, string> {
+  const key = env.SUPABASE_SERVICE_ROLE_KEY
+  if (!key) throw new Error('Missing Worker Supabase secret')
+  return key.startsWith('sb_secret_') ? { apikey: key } : { apikey: key, Authorization: `Bearer ${key}` }
+}
+
 /** Service-role PostgREST request. Never expose the response of this helper directly. */
 export async function serviceRest<T>(
   env: Env,
@@ -73,8 +80,7 @@ export async function serviceRest<T>(
   const response = await fetch(`${baseUrl(env)}${path}`, {
     ...init,
     headers: {
-      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-      Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+      ...serviceHeaders(env),
       'Content-Type': 'application/json',
       Accept: 'application/json',
       ...(init.headers as Record<string, string> | undefined),
@@ -94,10 +100,7 @@ export async function deleteAuthUser(env: Env, authUserId: string): Promise<bool
     `${baseUrl(env)}/auth/v1/admin/users/${encodeURIComponent(authUserId)}`,
     {
       method: 'DELETE',
-      headers: {
-        apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-        Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
-      },
+      headers: serviceHeaders(env),
     },
   )
   return response.ok || response.status === 404
@@ -133,8 +136,7 @@ export async function createAuthUser(
   const response = await fetch(`${baseUrl(env)}/auth/v1/admin/users`, {
     method: 'POST',
     headers: {
-      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-      Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+      ...serviceHeaders(env),
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({

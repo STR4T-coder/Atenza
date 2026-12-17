@@ -3,6 +3,7 @@ import { createApp } from '../src/index'
 import type { Env } from '../src/env'
 
 const env: Env = {
+  ALLOWED_ORIGINS: 'https://digits-attendance.pages.dev',
   SUPABASE_URL: 'https://example.supabase.co',
   SUPABASE_ANON_KEY: 'anon-key',
   SUPABASE_SERVICE_ROLE_KEY: 'service-role-key',
@@ -63,17 +64,17 @@ describe('public routes', () => {
     const allowed = await app.request('/api/scan-qr', {
       method: 'OPTIONS',
       headers: {
-        Origin: 'https://atenza.pages.dev',
+        Origin: 'https://digits-attendance.pages.dev',
         'Access-Control-Request-Method': 'POST',
       },
     }, env)
     expect(allowed.status).toBe(204)
-    expect(allowed.headers.get('access-control-allow-origin')).toBe('https://atenza.pages.dev')
+    expect(allowed.headers.get('access-control-allow-origin')).toBe('https://digits-attendance.pages.dev')
 
     const denied = await app.request('/api/scan-qr', {
       method: 'OPTIONS',
       headers: {
-        Origin: 'https://evil.test',
+        Origin: 'https://unrelated.pages.dev',
         'Access-Control-Request-Method': 'POST',
       },
     }, env)

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { CircleCheck, RefreshCw } from 'lucide-react'
+import { SESSION_LABELS } from '../lib/types'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { tableWrap } from '../lib/ui'
@@ -10,9 +12,9 @@ import ScanReviews from '../components/ScanReviews'
 import {
   listPendingScans,
   legacyProject,
+  crossProject,
   readLegacyScans,
   recoverLegacyScan,
-  uploadScan,
   type LegacyScan,
   type PendingScan,
   type ScanStatus,
@@ -40,13 +42,14 @@ export default function OfflinePage() {
 function Queue({ owner }: { owner: ScannerIdentity }) {
   const { profile, profileUnavailable, refreshProfile } = useAuth()
   const { auth_user_id: uid, id: currentUserId, org_id: currentOrgId } = owner
-  const { online, canSend, offlineMode, syncing, message, revision, replay } = useScanSync()
+  const { online, canSend, offlineMode, syncing, message, revision, queueRevision, getQueue, replay } = useScanSync()
   const { hash, key } = useLocation()
   const [readError, setReadError] = useState('Reading queue…')
   const [pending, setPending] = useState<PendingScan[]>([])
   const [legacy, setLegacy] = useState<LegacyScan[]>([])
   const [legacyError, setLegacyError] = useState('')
   const replayable = pending.filter(p => p.status === 'queued' || p.status === 'retryable').length
+  const attention = pending.length - replayable
   const [working, setWorking] = useState(false)
   const flushing = working || syncing
   const [reviewRevision, setReviewRevision] = useState(0)
@@ -56,11 +59,11 @@ function Queue({ owner }: { owner: ScannerIdentity }) {
   } | null>(null)
 
   useEffect(() => {
-    if (!legacyProject || !currentOrgId || !canSend) return
+    if (!legacyProject || !currentOrgId || !canSend || !profile?.is_admin) return
     void readLegacyScans(currentOrgId).then(setLegacy).catch(() => {
       setLegacyError('Could not check this browser for older scans. Keep browser data and contact an administrator.')
     })
-  }, [currentOrgId, canSend])
+  }, [currentOrgId, canSend, profile?.is_admin])
 
   const refresh = useCallback(async () => {
     try {
@@ -73,7 +76,7 @@ function Queue({ owner }: { owner: ScannerIdentity }) {
     void refresh()
     window.addEventListener('focus', refresh)
     return () => window.removeEventListener('focus', refresh)
-  }, [refresh, revision])
+  }, [refresh, queueRevision])
 
   // The sidebar targets server reviews; the scanner's Review & Sync link
   // opens the local queue instead. Re-selecting the active link works too.
@@ -83,13 +86,15 @@ function Queue({ owner }: { owner: ScannerIdentity }) {
   }, [hash, key, canSend])
 
   async function recover(row: LegacyScan) {
-    if (!currentOrgId || !window.confirm(`Have you checked the original officer #${row.scanned_by} and attendance history for ${row.student_id}? Restore this scan to that officer’s queue?`)) return
+    const officer = crossProject ? window.prompt(`Verify the original officer #${row.scanned_by} against your records. Enter their student ID in the current project.`)?.trim() : undefined
+    if (crossProject && !officer) return
+    if (!window.confirm(`Confirm that organization #${row.org_id}, event ${row.event_id} and student ${row.student_id} match your records. Restore to officer ${officer ?? row.scanned_by}?`)) return
     setWorking(true)
     setLegacyError('')
     try {
-      await recoverLegacyScan(supabase, row, currentOrgId)
+      const target = await recoverLegacyScan(supabase, row, currentOrgId, officer)
       setLegacy(old => old.filter(item => item.id !== row.id))
-      setResult({ kind: 'ok', text: `Restored ${row.student_id}. Officer #${row.scanned_by} must sign in on this browser and replay the scan.` })
+      setResult({ kind: 'ok', text: `Restored ${row.student_id}. Officer #${target} must sign in on this browser and replay the scan.` })
       await refresh()
     } catch (error) {
       setLegacyError(`Original scan retained. Check for an existing queued scan. ${String(error)}`)
@@ -99,10 +104,14 @@ function Queue({ owner }: { owner: ScannerIdentity }) {
   }
 
   async function retryRejected(rejected: PendingScan) {
+    const queue = getQueue()
+    if (!queue) {
+      return
+    }
     setWorking(true)
     setResult(null)
     try {
-      const receipt = await uploadScan(supabase, rejected)
+      const receipt = await queue.retry(rejected)
       if (receipt) setResult('reason' in receipt
         ? { kind: 'warn', text: `Still held for review: ${receipt.reason}` }
         : { kind: receipt.status === 'synced' || receipt.status === 'duplicate' ? 'ok' : 'warn',
@@ -110,7 +119,6 @@ function Queue({ owner }: { owner: ScannerIdentity }) {
     } catch (e) {
       setResult({ kind: 'err', text: `Replay interrupted: ${String(e)}` })
     } finally {
-      await refresh()
       setReviewRevision(v => v + 1)
       setWorking(false)
     }
@@ -140,7 +148,10 @@ function Queue({ owner }: { owner: ScannerIdentity }) {
       <section id="queued-scans" className="events-section" style={{ scrollMarginTop: 90 }}>
         <div className="section-header">
           <h2>Queued scans</h2>
-          <span className="badge badge-muted">{readError ? '—' : replayable} pending</span>
+          <div className="queue-totals" role="status">
+            <span className="badge badge-muted">{readError ? '—' : replayable} pending</span>
+            {!readError && attention > 0 && <span className="badge badge-warning">{attention} need attention</span>}
+          </div>
         </div>
 
         {legacyError && <p role="alert">{legacyError}</p>}
@@ -150,7 +161,7 @@ function Queue({ owner }: { owner: ScannerIdentity }) {
           {!!profile?.is_admin && <details>
             <summary>Review {legacy.length} older scans for this organization</summary>
             <ul>{legacy.map(row => <li key={row.id}>
-              Officer #{row.scanned_by} · {row.student_id} · {row.event_id} · {row.session_type} · {manilaTimestamp(row.scan_time)}{' '}
+              Officer #{row.scanned_by} · {row.student_id} · {row.event_id} · {SESSION_LABELS[row.session_type] ?? row.session_type} · {manilaTimestamp(row.scan_time)}{' '}
               <button type="button" className="btn btn-sm btn-secondary" disabled={!canSend || flushing}
                 onClick={() => void recover(row)}>Restore to officer queue</button>
             </li>)}</ul>
@@ -170,7 +181,7 @@ function Queue({ owner }: { owner: ScannerIdentity }) {
 
         {readError ? <div role="status">{readError} <button onClick={refresh}>Retry read</button></div> : pending.length === 0 ? (
           <div className="empty-state">
-            <div className="empty-state-icon">✅</div>
+            <CircleCheck aria-hidden="true" />
             <p>No pending scans for this account and organization.</p>
           </div>
         ) : (
@@ -190,11 +201,11 @@ function Queue({ owner }: { owner: ScannerIdentity }) {
                 <tbody>
                   {pending.map((p) => (
                     <tr key={p.id}>
-                      <td>{p.student_id}</td>
-                      <td>{p.event_id}</td>
-                      <td>{p.session_type}</td>
-                      <td className="small muted">{manilaTimestamp(p.scan_time)}</td>
-                      <td>
+                      <td data-label="Student">{p.student_id}</td>
+                      <td data-label="Event">{p.event_id}</td>
+                      <td data-label="Session">{SESSION_LABELS[p.session_type] ?? p.session_type}</td>
+                      <td data-label="Captured" className="small muted">{manilaTimestamp(p.scan_time)}</td>
+                      <td data-label="Status">
                         <span className={`badge ${STATUS_VARIANT[p.status]}`} title={p.error_message || ''}>
                           {p.error_message === 'Attendance only recorded on the event date' ? 'Check date' : STATUS_LABEL[p.status]}
                         </span>
@@ -205,7 +216,7 @@ function Queue({ owner }: { owner: ScannerIdentity }) {
                           : p.error_message || '—'}
                         {p.status === 'rejected' && <div>
                           Correct the issue before retrying, or scan again for a new capture time.
-                          <button type="button" className="btn btn-sm btn-secondary" disabled={flushing || !canSend}
+                          <button type="button" className="btn btn-sm btn-secondary" aria-label={`Retry original scan for ${p.student_id}, ${SESSION_LABELS[p.session_type] ?? p.session_type}`} disabled={flushing || !canSend}
                             onClick={() => void retryRejected(p)}>Retry original scan</button>
                         </div>}
                       </td>
@@ -221,7 +232,7 @@ function Queue({ owner }: { owner: ScannerIdentity }) {
               disabled={flushing || !canSend || !replayable}
               aria-busy={flushing}
             >
-              {flushing ? 'Replaying…' : '🔄 Replay now'}
+              <RefreshCw aria-hidden="true" /> {syncing ? 'Replaying…' : 'Replay now'}
             </button>
             <p className="small muted" style={{ marginTop: 8 }}>
               Replay skips rejected scans. They stay on this device for individual review.

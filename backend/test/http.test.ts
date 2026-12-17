@@ -15,16 +15,18 @@ describe('parseOrigins', () => {
 })
 
 describe('isAllowedOrigin', () => {
-  it('allows explicit origins and wildcard', () => {
-    expect(isAllowedOrigin('https://a.test', ['https://a.test'])).toBe(true)
-    expect(isAllowedOrigin('https://anything.test', ['*'])).toBe(true)
+  it('only accepts the configured Pages site', () => {
+    const production = ['https://digits-attendance.pages.dev']
+    expect(isAllowedOrigin(production[0], production)).toBe(true)
+    expect(isAllowedOrigin('https://atenza-staging.pages.dev', production)).toBe(false)
+    expect(isAllowedOrigin('https://preview.digits-attendance.pages.dev', production)).toBe(false)
+    expect(isAllowedOrigin('https://anything.test', ['*'])).toBe(false)
+    expect(isAllowedOrigin('null', ['null'])).toBe(false)
   })
 
-  it('allows localhost dev ports and Cloudflare Pages previews', () => {
-    expect(isAllowedOrigin('http://localhost:4321', [])).toBe(true)
-    expect(isAllowedOrigin('http://127.0.0.1:5000', [])).toBe(true)
-    expect(isAllowedOrigin('https://atenza.pages.dev', [])).toBe(true)
-    expect(isAllowedOrigin('https://409df56a.atenza.pages.dev', [])).toBe(true)
+  it('requires explicit local development origins', () => {
+    expect(isAllowedOrigin('http://localhost:4321', ['http://localhost:4321'])).toBe(true)
+    expect(isAllowedOrigin('http://localhost:4321', [])).toBe(false)
   })
 
   it('rejects unrelated origins and missing values', () => {

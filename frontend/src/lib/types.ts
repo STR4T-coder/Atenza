@@ -114,6 +114,12 @@ export interface Notification {
 
 export const SESSION_TYPES = ['am_in', 'am_out', 'pm_in', 'pm_out'] as const
 export type SessionType = (typeof SESSION_TYPES)[number]
+export const SESSION_LABELS: Record<string, string> = {
+  am_in: 'AM Time-in',
+  am_out: 'AM Time-out',
+  pm_in: 'PM Time-in',
+  pm_out: 'PM Time-out',
+}
 
 // Year level -> section codes. Shared by registration (section picker) and the
 // admin roster drill-down (year tabs -> section select).

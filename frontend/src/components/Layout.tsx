@@ -170,6 +170,24 @@ export default function Layout({ children }: { children: ReactNode }) {
     setSidebarOpen(false)
   }, [location.key])
 
+  useEffect(() => {
+    if (!sidebarOpen) { return }
+    const desktop = window.matchMedia('(min-width: 901px)')
+    const trigger = document.getElementById('navToggle')
+    const close = () => setSidebarOpen(false)
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { close() }
+    }
+    document.getElementById('sidebarClose')?.focus()
+    desktop.addEventListener('change', close)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      desktop.removeEventListener('change', close)
+      document.removeEventListener('keydown', onKey)
+      trigger?.focus({ preventScroll: true })
+    }
+  }, [sidebarOpen])
+
   // -- offline banner
   useEffect(() => {
     function update() {
@@ -262,8 +280,12 @@ export default function Layout({ children }: { children: ReactNode }) {
   }
 
   async function logout() {
-    await signOut()
-    navigate('/login')
+    const error = await signOut()
+    if (error) {
+      window.alert(error)
+      return
+    }
+    navigate('/login', { replace: true })
   }
 
   const representativeOnly = isRepresentativeOnly(profile, roles)
@@ -276,12 +298,12 @@ export default function Layout({ children }: { children: ReactNode }) {
 
   return (
     <>
-      <a href="#main" className="skip-link" style={{ position: 'absolute', left: -9999 }}>
+      <a href="#main" className="skip-link" inert={sidebarOpen}>
         Skip to main content
       </a>
       <audio ref={audioRef} src={BGM_SRC} preload="none" loop />
 
-      <nav className="navbar" aria-label="Primary">
+      <nav className="navbar" aria-label="Primary" inert={sidebarOpen}>
         <div className="nav-container">
           <button
             id="navToggle"
@@ -306,11 +328,11 @@ export default function Layout({ children }: { children: ReactNode }) {
           >
             <PanelLeft />
           </button>
-          <div className="nav-context">{currentOrgName || 'DIGITS'} <span>/</span> Attendance</div>
+          <div className="nav-context">{currentOrgName || 'DIGITS'} <span>/ Attendance</span></div>
           <div className="nav-date"><CalendarDays />{new Date().toLocaleDateString('en-PH', {weekday:'short',month:'short',day:'numeric',year:'numeric',timeZone:'Asia/Manila'})}</div>
           <div className="nav-tools">
             <ThemeToggle />
-            <NavLink to="/notifications" className="nav-tool" aria-label="Notifications">
+            <NavLink to="/notifications" className="nav-tool" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}>
               <Bell />
               {unread > 0 && <span className="nav-badge officer">{unread > 99 ? '99+' : unread}</span>}
             </NavLink>
@@ -320,6 +342,8 @@ export default function Layout({ children }: { children: ReactNode }) {
 
       <aside
         id="primaryMenu"
+        role={sidebarOpen ? 'dialog' : undefined}
+        aria-modal={sidebarOpen || undefined}
         className={`sidebar${sidebarOpen ? ' is-open' : ''}`}
         aria-label="Application navigation"
       >
@@ -453,8 +477,8 @@ export default function Layout({ children }: { children: ReactNode }) {
         />
       )}
 
-      <div className="app-shell">
-        <main id="main" className="main-content" aria-busy="false">
+      <div className="app-shell" inert={sidebarOpen}>
+        <main id="main" tabIndex={-1} className="main-content">
           {children}
         </main>
         <footer className="footer">

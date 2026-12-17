@@ -5,17 +5,17 @@ import {
   useEffect,
   useRef,
   useState,
-  type ReactNode,
 } from 'react'
+import type { ReactNode } from 'react'
 import type { Session, User } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 import type { UserProfile } from '../lib/types'
-import { cachedScanner, cacheScanner, scannerFor, type ScannerIdentity } from '../lib/scannerIdentity'
+import type { ScannerIdentity } from '../lib/scannerIdentity'
+import { cachedScanner, cacheScanner, scannerFor } from '../lib/scannerIdentity'
 
 interface SignUpResult {
   error: string | null
   needsConfirmation: boolean
-  userId: string | null
 }
 
 interface AuthContextValue {
@@ -31,20 +31,26 @@ interface AuthContextValue {
   signIn: (email: string, password: string) => Promise<string | null>
   signUp: (email: string, password: string, emailRedirectTo?: string) => Promise<SignUpResult>
   googleSignIn: () => Promise<string | null>
-  signOut: () => Promise<void>
+  signOut: () => Promise<string | null>
   refreshProfile: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
+type ProfileState = {
+  profile: UserProfile | null
+  roles: string[]
+  scanner: ScannerIdentity | null
+  status: 'empty' | 'verified' | 'offline' | 'unavailable'
+}
+const emptyProfile: ProfileState = { status: 'empty', profile: null, roles: [], scanner: null }
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
-  const [user, setUser] = useState<User | null>(null)
-  const [profile, setProfile] = useState<UserProfile | null>(null)
-  const [scanner, setScanner] = useState<ScannerIdentity | null>(null)
-  const [profileUnavailable, setProfileUnavailable] = useState(false)
-  const [scanVerified, setScanVerified] = useState(false)
-  const [roles, setRoles] = useState<string[]>([])
+  const user = session?.user ?? null
+  const [{ profile, roles, scanner, status }, setIdentity] = useState(emptyProfile)
+  const profileUnavailable = status === 'unavailable' || (status === 'offline' && !profile)
+  const scanVerified = status === 'verified' && !!scanner
   const [loading, setLoading] = useState(true)
   const [recovery, setRecovery] = useState(false)
   const request = useRef(0)
@@ -54,11 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     function unavailable(status: number) {
       const temporary = status === 0 || status === 408 || status === 429 || status >= 500
       if (!temporary) cacheScanner(null)
-      setScanner(temporary ? cachedScanner(userId) : null)
-      setScanVerified(false)
-      setProfileUnavailable(true)
-      setProfile(null)
-      setRoles([])
+      setIdentity({ ...emptyProfile, status: 'unavailable', scanner: temporary ? cachedScanner(userId) : null })
     }
     if (!navigator.onLine) return unavailable(0)
     const { data, error, status } = await supabase
@@ -70,25 +72,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (error) return unavailable(status)
     if (!data) {
       cacheScanner(null)
-      setScanner(null)
-      setScanVerified(false)
-      setProfileUnavailable(false)
-      setProfile(null)
-      setRoles([])
+      setIdentity(emptyProfile)
       return
-    }
-
-    // When Supabase Auth confirms the email (confirmation link clicked), mirror
-    // that into the local profile so the Admin "pending" filter stays accurate.
-    const me = data.is_verified !== 1 ? (await supabase.auth.getUser()).data.user : null
-    if (version !== request.current) return
-    if (me?.id === userId && me.email_confirmed_at) {
-      const { error: updateError } = await supabase
-        .from('users')
-        .update({ is_verified: 1, is_active: 1 })
-        .eq('id', data.id)
-      if (version !== request.current) return
-      if (!updateError) data.is_verified = 1
     }
 
     const rolesResponse = await supabase
@@ -102,11 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const roles = rolesResponse.data.map(r => r.role)
     const identity = scannerFor(userId, data, roles)
     cacheScanner(identity)
-    setScanner(identity)
-    setScanVerified(Boolean(identity) && navigator.onLine)
-    setProfileUnavailable(false)
-    setProfile(data)
-    setRoles(roles)
+    setIdentity({ status: navigator.onLine ? 'verified' : 'offline', profile: data, scanner: identity, roles })
   }, [])
 
   useEffect(() => {
@@ -124,16 +105,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       request.current++
       if (id !== account || !id) {
         if (event === 'SIGNED_OUT' || (account && account !== id)) cacheScanner(null)
-        setScanner(null)
-        setScanVerified(false)
-        setProfileUnavailable(false)
-        setProfile(null)
-        setRoles([])
+        setRecovery(false)
+        setIdentity(emptyProfile)
         setLoading(Boolean(id))
       }
       account = id
       setSession(session)
-      setUser(session?.user ?? null)
       // Run Supabase calls outside the auth callback's session lock.
       if (id) timer = setTimeout(() => {
         void loadProfile(id).finally(() => {
@@ -153,7 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!user) return
-    const offline = () => setScanVerified(false)
+    const offline = () => setIdentity(previous => ({ ...previous, status: 'offline' }))
     const retry = () => { if (navigator.onLine) void loadProfile(user.id) }
     window.addEventListener('offline', offline)
     window.addEventListener('online', retry)
@@ -178,12 +155,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         password,
         options: emailRedirectTo ? { emailRedirectTo } : undefined,
       })
-      if (error) return { error: error.message, needsConfirmation: false, userId: null }
-      const needsConfirmation = !data.session
       return {
-        error: null,
-        needsConfirmation,
-        userId: data.user?.id ?? null,
+        error: error?.message ?? null,
+        needsConfirmation: !error && !data.session,
       }
     },
     [],
@@ -198,14 +172,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const signOut = useCallback(async () => {
-    await supabase.auth.signOut()
-    request.current++
-    cacheScanner(null)
-    setScanner(null)
-    setScanVerified(false)
-    setRecovery(false)
-    setProfile(null)
-    setRoles([])
+    const failure = 'Could not sign out. Check your connection and try again.'
+    try {
+      const { error } = await supabase.auth.signOut()
+      return error ? failure : null
+    } catch {
+      return failure
+    }
   }, [])
 
   const refreshProfile = useCallback(async () => {

@@ -2,6 +2,7 @@ import { CircleCheck, CircleX, Clock, Info, ScanLine, Send } from 'lucide-react'
 import type { Outcome } from '../lib/offline'
 
 const states = {
+  starting: ['idle', ScanLine, 'Starting camera…'],
   ready: ['idle', ScanLine, 'Ready to scan'],
   idle: ['idle', ScanLine, 'Scanner idle'],
   sending: ['info', Send, 'Saved locally · Sending…'],

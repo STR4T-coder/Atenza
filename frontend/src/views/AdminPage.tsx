@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import Modal from '../components/Modal'
+import SemesterTools from '../components/SemesterTools'
 import { apiConfigured, apiRequest } from '../lib/api'
 import { supabase } from '../lib/supabase'
 import { Activity, CalendarDays, ChartNoAxesCombined, FileDown, FileUp, Megaphone, ShieldCheck, UserRoundCog, Users } from 'lucide-react'
@@ -478,6 +479,8 @@ function AdminOverview({
           </a>
         </div>
       </section>
+
+      {import.meta.env.VITE_FINANCE_FOUNDATIONS === 'true' && <SemesterTools users={records.users} />}
 
       {unverified.length > 0 && (
         <section className="admin-section" aria-label="Pending email verification">

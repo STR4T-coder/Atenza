@@ -32,6 +32,7 @@
   },
   "devDependencies": {
     "@cloudflare/oxlint-config": "^0.3.0",
+    "@electric-sql/pglite": "^0.6.3",
     "fake-indexeddb": "^6.2.9",
     "oxlint": "^1.97.0",
     "tsrs": "^7.1.0-rc.3",

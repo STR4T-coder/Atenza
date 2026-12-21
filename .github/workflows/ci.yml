@@ -144,6 +144,7 @@ jobs:
       - name: Validate project and build Pages
         env:
           PUBLIC_STAGING: ${{ github.ref_name == 'staging' && 'true' || 'false' }}
+          VITE_FINANCE_FOUNDATIONS: ${{ github.ref_name == 'staging' && vars.STAGING_FINANCE_FOUNDATIONS == 'true' && 'true' || 'false' }}
           VITE_SUPABASE_URL: ${{ github.ref_name == 'main' && 'https://wtipcfahcisbbifqtowl.supabase.co' || vars.STAGING_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets[github.ref_name == 'main' && 'PRODUCTION_SUPABASE_ANON_KEY' || 'STAGING_SUPABASE_ANON_KEY'] }}
           VITE_API_BASE: ${{ github.ref_name == 'main' && 'https://atenza-api.russelmarasigan6.workers.dev' || 'https://atenza-api-test.russelmarasigan6.workers.dev' }}

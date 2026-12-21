@@ -134,6 +134,9 @@ export default function EventsPage() {
         <div className="header-actions">
           <Link to="/officer" className="btn btn-ghost">← Officer Hub</Link>
           <Link to="/archive" className="btn btn-ghost">🗄️ Archive</Link>
+          {canCreate && import.meta.env.VITE_FINANCE_FOUNDATIONS === 'true' && (
+            <Link to="/finance" className="btn btn-ghost">Event contributions</Link>
+          )}
           {canCreate && (
             <button type="button" className="btn btn-primary" onClick={() => {
               if (!form.event_date) setField('event_date', manilaDate())

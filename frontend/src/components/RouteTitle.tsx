@@ -23,6 +23,7 @@ const TITLES: Record<string, string> = {
   '/offline': 'Scan Reviews',
   '/archive': 'Archive',
   '/sanctions': 'Sanctions',
+  '/finance': 'Finance',
   '/bulk-import': 'Bulk import',
   '/dashboard-picker': 'Choose dashboard',
   '/admin': 'Admin panel',

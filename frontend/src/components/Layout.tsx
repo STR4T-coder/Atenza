@@ -410,6 +410,9 @@ export default function Layout({ children }: { children: ReactNode }) {
               <NavLink to="/archive" className="nav-link"><Archive />Archive</NavLink>
             </>
           )}
+          {import.meta.env.VITE_FINANCE_FOUNDATIONS === 'true' && (
+            <NavLink to="/finance" className="nav-link"><Wallet />Finance</NavLink>
+          )}
           <NavLink to="/sanctions" className="nav-link"><Wallet />Sanctions</NavLink>
           <NavLink to="/settings" className="nav-link"><Settings />Settings</NavLink>
           {orgs.length > 1 && (
